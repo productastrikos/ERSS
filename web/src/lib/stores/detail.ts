@@ -19,6 +19,9 @@ export type KpiKey = 'response' | 'within' | 'active' | 'fleet' | 'ai';
 export type DetailTarget =
   | { kind: 'auto' }
   | { kind: 'incident'; ref: string }
+  | { kind: 'cluster'; ref: string }
+  /** A 999 call the AI call-taker is on — open before it has an incident (ref is the call id). */
+  | { kind: 'call'; ref: string }
   | { kind: 'unit'; ref: string }
   | { kind: 'hospital'; ref: string }
   | { kind: 'kpi'; key: KpiKey }

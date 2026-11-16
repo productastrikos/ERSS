@@ -20,6 +20,8 @@ import {
 } from '../../lib/stores/detail';
 import { useDirector } from '../../lib/stores/director';
 import { IncidentDetail } from './IncidentDetail';
+import { ClusterDetail } from './ClusterDetail';
+import { CallDetail } from './CallLog';
 import { UnitDetailView } from './UnitDetailView';
 import { AutoDispatchDetail } from './AutoDispatchDetail';
 import { FeedDetail, HospitalDetail, KpiDetail } from './SummaryDetails';
@@ -28,6 +30,8 @@ import './detail.scss';
 function heading(target: DetailTarget): string {
   switch (target.kind) {
     case 'incident': return t('detail.head.incident');
+    case 'cluster': return t('detail.head.cluster');
+    case 'call': return '999 call · AI call-taker';
     case 'unit': return t('detail.head.unit');
     case 'auto': return t('detail.head.auto');
     case 'hospital': return t('detail.head.hospital');
@@ -37,7 +41,7 @@ function heading(target: DetailTarget): string {
   }
 }
 
-const idOf = (target: DetailTarget) => (target.kind === 'incident' || target.kind === 'unit' || target.kind === 'hospital' ? target.ref
+const idOf = (target: DetailTarget) => (target.kind === 'incident' || target.kind === 'cluster' || target.kind === 'call' || target.kind === 'unit' || target.kind === 'hospital' ? target.ref
   : target.kind === 'kpi' ? target.key : target.kind);
 
 function tabLabel(target: DetailTarget): string {
@@ -90,6 +94,8 @@ export function DetailDrawer() {
           {/* Keyed by what is open, so moving between two incidents starts each panel fresh. */}
           <div className="dtl__body" key={`${shown.kind}:${idOf(shown)}`}>
             {shown.kind === 'incident' && <IncidentDetail incidentRef={shown.ref} />}
+            {shown.kind === 'cluster' && <ClusterDetail clusterRef={shown.ref} />}
+            {shown.kind === 'call' && <CallDetail callId={shown.ref} />}
             {shown.kind === 'unit' && <UnitDetailView unitRef={shown.ref} />}
             {shown.kind === 'auto' && <AutoDispatchDetail />}
             {shown.kind === 'hospital' && <HospitalDetail hospitalRef={shown.ref} />}

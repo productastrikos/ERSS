@@ -26,6 +26,13 @@
  *      needs ALS — and its road is the slower one anyway (five manoeuvres through the
  *      residential grid). The ALS crew at Mirdif AP 83 is two manoeuvres away.
  *
+ *   4  MAJOR INCIDENT, Al Ruwayyah St (DSO east): three incidents on 600 m of one road within
+ *      twelve seconds — a collision with a driver trapped, a vehicle on fire beyond it, and
+ *      a shunt in the queue behind. This one breaks "one at a time" on purpose, because the
+ *      question it answers is what happens when they do not come one at a time. The platform
+ *      links them (engines/cluster.js), sends four ambulances with none double-booked, spreads
+ *      the patients across hospitals, and alerts Civil Defence and the Police with one picture.
+ *
  * Like every script, this is the STIMULUS only (docs/10 rule 1): what the cameras saw and
  * where. The ambulance, the road, the hospital and every time on screen come from the
  * engines — the narrative above is what they are expected to find, not what they are told.
@@ -34,7 +41,7 @@
 /** @typedef {{ id: string, title: string, short: string, place: { name: string, lng: number, lat: number, detail: string }, cameraIds: string[], spec: object }} DemoScenario */
 
 const base = (s) => ({
-  type: 'rta_junction',
+  type: s.type ?? 'rta_junction',
   cameraIds: s.cameraIds,
   place: { name: s.place.name, lng: s.place.lng, lat: s.place.lat, floor: null, roomName: null, buildingName: null, detail: s.place.detail },
   evidence: s.evidence,
@@ -51,6 +58,10 @@ export const DEMO_SCENARIOS = [
     short: 'P1 collision · DSO east',
     place: { name: 'Al Ruwayyah St — east of Dubai Silicon Oasis', lng: 55.40563, lat: 25.12809, detail: 'Two vehicles across the eastbound lanes · debris in lane 2' },
     cameraIds: ['RTA-CAM-211', 'RTA-CAM-212'],
+    // …and a motorist who drove past phones it in. The AI call-taker links the call to this
+    // incident (sim/scripts/callScripts.js, services/callTaker.js): no second incident, no
+    // second ambulance.
+    callIn: { afterSec: 22, script: 'collision_witness' },
     evidence: [
       { label: 'Location', value: '[55.4056, 25.1281] · Al Ruwayyah St eastbound', anomalous: false },
       { label: 'Mean approach speed', value: '64 → 0 km/h in 1.3 s', anomalous: true },
@@ -145,9 +156,131 @@ export const DEMO_SCENARIOS = [
       accessNote: 'Driver collapsed at the wheel — Algeria St, Mirdif, northbound kerb',
     },
   },
+  {
+    id: 'DEMO-4',
+    title: 'Major incident · collision, vehicle fire and queue shunt · Al Ruwayyah St',
+    short: 'Major incident · 3 at once · DSO east',
+    // Where the room is told to look; each part below has its own place on the road.
+    place: { name: 'Al Ruwayyah St — east of Dubai Silicon Oasis', lng: 55.40672, lat: 25.12672, detail: 'Three incidents on 600 m of one carriageway' },
+    cameraIds: ['RTA-CAM-241'],
+    group: [
+      {
+        delaySec: 0,
+        place: { name: 'Al Ruwayyah St — eastbound lanes 1–2', lng: 55.407251, lat: 25.126139, detail: 'Three vehicles across two lanes · driver trapped in the cab' },
+        cameraIds: ['RTA-CAM-241', 'RTA-CAM-212'],
+        evidence: [
+          { label: 'Location', value: '[55.4073, 25.1261] · Al Ruwayyah St eastbound', anomalous: false },
+          { label: 'Mean approach speed', value: '78 → 0 km/h in 1.1 s', anomalous: true },
+          { label: 'Camera frame', value: 'COLLISION_DETECTED · 3 vehicles across lanes 1–2', anomalous: true },
+          { label: 'Occupant movement', value: 'Driver of the second vehicle not leaving the cab', anomalous: true },
+          { label: 'Calls received', value: '0', anomalous: false },
+        ],
+        corroboration: [
+          { source: 'Traffic camera AI · RTA-CAM-241', result: 'Impact frame — three vehicles, front-end deformation on the second' },
+          { source: 'Traffic camera AI · RTA-CAM-212', result: 'Second angle confirms all three at rest across lanes 1–2' },
+          { source: 'Loop speed sensors', result: 'Eastbound speed 78 → 0 km/h in 1.1 s' },
+          { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
+        ],
+        verdict: {
+          label: 'Multi-vehicle collision, occupant trapped', severity: 'HIGH', confidence: 0.95,
+          ruledOut: [
+            { label: 'Breakdown', answer: false },
+            { label: 'Normal congestion', answer: false },
+            { label: 'Impact signature', answer: true },
+            { label: 'Occupant unable to leave', answer: true },
+          ],
+        },
+        incident: {
+          kind: 'rta', priority: 'P1', patientsCount: 3,
+          chiefComplaint: 'Three-vehicle collision at speed — driver trapped in the cab, two others injured',
+          accessNote: 'Three-vehicle collision — Al Ruwayyah St, eastbound lanes 1–2 blocked',
+        },
+      },
+      {
+        delaySec: 6,
+        type: 'vehicle_fire',
+        place: { name: 'Al Ruwayyah St — eastbound hard shoulder', lng: 55.4085, lat: 25.124718, detail: 'Vehicle on fire on the hard shoulder · occupants out' },
+        cameraIds: ['RTA-CAM-242'],
+        evidence: [
+          { label: 'Location', value: '[55.4085, 25.1247] · 190 m beyond the collision', anomalous: false },
+          { label: 'Camera frame', value: 'FIRE_DETECTED · engine bay, flames and dark smoke', anomalous: true },
+          { label: 'Thermal signature', value: 'Rising fast over 12 s', anomalous: true },
+          { label: 'People', value: '2 people out of the vehicle, one on the ground', anomalous: true },
+          { label: 'Calls received', value: '0', anomalous: false },
+        ],
+        corroboration: [
+          { source: 'Traffic camera AI · RTA-CAM-242', result: 'Flame and smoke, two occupants clear of the vehicle' },
+          { source: 'Pose analytics', result: 'One person down, one kneeling beside them' },
+          { source: 'Weather feed', result: 'Wind direction taken for the smoke plume' },
+          { source: '997 call queue', result: 'No call from this cell in the last 10 minutes' },
+        ],
+        verdict: {
+          label: 'Vehicle fire with casualties', severity: 'HIGH', confidence: 0.92,
+          ruledOut: [
+            { label: 'Exhaust or dust', answer: false },
+            { label: 'Flame signature', answer: true },
+            { label: 'People near the vehicle', answer: true },
+          ],
+        },
+        incident: {
+          kind: 'fire_related', priority: 'P1', patientsCount: 2,
+          chiefComplaint: 'Vehicle on fire on the hard shoulder — two occupants out, burns and smoke inhalation',
+          accessNote: 'Vehicle fire — Al Ruwayyah St, eastbound hard shoulder',
+        },
+      },
+      {
+        delaySec: 12,
+        place: { name: 'Al Ruwayyah St — eastbound queue', lng: 55.404413, lat: 25.129296, detail: 'Rear-end shunt in the queue behind the collision' },
+        cameraIds: ['RTA-CAM-243'],
+        evidence: [
+          { label: 'Location', value: '[55.4044, 25.1293] · 430 m behind the collision', anomalous: false },
+          { label: 'Queue', value: 'Growing +14 vehicles/min toward this camera', anomalous: true },
+          { label: 'Camera frame', value: 'REAR_END · two vehicles at the tail of the queue', anomalous: true },
+          { label: 'Calls received', value: '0', anomalous: false },
+        ],
+        corroboration: [
+          { source: 'Traffic camera AI · RTA-CAM-243', result: 'Low-speed impact at the tail of the queue' },
+          { source: 'Pose analytics', result: 'Driver out of the vehicle, holding their neck' },
+        ],
+        verdict: {
+          label: 'Rear-end collision in the queue', severity: 'MEDIUM', confidence: 0.89,
+          ruledOut: [
+            { label: 'Stationary traffic', answer: false },
+            { label: 'Impact signature', answer: true },
+            { label: 'Person injured', answer: true },
+          ],
+        },
+        incident: {
+          kind: 'rta', priority: 'P2', patientsCount: 1,
+          chiefComplaint: 'Rear-end shunt in the queue behind the collision — driver with neck pain',
+          accessNote: 'Queue shunt — Al Ruwayyah St, eastbound, behind the collision',
+        },
+      },
+    ],
+  },
+
+  // 5 — THE CALL CENTRE. The other four are raised by cameras; this one is raised by a phone.
+  // No camera saw it: a passer-by dials 999 and the AI call-taker answers, asks, decides the
+  // priority from the caller's answers (engines/callTriage.js), opens the incident and hands it
+  // to the same dispatch engine every other incident uses — then coaches CPR until the crew
+  // arrives. What the caller says is in sim/scripts/callScripts.js; everything the AI decides
+  // is computed. The site is the one DEMO-3 was routed for: an ALS crew two manoeuvres away.
+  {
+    id: 'DEMO-5',
+    title: '999 call · AI call-taker · man collapsed · Algeria St',
+    short: 'P1 call · AI decides priority · Mirdif',
+    place: { name: 'Algeria St — Mirdif', lng: 55.42418, lat: 25.22569, detail: 'A passer-by phones 999 · no camera involved' },
+    cameraIds: [],
+    call: { script: 'collapse_bystander' },
+  },
 ];
 
+/** What is raised, and when: one part for an ordinary scenario, several for a major incident. */
+export function partsOf(scenario) {
+  return scenario.group ?? [{ ...scenario, delaySec: 0 }];
+}
+
 /** The detection spec for engines/detection.js. */
-export function specFor(scenario, { runId = null } = {}) {
-  return { ...base(scenario), runId };
+export function specFor(part, { runId = null } = {}) {
+  return { ...base(part), runId };
 }

@@ -51,7 +51,8 @@ export type EscalationLevel = 'LOCAL' | 'EMIRATE' | 'NRF_L1' | 'NRF_L2';
 export type Role =
   | 'admin' | 'dispatcher' | 'duty_officer' | 'service_lead' | 'crisis_centre'
   | 'police_command' | 'hospital_coord' | 'infra_operator' | 'analyst'
-  | 'responder' | 'citizen';
+  | 'responder' | 'citizen'
+  | 'hospital_ed' | 'civil_defence' | 'police_field';
 
 export type TriageTag = 'red' | 'yellow' | 'green' | 'black';
 
@@ -587,6 +588,9 @@ export interface DemoScenarioState {
   place: string | null;
   phase: 'idle' | 'detecting' | 'running' | 'finished';
   incidentRef: string | null;
+  /** A major-incident scenario raises several. */
+  incidentRefs?: string[];
+  group?: boolean;
   /** Live incidents the next scenario is waiting on — one story at a time. */
   blockedBy: number;
   startedAt: string | null;
@@ -597,7 +601,7 @@ export interface DemoScenarioState {
   phones?: { citizens: number; responders: number };
   heldForPhones?: boolean;
   next: { index: number; title: string; short: string };
-  scenarios: Array<{ id: string; title: string; short: string }>;
+  scenarios: Array<{ id: string; title: string; short: string; group?: boolean }>;
 }
 
 export type OpeningState = 'idle' | 'running' | 'done' | 'failed';
@@ -756,7 +760,7 @@ export interface FeedItem {
   unitRef: string | null;
 }
 
-export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate';
+export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate' | 'open_cluster' | 'open_call';
 
 export interface AlertItem {
   id: string;
@@ -1292,6 +1296,11 @@ export interface ServerEvents {
   'decision:update': DecisionPreview;
   'dispatch:rules': DispatchRulesState;
   notify: { level: 'info' | 'warning' | 'danger' | 'success'; title: string; body: string; link?: string };
+  /** Something changed on a partner alert. A ping: reread over REST. */
+  'partner:update': { ref: string; party: PartnerParty; incidentRef: string; hospitalRef: string | null; state: string; at: string };
+  'partner:positions': { at: string; vehicles: PartnerVehicle[]; withPaths: boolean };
+  'cluster:update': { ref: string; at: string };
+  'hospital:prealert': Record<string, unknown>;
   /** The PoC was restarted — to every socket, console and phones alike. Drop what you hold. */
   'sim:reset': { at: string; removed: number };
   /** The caller's own SOS changed; refetch /api/sos/:ref/status. A ping, never the detail. */
@@ -1385,8 +1394,166 @@ export interface SessionUser {
   agencyCode: AgencyCode | null;
   zoneScope: string[];
   unitId: string | null;
+  /** The one emergency department a hospital app account answers for. */
+  hospitalRef?: string | null;
+  hospitalName?: string | null;
+  /** password | uaepass | uaepass_demo */
+  authMethod?: string;
   locale: string;
   capabilities: string[];
+}
+
+// ── UAE PASS (server routes/uaepass.js, docs/15) ─────────────────────────────
+
+export interface UaePassIdentity {
+  ref: string;
+  name: string;
+  role: string;
+  surface: 'console' | 'mobile';
+  detail: string | null;
+  maskedId: string;
+}
+
+export interface UaePassConfig {
+  mode: 'demo' | 'staging' | 'production' | 'off';
+  available: boolean;
+  live: boolean;
+  sandbox: boolean;
+  signupUrl: string;
+  identities: UaePassIdentity[];
+}
+
+// ── Partner apps (server services/partners.js) ───────────────────────────────
+
+export type PartnerParty = 'HOSPITAL' | 'CIVIL_DEFENCE' | 'POLICE';
+export type PartnerStep = 'acknowledge' | 'enroute' | 'onscene' | 'controlled' | 'standdown';
+
+export interface PartnerPayload {
+  kind?: 'heads_up' | 'prealert';
+  why?: string[] | string | null;
+  // hospital
+  expectedEtaSec?: number | null;
+  distanceM?: number | null;
+  ready?: string[];
+  etaAt?: string;
+  etaSec?: number | null;
+  unit?: string;
+  patient?: string;
+  vitals?: string | null;
+  crewLead?: string | null;
+  bay?: string;
+  standDownReason?: string;
+  // agency
+  wind?: { fromDeg: number; speedKph: number } | null;
+  population?: Array<{ radiusM: number; estimate: number }>;
+  sensitive?: Array<{ label: string; name: string; distanceM: number }>;
+  /** Where the nearest vehicle is starting from. */
+  start?: [number, number] | null;
+}
+
+export interface PartnerScene {
+  ambulances: Array<{ ref: string; callsign: string; kind: UnitKind; state: AssignState; etaAt: string | null; hospital: string | null }>;
+  partners: Array<{ party: PartnerParty; partyName: string; state: string; callsign: string | null }>;
+}
+
+export interface PartnerAlert {
+  ref: string;
+  party: PartnerParty;
+  partyName: string;
+  state: string;
+  live: boolean;
+  incidentRef: string;
+  assignmentRef: string | null;
+  priority: Priority;
+  kind: string;
+  kindLabel: string;
+  complaint: string | null;
+  place: string;
+  zoneName: string | null;
+  position: [number, number];
+  patients: number;
+  reportedAt: string;
+  hospital: { ref: string; name: string } | null;
+  unit: { ref: string; callsign: string; kind: UnitKind; post: string | null } | null;
+  cluster: { ref: string; level: 'linked' | 'major'; incidents: number; patients: number; spreadM: number } | null;
+  payload: PartnerPayload;
+  alertedAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  enrouteAt: string | null;
+  onsceneAt: string | null;
+  controlledAt: string | null;
+  closedAt: string | null;
+  simulated: boolean;
+  scene?: PartnerScene | null;
+  /** Hospital board only: the ambulance coming here, and its road. */
+  ambulance?: { ref: string; callsign: string; kind: UnitKind; status: UnitStatus; lng: number | null; lat: number | null; heading: number | null } | null;
+  liveDrive?: { etaSec: number | null; remainingM: number | null; speedKmh: number | null } | null;
+  path?: Array<[number, number]> | null;
+}
+
+export interface HospitalBoard {
+  hospital: {
+    ref: string; name: string; area: string | null; edBeds: number; edOccupied: number; onDiversion: boolean;
+    capabilities: string[]; position: [number, number]; inbound: number;
+  };
+  alerts: PartnerAlert[];
+  history: PartnerAlert[];
+  serverTime: string;
+}
+
+export interface AgencyBoard {
+  party: PartnerParty;
+  partyName: string;
+  alerts: PartnerAlert[];
+  history: PartnerAlert[];
+  serverTime: string;
+}
+
+export interface PartnerVehicle {
+  alertRef: string;
+  incidentRef: string;
+  party: PartnerParty;
+  unitRef: string;
+  callsign: string;
+  unitKind: UnitKind;
+  state: string;
+  position: [number, number];
+  heading: number | null;
+  speedKmh: number | null;
+  etaSec: number | null;
+  simulated: boolean;
+  path?: Array<[number, number]> | null;
+}
+
+/** Several incidents at one place and time, run as one event (server engines/cluster.js). */
+export interface MajorIncident {
+  ref: string;
+  level: 'linked' | 'major';
+  centre: [number, number];
+  radiusM: number;
+  spreadM: number;
+  incidentCount: number;
+  patients: number;
+  declaredAt: string;
+  closedAt: string | null;
+  incidents: Array<{
+    ref: string; kind: string; kindLabel: string; priority: Priority; state: IncidentState; patients: number;
+    complaint: string | null; place: string | null; position: [number, number]; reportedAt: string;
+    firstOnsceneAt: string | null; closedAt: string | null;
+    ambulances: Array<{
+      ref: string; unitRef: string; callsign: string; kind: UnitKind; state: AssignState; etaAt: string | null;
+      hospital: { ref: string; name: string } | null; live: { etaSec?: number | null; remainingM?: number | null } | null;
+    }>;
+  }>;
+  ambulancesActive: number;
+  agencies: Array<{
+    ref: string; party: PartnerParty; partyName: string; state: string; callsign: string | null; unitKind: UnitKind | null;
+    post: string | null; incidentRef: string; etaSec: number | null; simulated: boolean;
+  }>;
+  hospitals: Array<{
+    ref: string; name: string; edLoadPct: number | null; expected: number; inbound: number; acknowledged: number; bays: string[];
+  }>;
 }
 
 export interface ClockSnapshot {
@@ -1563,6 +1730,7 @@ export interface DecisionTrace {
     place: string; zoneName: string | null; position: [number, number]; reportedAt: string; targetSec: number;
     source: string; detectedBy: string | null; patients: number; complaint: string | null;
     firstOnsceneAt: string | null; closedAt: string | null; detectionId: string | null;
+    clusterRef?: string | null; clusterLevel?: 'linked' | 'major' | null;
   };
   phase: DecisionPhase;
   steps: DecisionStep[];
@@ -1634,4 +1802,70 @@ export interface UnitDetail {
     jobs: number; completed: number; medianResponseSec: number | null; distanceKm: number; busyPct: number | null; onShiftSec: number | null;
     recent: Array<{ assignmentRef: string; incidentRef: string; kind: string; priority: Priority; zoneName: string | null; state: AssignState; offeredAt: string; responseSec: number | null }>;
   };
+}
+
+// ── The AI call-taker and the forecast (server services/callTaker.js, services/foresight.js) ──
+
+export interface CallTag { label: string; value: string; tone?: 'good' | 'warn' | 'bad' | 'ai' }
+
+/** One line of a 999 call: what the caller said, what the AI said, or what the platform did. */
+export interface CallLine {
+  id: string; ts: string;
+  speaker: 'ai' | 'caller' | 'system';
+  text: string;
+  /** What the AI understood from this line, or did because of it. */
+  tags: CallTag[];
+}
+
+export interface CallRecord {
+  id: string;
+  /** Null until the call belongs to an incident (a new emergency has none until the AI opens it). */
+  incidentRef: string | null;
+  channel: string;
+  status: 'live' | 'ended';
+  /** linked: the same emergency a camera already raised · new: the AI opened an incident from the call. */
+  mode: 'linked' | 'new' | null;
+  startedAt: string;
+  endedAt: string | null;
+  durationSec: number | null;
+  caller: {
+    number: string; language: string;
+    location: { lng: number; lat: number; name: string | null; distanceM: number | null; method: string };
+  };
+  link: {
+    linked: boolean; distanceM: number; apartSec: number; method: string;
+    factors: Array<{ label: string; value: string; ok: boolean; rule: string }>;
+  } | null;
+  triage: {
+    priority: Priority; kind: string; kindLabel: string; patients: number; why: string;
+    rules: Array<{ label: string; detail: string; sets: string }>;
+    method: string; applied: boolean; handlingSec: number | null;
+    previous?: Priority; recommended?: Priority;
+  } | null;
+  transcript: CallLine[];
+  facts: Array<{ label: string; value: string; tone?: 'good' | 'warn' | 'bad' }> | null;
+  handling: Array<{ ok: boolean; text: string }>;
+  simulated: true;
+}
+
+export interface ForecastItem {
+  key: string;
+  category: string;
+  tone: 'good' | 'warn' | 'bad' | 'info';
+  likelihood: 'likely' | 'possible' | 'on_track';
+  /** When the alert is expected; null when it depends on an event ("when transport starts"). */
+  expectedAt: string | null;
+  when?: string;
+  /** The alert has since been raised for real. */
+  raised?: boolean;
+  title: string;
+  detail: string;
+  basis: Array<{ label: string; value: string }>;
+  suggest: string | null;
+}
+
+export interface Forecast {
+  method: string;
+  caveats: string[];
+  value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[] };
 }

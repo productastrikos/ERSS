@@ -56,6 +56,17 @@ export const get = (id) => recent.find((d) => d.id === id) ?? null;
 /** The detection that raised an incident, if one did — the console links them both ways. */
 export const forIncident = (ref) => recent.find((d) => d.incidentRef === ref) ?? null;
 
+/**
+ * A 999 caller has been linked to this camera's incident (services/callTaker.js): "calls
+ * received" is no longer zero, and the console's detection panel says so.
+ */
+export function noteCall(incidentRef) {
+  const d = forIncident(incidentRef);
+  if (!d) return;
+  d.callsReceived += 1;
+  publish(d);
+}
+
 function publish(detection) {
   fanout.detection(detection);
   bus.publish('detection:stage', detection);

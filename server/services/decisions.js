@@ -368,8 +368,10 @@ export async function trace(ref, actor) {
   const inc = await one(`
     SELECT i.id, i.ref, i.kind, i.priority, i.state, i.outcome, i.source, i.chief_complaint, i.access_note,
            i.patients_count, i.reported_at, i.triaged_at, i.dispatched_at, i.first_onscene_at, i.closed_at,
-           i.is_resting, ST_X(i.geom) AS lng, ST_Y(i.geom) AS lat, z.name AS zone_name
-      FROM incidents i LEFT JOIN zones z ON z.id = i.zone_id WHERE i.ref = $1`, [ref]);
+           i.is_resting, ST_X(i.geom) AS lng, ST_Y(i.geom) AS lat, z.name AS zone_name,
+           c.ref AS cluster_ref, c.level AS cluster_level
+      FROM incidents i LEFT JOIN zones z ON z.id = i.zone_id LEFT JOIN incident_clusters c ON c.id = i.cluster_id
+     WHERE i.ref = $1`, [ref]);
   if (!inc) throw notFound('Incident');
 
   const [{ rows: asgs }, { rows: tl }] = await Promise.all([
@@ -411,7 +413,8 @@ export async function trace(ref, actor) {
       ] : [],
     });
   } else {
-    add({ key: 'detected', at: reported, title: 'Call received', detail: reportedRow?.label ?? place });
+    const aiCall = tl.some((r) => r.stage === 'call_triage');
+    add({ key: 'detected', at: reported, title: aiCall ? 'Call received — answered by the AI call-taker' : 'Call received', detail: reportedRow?.label ?? place });
   }
 
   // 2 · Assessed
@@ -726,6 +729,29 @@ export async function trace(ref, actor) {
       ] : [],
     });
   }
+  // The AI call-taker (services/callTaker.js): the priority it decided from a call, a second
+  // report it linked to this incident, and the call it took.
+  for (const r of tl.filter((x) => x.stage === 'call_triage' || x.stage === 'call_linked' || x.stage === 'call_ended')) {
+    const d = r.detail ?? {};
+    const at = new Date(r.ts).toISOString();
+    if (r.stage === 'call_triage') {
+      add({
+        key: `call:triage:${d.callId}`, at, tone: d.priority === 'P1' ? 'bad' : 'ai',
+        title: `AI call-taker decided ${d.priority} · ${kindLabel(d.kind)}`,
+        detail: `From what the caller said — ${(d.rules ?? []).filter((x) => x.sets === d.priority).map((x) => x.label.toLowerCase()).join(', ') || 'no life threat reported'}${d.handlingSec != null ? ` · incident opened ${d.handlingSec} s into the call` : ''}`,
+        items: (d.rules ?? []).map((x) => ({ label: x.label, value: `${x.detail} → ${x.sets}`, tone: x.sets === 'P1' ? 'bad' : 'info' })),
+      });
+    } else if (r.stage === 'call_linked') {
+      add({
+        key: `call:link:${d.callId}`, at, tone: 'ai',
+        title: 'Second report: a 999 call matched to this incident',
+        detail: 'One incident, not two — no second incident opened and no second ambulance offered.',
+        items: (d.factors ?? []).map((f) => ({ label: f.label, value: f.value, tone: f.ok ? 'good' : 'bad' })),
+      });
+    } else {
+      add({ key: `call:end:${d.call?.id ?? r.ts}`, at, tone: 'ai', title: r.label, detail: 'Full transcript and how the AI handled it are in the call log above.' });
+    }
+  }
   if (inc.closed_at) {
     add({ key: 'closed', at: new Date(inc.closed_at).toISOString(), tone: 'good',
       title: `Closed · ${String(inc.outcome ?? 'complete').replace(/_/g, ' ')}` });
@@ -750,6 +776,8 @@ export async function trace(ref, actor) {
       firstOnsceneAt: inc.first_onscene_at ? new Date(inc.first_onscene_at).toISOString() : null,
       closedAt: inc.closed_at ? new Date(inc.closed_at).toISOString() : null,
       detectionId: det?.id ?? null,
+      clusterRef: inc.cluster_ref ?? null,
+      clusterLevel: inc.cluster_level ?? null,
     },
     phase,
     steps,

@@ -22,6 +22,10 @@ import * as sim from '../sim/live.js';
 import * as detection from '../engines/detection.js';
 import { CAPABILITY_REQUIREMENTS } from '../data/reference/fleet.js';
 import * as decisions from '../services/decisions.js';
+import * as dispatchSvc from '../services/dispatch.js';
+import * as callTaker from '../services/callTaker.js';
+import * as foresight from '../services/foresight.js';
+import { CALL_SCRIPTS } from '../sim/scripts/callScripts.js';
 import * as dispatchRules from '../services/dispatchRules.js';
 import { autoDispatchReport, unitDetail } from '../services/liveDetail.js';
 
@@ -102,7 +106,8 @@ router.post('/sim/hold/:ref', requireCap('operations.dispatch'), wrap(async (req
 
 /** The demonstration's next scenario, now — refused while the current one is still running. */
 router.post('/sim/next', CONTROL, wrap(async (req, res) => {
-  const state = await sim.nextScenario();
+  const { scenario } = parse(z.object({ scenario: z.string().max(20).optional() }), req.body);
+  const state = await sim.nextScenario(scenario ?? null);
   await audit({ action: 'sim.next', entity: 'simulation', entityId: state.runRef, actor: auditActor(actorFrom(req.user)), payload: { next: state.scenario?.next?.title ?? null } });
   res.json(state);
 }));
@@ -243,6 +248,35 @@ router.post('/alerts/:id/ack', requireAnyCap('operations.view', 'advisories.view
 /** The AI's reasoning on one incident, step by step (services/decisions.js). */
 router.get('/live/decisions/:ref', LIVE_VIEW, wrap(async (req, res) => {
   res.json(await decisions.trace(req.params.ref, actorFrom(req.user)));
+}));
+
+/** The alerts the AI expects this incident to cause next, and why (services/foresight.js). */
+router.get('/live/incidents/:ref/foresight', LIVE_VIEW, wrap(async (req, res) => {
+  res.json(await foresight.forecastFor(req.params.ref, actorFrom(req.user)));
+}));
+
+/** The 999 calls the AI call-taker has taken on this incident (services/callTaker.js). */
+router.get('/live/incidents/:ref/calls', LIVE_VIEW, wrap(async (req, res) => {
+  await dispatchSvc.loadIncident(req.params.ref, actorFrom(req.user));   // scope check
+  res.json({ calls: await callTaker.callsFor(req.params.ref) });
+}));
+
+/** One call — including a call that has no incident yet. */
+router.get('/live/calls/:id', LIVE_VIEW, (req, res) => {
+  const call = callTaker.callById(req.params.id);
+  if (!call) throw notFound('Call');
+  res.json(call);
+});
+
+/** Put a simulated 999 call through: to an open incident (a witness), or on its own (a new emergency). */
+router.post('/live/calls', CONTROL, wrap(async (req, res) => {
+  const body = parse(z.object({
+    incidentRef: z.string().max(40).optional(),
+    script: z.enum(Object.keys(CALL_SCRIPTS)).optional(),
+  }), req.body);
+  const call = await callTaker.startCall({ incidentRef: body.incidentRef ?? null, script: body.script ? CALL_SCRIPTS[body.script] : null });
+  await audit({ action: 'call.simulate', entity: 'call', entityId: call.id, actor: auditActor(actorFrom(req.user)), payload: body });
+  res.status(201).json(call);
 }));
 
 /** The Automatic dispatch card, in full: rules, today's decisions, outlook, advisory. */

@@ -56,7 +56,9 @@ import { restoreRestingState } from '../db/seed/resting.js';
 import * as detection from '../engines/detection.js';
 import * as driveModel from '../engines/drive.js';
 import * as crashScript from './scripts/SC-RW-01-crash.js';
-import { DEMO_SCENARIOS, specFor as demoSpec } from './scripts/demoScenarios.js';
+import { DEMO_SCENARIOS, partsOf, specFor as demoSpec } from './scripts/demoScenarios.js';
+import { CALL_SCRIPTS } from './scripts/callScripts.js';
+import * as callTaker from '../services/callTaker.js';
 import { env } from '../config/env.js';
 import * as traffic from './traffic.js';
 import * as decisions from '../services/decisions.js';
@@ -171,6 +173,10 @@ export function publicState() {
 // one is not raised until the last one is CLOSED — the crew has handed over at hospital and
 // cleared — and the fleet is back on its stations. A person can start the next one early
 // (`POST /api/sim/next`) once the current one is finished; never while it is running.
+//
+// The one exception is the major-incident scenario, whose whole subject is several incidents
+// at once. They arrive within seconds on one road and the map shows them as one event
+// (engines/cluster.js, useIncidentDirector), which is what keeps that picture readable.
 
 /** Between one incident closing and the next being raised: the room reads the ending. */
 const DEMO_GAP_MS = 45_000;
@@ -182,12 +188,19 @@ const demo = {
   /** idle → detecting → running → finished → detecting … */
   phase: 'idle',
   incidentRef: null,
-  detectionId: null,
+  /** detection id → the call a witness phones in once its incident exists (callScripts.js). */
+  callIns: new Map(),
+  /** A scenario can raise several: all of them must close before it is finished. */
+  incidentRefs: [],
+  expected: 1,
+  detectionIds: new Set(),
   startedAt: null,
   finishedAt: null,
   nextAt: null,
   /** A person asked for the next one now. */
   skip: false,
+  /** …and which one, when it is not simply the next in the sequence. */
+  forceIndex: null,
   /** Live incidents the next scenario is waiting on (one story at a time). */
   blockedBy: 0,
   /** A phone (citizen or crew app) is connected: the phones drive the demonstration. */
@@ -221,17 +234,20 @@ async function adoptInFlight() {
   adopted = true;
   if (demo.phase !== 'idle') return;
   for (let i = 0; i < DEMO_SCENARIOS.length; i++) {
-    const { place } = DEMO_SCENARIOS[i];
-    const row = await one(
-      `SELECT ref FROM incidents
-        WHERE state NOT IN ('closed','cancelled') AND NOT is_seed AND NOT is_resting AND source = 'sensor'
-          AND reported_at > now() - interval '45 minutes'
-          AND ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, 150)
-        ORDER BY reported_at DESC LIMIT 1`, [place.lng, place.lat]).catch(() => null);
-    if (!row) continue;
-    Object.assign(demo, { index: i, phase: 'running', incidentRef: row.ref, startedAt: Date.now(), finishedAt: null, nextAt: null, skip: false });
-    demoIncidents.add(row.ref);
-    logger.info({ scenario: DEMO_SCENARIOS[i].id, incident: row.ref }, '[demo] picked up the scenario in flight after a restart');
+    const refs = [];
+    for (const { place } of partsOf(DEMO_SCENARIOS[i])) {
+      const row = await one(
+        `SELECT ref FROM incidents
+          WHERE state NOT IN ('closed','cancelled') AND NOT is_seed AND NOT is_resting AND source IN ('sensor', 'call_999')
+            AND reported_at > now() - interval '45 minutes'
+            AND ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, 150)
+          ORDER BY reported_at DESC LIMIT 1`, [place.lng, place.lat]).catch(() => null);
+      if (row) refs.push(row.ref);
+    }
+    if (!refs.length) continue;
+    Object.assign(demo, { index: i, phase: 'running', incidentRef: refs[0], incidentRefs: refs, expected: refs.length, startedAt: Date.now(), finishedAt: null, nextAt: null, skip: false, forceIndex: null });
+    for (const ref of refs) demoIncidents.add(ref);
+    logger.info({ scenario: DEMO_SCENARIOS[i].id, incidents: refs }, '[demo] picked up the scenario in flight after a restart');
     broadcast(true);
     return;
   }
@@ -246,7 +262,7 @@ function demoState() {
   return {
     index: demo.index, total: DEMO_SCENARIOS.length,
     id: sc?.id ?? null, title: sc?.title ?? null, short: sc?.short ?? null, place: sc?.place.name ?? null,
-    phase: demo.phase, incidentRef: demo.incidentRef, blockedBy: demo.blockedBy,
+    phase: demo.phase, incidentRef: demo.incidentRef, incidentRefs: demo.incidentRefs, group: Boolean(sc?.group), blockedBy: demo.blockedBy,
     // While a phone is connected the next camera scenario waits for it: the citizen app
     // raises the incident and the crew app answers it. "Start now" still runs one.
     phones: phoneHold().phones, heldForPhones: demo.heldForPhones,
@@ -254,12 +270,17 @@ function demoState() {
     finishedAt: demo.finishedAt ? new Date(demo.finishedAt).toISOString() : null,
     nextAt: demo.nextAt && (demo.phase === 'idle' || demo.phase === 'finished') ? new Date(demo.nextAt).toISOString() : null,
     next: { index: (demo.index + 1) % DEMO_SCENARIOS.length, title: upNext.title, short: upNext.short },
-    scenarios: DEMO_SCENARIOS.map((s) => ({ id: s.id, title: s.title, short: s.short })),
+    scenarios: DEMO_SCENARIOS.map((s) => ({ id: s.id, title: s.title, short: s.short, group: Boolean(s.group) })),
   };
 }
 
-/** Start the next scenario now — only once the current one, and anything else live, has finished. */
-export async function nextScenario() {
+/**
+ * Start the next scenario now — only once the current one, and anything else live, has
+ * finished. A scenario id starts that one instead of the next in the sequence.
+ */
+export async function nextScenario(scenarioId = null) {
+  const forced = scenarioId ? DEMO_SCENARIOS.findIndex((x) => x.id === scenarioId) : null;
+  if (forced === -1) throw new AppError('not_found', 404, 'No such scenario');
   if (!poc.enabled) throw new AppError('conflict', 409, 'The demonstration runs only in the trial build');
   if (demo.phase === 'detecting' || demo.phase === 'running') {
     throw new AppError('conflict', 409, 'One incident at a time — the current one is still being handled');
@@ -268,6 +289,7 @@ export async function nextScenario() {
     throw new AppError('conflict', 409, 'One incident at a time — wait for the live incident to close');
   }
   demo.skip = true;
+  demo.forceIndex = forced;
   broadcast(true);
   return publicState();
 }
@@ -300,13 +322,19 @@ async function homeFleet() {
 
 async function startScenario(index) {
   const sc = DEMO_SCENARIOS[index];
+  const parts = partsOf(sc);
   demo.index = index;
   demo.phase = 'detecting';
   demo.incidentRef = null;
+  demo.incidentRefs = [];
+  demo.expected = parts.length;
+  demo.detectionIds = new Set();
+  demo.callIns = new Map();
   demo.startedAt = Date.now();
   demo.finishedAt = null;
   demo.nextAt = null;
   demo.skip = false;
+  demo.forceIndex = null;
   demo.blockedBy = 0;
   lastHeadlineAt = Date.now();
   broadcast(true);
@@ -314,9 +342,23 @@ async function startScenario(index) {
     await ensureRun(null);
     await homeFleet();
     opening.crash = 'running';
-    const d = await detection.run(demoSpec(sc, { runId }));
-    demo.detectionId = d.id;
-    logger.info({ scenario: sc.id, detection: d.id }, `[demo] ${sc.title}`);
+    const raise1 = async (part) => {
+      if (part.call) {
+        // A phone, not a camera: the AI call-taker answers, decides the priority and opens the incident.
+        const call = await callTaker.startCall({ script: CALL_SCRIPTS[part.call.script] });
+        demo.detectionIds.add(call.id);
+        logger.info({ scenario: sc.id, call: call.id }, `[demo] ${sc.title}`);
+        return;
+      }
+      const d = await detection.run(demoSpec(part, { runId }));
+      if (part.callIn) demo.callIns.set(d.id, part.callIn);
+      demo.detectionIds.add(d.id);
+      logger.info({ scenario: sc.id, detection: d.id }, `[demo] ${part.incident?.accessNote ?? sc.title}`);
+    };
+    for (const part of parts) {
+      if (part.delaySec) at(part.delaySec, () => raise1(part).catch((err) => logger.warn({ err: err.message, scenario: sc.id }, '[demo] part failed to start')));
+      else await raise1(part);
+    }
   } catch (err) {
     logger.warn({ err: err.message, scenario: sc.id }, '[demo] scenario failed to start — trying again shortly');
     demo.phase = 'finished';
@@ -328,8 +370,34 @@ async function startScenario(index) {
 }
 
 bus.on('detection:incident', ({ detectionId, incidentRef }) => {
-  if (!incidentRef || detectionId !== demo.detectionId) return;
-  demo.incidentRef = incidentRef;
+  if (!incidentRef || !demo.detectionIds.has(detectionId)) return;
+  demo.incidentRef ??= incidentRef;
+  demo.incidentRefs.push(incidentRef);
+  demo.phase = 'running';
+  demoIncidents.add(incidentRef);
+  opening.crash = 'done';
+  broadcast(true);
+});
+
+/** The demonstration's witness: a caller phones in what a camera raised, some seconds after it. */
+bus.on('detection:incident', ({ detectionId, incidentRef }) => {
+  const callIn = demo.callIns.get(detectionId);
+  if (!callIn || !incidentRef) return;
+  demo.callIns.delete(detectionId);
+  callTaker.scheduleCall(callIn.afterSec ?? 20, { incidentRef, script: CALL_SCRIPTS[callIn.script] });
+});
+
+/**
+ * An incident the AI call-taker opened from a call. The demonstration follows it exactly as it
+ * follows a camera's, and any other (a rehearsal call from the console) joins the run so a
+ * PoC restart removes it with the rest.
+ */
+bus.on('call:incident', ({ callId, incidentRef }) => {
+  if (!incidentRef) return;
+  void adoptIntoRun(incidentRef).catch(() => {});
+  if (!demo.detectionIds.has(callId)) return;
+  demo.incidentRef ??= incidentRef;
+  demo.incidentRefs.push(incidentRef);
   demo.phase = 'running';
   demoIncidents.add(incidentRef);
   opening.crash = 'done';
@@ -350,8 +418,10 @@ async function scenarioTick() {
     return;
   }
   if (demo.phase === 'running') {
-    const row = demo.incidentRef ? await one('SELECT state FROM incidents WHERE ref = $1', [demo.incidentRef]) : null;
-    if (!row || row.state === 'closed' || row.state === 'cancelled') {
+    // Every part raised (or long enough that a failed one will not arrive), and every one closed.
+    const row = await one(`SELECT COUNT(*)::int AS open FROM incidents WHERE ref = ANY($1::text[]) AND state NOT IN ('closed','cancelled')`, [demo.incidentRefs]);
+    const allRaised = demo.incidentRefs.length >= demo.expected || now - demo.startedAt > 60_000;
+    if (allRaised && (row?.open ?? 0) === 0) {
       demo.phase = 'finished';
       demo.finishedAt = now;
       demo.nextAt = now + DEMO_GAP_MS;
@@ -383,7 +453,7 @@ async function scenarioTick() {
     if (blocking !== demo.blockedBy) { demo.blockedBy = blocking; broadcast(true); }
     if (blocking > 0) return;
   }
-  await startScenario((demo.index + 1) % DEMO_SCENARIOS.length);
+  await startScenario(demo.forceIndex ?? (demo.index + 1) % DEMO_SCENARIOS.length);
 }
 
 let lastBroadcast = '';
@@ -740,7 +810,7 @@ export async function reset() {
   counters.generated = 0;
   counters.autoDispatched = 0;
   // The demonstration starts again from the first scenario.
-  Object.assign(demo, { index: -1, phase: 'idle', incidentRef: null, detectionId: null, startedAt: null, finishedAt: null, nextAt: null, skip: false, heldForPhones: false });
+  Object.assign(demo, { index: -1, phase: 'idle', incidentRef: null, incidentRefs: [], expected: 1, detectionIds: new Set(), callIns: new Map(), startedAt: null, finishedAt: null, nextAt: null, skip: false, forceIndex: null, heldForPhones: false });
   demoIncidents.clear();
   for (const [hospitalId, beds] of edBoost) {
     await query('UPDATE hospitals SET ed_occupied = GREATEST(0, ed_occupied - $2) WHERE id = $1', [hospitalId, beds]);
@@ -809,6 +879,11 @@ export async function reset() {
   await query(`DELETE FROM assignments    WHERE run_id IS NOT NULL`);
   await query(`DELETE FROM advisories     WHERE run_id IS NOT NULL`);
   await query(`DELETE FROM incidents      WHERE run_id IS NOT NULL`);
+  // A major incident none of whose incidents survived is gone with them; one whose incidents
+  // were archived above stays, closed, as the record that they were one event.
+  await query(`DELETE FROM incident_clusters c WHERE NOT EXISTS (SELECT 1 FROM incidents i WHERE i.cluster_id = c.id)`);
+  // Back-dated past the panel's two-minute read of a closing, so a restart opens on a clean map.
+  await query(`UPDATE incident_clusters SET closed_at = now() - interval '10 minutes' WHERE closed_at IS NULL OR closed_at > now() - interval '10 minutes'`);
   await query(`UPDATE scenario_runs SET state = 'ended', ended_at = now() WHERE state IN ('running','paused')`);
   runId = null;
   runRef = null;
@@ -1159,9 +1234,21 @@ const NO_UNIT_RETRY_MS = 15_000;
 /** P3 and P4 may be held to keep this many ambulances free; P1 and P2 never are. */
 const RESERVABLE = new Set(['P3', 'P4']);
 
+async function crewStillFree(unitRef) {
+  const row = await one(
+    `SELECT 1 FROM units u
+      WHERE u.ref = $1 AND u.status IN ('available','standby')
+        AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.unit_id = u.id AND a.state = ANY($2))`,
+    [unitRef, ACTIVE],
+  );
+  return Boolean(row);
+}
+
 async function runAutoDispatch() {
   const now = Date.now();
-  const due = [...pendingAuto].filter(([, p]) => now >= p.dueAt);
+  // The most urgent first: when several fall due together, a P1 chooses before a P2.
+  const due = [...pendingAuto].filter(([, p]) => now >= p.dueAt)
+    .sort(([, a], [, b]) => String(a.priority).localeCompare(String(b.priority)) || a.dueAt - b.dueAt);
   if (!due.length) return broadcast();
   const policy = await effectiveRules();
   for (const [ref, p] of due) {
@@ -1192,7 +1279,11 @@ async function runAutoDispatch() {
       // it is missing, failed, or old enough that the fleet has moved on since.
       const pv = decisions.previewFor(ref);
       const age = pv?.readyAt ? now - Date.parse(pv.readyAt) : Infinity;
-      if (!pv || pv.status === 'failed' || pv.status === 'no_unit' || age > 60_000) await decisions.think(ref);
+      // Its first choice has just gone to another incident: with several at once this is the
+      // normal case, not an edge case. The AI re-ranks the crews still free, and says so.
+      const taken = pv?.chosen ? !(await crewStillFree(pv.chosen)) : false;
+      if (taken) decisions.note(ref, 'rethink', `${pv.candidates?.[0]?.callsign ?? pv.chosen} was sent to another incident first — re-ranked the crews still free`, 'good');
+      if (!pv || pv.status === 'failed' || pv.status === 'no_unit' || age > 60_000 || taken) await decisions.think(ref);
       const trafficDelays = decisions.delaysFor(ref);
       // The road each leading crew would actually drive, timed by the drive model — the
       // same figures the room watched the AI weigh.

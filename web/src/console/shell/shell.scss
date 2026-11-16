@@ -942,6 +942,14 @@
   overflow: hidden;
   animation: alert-in var(--dur-slow) var(--ease);
 
+  /* With the detail drawer open the popup stays over the MAP. Centred on the whole screen it
+     lands on the drawer — on the very call log or forecast it is announcing. The drawer is
+     460px wide, beside the sidebar (detail.scss .dtl-drawer). */
+  body:has(.dtl-drawer.is-open) & {
+    inset-inline-start: calc((100vw - var(--shell-nav-w, 0px) - 460px) / 2);
+    width: min(560px, max(320px, calc(100vw - var(--shell-nav-w, 0px) - 460px - var(--sp-24))));
+  }
+
   &__stripe { position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: var(--app-info); }
   &--critical { background: linear-gradient(100deg, var(--app-danger-bg), var(--app-panel) 55%);
                 .alert-popup__stripe { background: var(--app-danger); animation: alert-flash 1s steps(2) 6; }

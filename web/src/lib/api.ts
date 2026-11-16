@@ -21,6 +21,8 @@ import type {
   FilterOptions, Camera, Detection,
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
+  UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
+  CallRecord, Forecast,
 } from './types';
 import { getToken } from './authToken';
 
@@ -129,8 +131,39 @@ export const api = {
   auth: {
     login: (identifier: string, password: string) =>
       post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/login', { identifier, password }),
-    logout: () => post<{ ok: true }>('/api/auth/logout'),
+    logout: () => post<{ ok: true; ssoLogoutUrl?: string | null }>('/api/auth/logout'),
     me: () => get<{ user: SessionUser }>('/api/auth/me'),
+    uaepass: {
+      config: () => get<UaePassConfig>('/api/auth/uaepass/config'),
+      /** A full-page navigation, not a fetch: the browser goes to UAE PASS and comes back. */
+      startUrl: (surface: 'console' | 'mobile') => `${BASE}/api/auth/uaepass/start?surface=${surface}`,
+      redeem: (ticket: string) =>
+        post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/uaepass/redeem', { ticket }),
+      demo: (ref: string) =>
+        post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/uaepass/demo', { ref }),
+    },
+  },
+
+  // ── The hospital app ──────────────────────────────────────────────────────
+  hospital: {
+    board: () => get<HospitalBoard>('/api/hospital/board'),
+    acknowledge: (ref: string, bay?: string) => post<PartnerAlert>(`/api/hospital/alerts/${ref}/ack`, bay ? { bay } : {}),
+    status: (patch: { onDiversion?: boolean; edOccupied?: number }) => post<HospitalBoard>('/api/hospital/status', patch),
+    options: () => get<Array<{ ref: string; name: string; area: string | null }>>('/api/hospital/options'),
+    bind: (hospitalRef: string) => post<HospitalBoard>('/api/hospital/bind', { hospitalRef }),
+  },
+
+  // ── The Civil Defence / Police app, and the console's view of partners ────
+  partner: {
+    board: () => get<AgencyBoard>('/api/partner/board'),
+    step: (ref: string, step: PartnerStep) => post<PartnerAlert>(`/api/partner/alerts/${ref}/${step}`),
+    vehicles: () => get<{ vehicles: PartnerVehicle[] }>('/api/partner/vehicles'),
+    forIncident: (ref: string) => get<PartnerAlert[]>(`/api/partner/incident/${ref}`),
+  },
+
+  clusters: {
+    list: () => get<MajorIncident[]>('/api/live/clusters'),
+    get: (ref: string) => get<MajorIncident>(`/api/live/clusters/${ref}`),
   },
 
   // ── Reference ─────────────────────────────────────────────────────────────
@@ -344,7 +377,7 @@ export const api = {
     hold: (incidentRef: string) => post<SimState>(`/api/sim/hold/${incidentRef}`),
     reset: () => post<{ removed: number; state: SimState }>('/api/sim/reset'),
     /** The demonstration's next incident, now — refused while one is still running. */
-    next: () => post<SimState>('/api/sim/next'),
+    next: (scenario?: string) => post<SimState>('/api/sim/next', scenario ? { scenario } : {}),
   },
   /** Camera detections — the floor under the `detection:stage` socket stream, for a
    *  console that has just loaded or just reconnected. */
@@ -358,6 +391,15 @@ export const api = {
     summary: () => get<LiveSummary>('/api/live/summary'),
     /** The AI's reasoning on one incident, step by step. */
     decision: (ref: string) => get<DecisionTrace>(`/api/live/decisions/${encodeURIComponent(ref)}`),
+    /** The 999 calls the AI call-taker has taken on one incident. */
+    calls: (ref: string) => get<{ calls: CallRecord[] }>(`/api/live/incidents/${encodeURIComponent(ref)}/calls`),
+    /** One call — including a call that has no incident yet. */
+    call: (id: string) => get<CallRecord>(`/api/live/calls/${encodeURIComponent(id)}`),
+    /** Put a simulated 999 call through: to an open incident (a witness), or on its own (a new emergency). */
+    simulateCall: (body: { incidentRef?: string; script?: 'collision_witness' | 'collapse_bystander' } = {}) =>
+      post<CallRecord>('/api/live/calls', body),
+    /** The alerts the AI expects this incident to cause next. */
+    foresight: (ref: string) => get<Forecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight`),
     /** The Automatic dispatch card in full. */
     autoDispatch: () => get<AutoDispatchReport>('/api/live/autodispatch'),
     unit: (ref: string) => get<UnitDetail>(`/api/live/units/${encodeURIComponent(ref)}`),

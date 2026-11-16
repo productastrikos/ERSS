@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Bell, BellOff, CircleAlert, Info, MapPin, Send, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, CircleAlert, Info, MapPin, PhoneCall, Send, Volume2, VolumeX, X } from 'lucide-react';
 import type { AlertItem } from '../../lib/types';
 import { t } from '../../lib/i18n';
 import { api, ApiError, idempotencyKey } from '../../lib/api';
@@ -18,6 +18,7 @@ import { useNow } from '../../lib/stores/now';
 import {
   acknowledgeAlert, dismissPopup, setAlertPanel, setAlertSound, useAlerts,
 } from '../../lib/stores/live';
+import { openDetail } from '../../lib/stores/detail';
 import { Button, EmptyState } from '../../shared/ui';
 
 type Action = AlertItem['actions'][number];
@@ -29,6 +30,14 @@ async function runAction(action: Action): Promise<boolean> {
     switch (action.kind) {
       case 'open_incident':
         openIncident(String(p.incidentRef));
+        return true;
+
+      case 'open_cluster':
+        openDetail({ kind: 'cluster', ref: String(p.clusterRef) });
+        return true;
+
+      case 'open_call':
+        openDetail({ kind: 'call', ref: String(p.callId) });
         return true;
 
       case 'dispatch_recommended': {
@@ -65,8 +74,9 @@ const CATEGORY_LABEL: Record<string, string> = {
   p1: 'New life-threatening call', waiting: 'Waiting for an ambulance', offer: 'Offer not taken',
   breach: 'Response target', arrival: 'Arrival', coverage: 'Coverage gap', hospital: 'Hospital load',
   redispatch: 'Dispatcher needed',
+  duplicate: 'Same incident · second report', call: 'Incoming 999 call', forecast: 'AI advisory',
 };
-const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin } as const;
+const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall } as const;
 
 // ── Bell + panel ─────────────────────────────────────────────────────────────
 
