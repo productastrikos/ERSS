@@ -84,6 +84,29 @@ export const poc = {
     'Z-C0705',   // Academic City
   ],
 
+  /**
+   * The partner vehicles a demonstration uses, at forward posts in the catchment.
+   *
+   * Simulated, and shown as simulated. The seed's nearest fire station is 9 km from the trial
+   * corridor and its nearest manned police station 12 km, so a real-time drive from either
+   * would arrive after the patients had left for hospital: true of nothing in Dubai and no use
+   * to anyone watching. Which post answers is decided by distance (services/partners.js).
+   */
+  partnerPosts: {
+    CIVIL_DEFENCE: [
+      { unitRef: 'FIRE-09', kind: 'FIRE', name: 'Academic City forward post', lng: 55.3950, lat: 25.1150 },
+      { unitRef: 'RESCUE-02', kind: 'RESCUE', name: 'Silicon Oasis forward post', lng: 55.3985, lat: 25.1262 },
+      { unitRef: 'FIRE-05', kind: 'FIRE', name: 'International City forward post', lng: 55.4120, lat: 25.1650 },
+    ],
+    POLICE: [
+      { unitRef: 'PRV-04', kind: 'PRV', name: 'Ruwayyah patrol', lng: 55.4180, lat: 25.1262 },
+      { unitRef: 'PRV-16', kind: 'PRV', name: 'Silicon Oasis patrol', lng: 55.3950, lat: 25.1318 },
+      { unitRef: 'PRV-22', kind: 'PRV', name: 'Academic City patrol', lng: 55.4050, lat: 25.1100 },
+      { unitRef: 'PRV-30', kind: 'PRV', name: 'International City patrol', lng: 55.4180, lat: 25.1720 },
+      { unitRef: 'PRV-40', kind: 'PRV', name: 'Mirdif patrol', lng: 55.4180, lat: 25.2130 },
+    ],
+  },
+
   /** The ambulance the demo crew phone (RSP-AMB122) is bound to. */
   crewDemoUnit: 'AMB-122',
 

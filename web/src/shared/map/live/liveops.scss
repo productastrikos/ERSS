@@ -432,3 +432,27 @@
   }
   &__foot { font-size: 10px; color: var(--app-text-faint); }
 }
+
+/* ── A major incident in the rail, and the chip's button for it ─────────────── */
+
+.resprail__group { display: flex; flex-direction: column; gap: var(--sp-4); }
+.resprail__list--group { padding-inline-start: var(--sp-6); border-inline-start: 2px solid var(--app-danger); }
+.resprail__cluster {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  padding: var(--sp-8) var(--sp-10);
+  border: 1px solid var(--app-danger-border);
+  border-radius: var(--r-10);
+  background: var(--app-danger-bg);
+  color: var(--app-text);
+  text-align: start;
+  cursor: pointer;
+  svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-danger); }
+  span { display: flex; flex-direction: column; min-width: 0; }
+  strong { font-family: var(--font-display); font-size: 12px; font-weight: 800; }
+  small { font-size: 10.5px; color: var(--app-text-muted); }
+  &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
+}
+.demochip__go--major { background: var(--app-danger); color: var(--app-on-color); }

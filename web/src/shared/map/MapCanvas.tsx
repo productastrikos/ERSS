@@ -16,10 +16,10 @@ import {
   type ReactNode, type Ref,
 } from 'react';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import { MapPinOff } from 'lucide-react';
+import { Map as MapIcon, MapPinOff, Satellite } from 'lucide-react';
 
 import { useTheme } from '../../lib/stores/theme';
-import { useBasemap } from '../../lib/stores/basemap';
+import { setBasemap, useBasemap } from '../../lib/stores/basemap';
 import { t } from '../../lib/i18n';
 import { EmptyState } from '../ui';
 import { DeckOverlay } from './DeckOverlay';
@@ -30,7 +30,7 @@ import {
 } from './layerRegistry';
 import { css } from './tokens';
 import { DUBAI_CAMERA, type MapCamera } from './camera';
-import { basemapStyle, type BasemapStyle } from './basemaps';
+import { availableBasemaps, basemapStyle, type BasemapStyle } from './basemaps';
 import { MapPopup } from './MapPopup';
 import { CHASE_PITCH, CHASE_ZOOM, FollowCamera } from './followCamera';
 import './map.scss';
@@ -60,15 +60,20 @@ interface MapCanvasProps {
    * The selection (and its highlight) still happens; only the bubble is not drawn.
    */
   popups?: boolean;
+  /** The Map / Satellite switch, bottom-right. On by default in the console; a map with its own switch turns it off. */
+  basemapToggle?: boolean;
   ref?: Ref<MapCanvasHandle>;
 }
+
+/** The phone apps keep the theme's map: no switch there (lib/stores/basemap.ts). */
+const ON_PHONE = typeof location !== 'undefined' && location.pathname.startsWith('/app');
 
 /** Every style reaches the map through here — first load and every switch alike. */
 function applyStyle(map: MapLibreMap, style: BasemapStyle): void {
   map.setStyle(style.url, { diff: false, transformStyle: style.transform });
 }
 
-export function MapCanvas({ view, camera = DUBAI_CAMERA, onSelect, onHover, onContextMenu, children, className = '', popups = true, ref }: MapCanvasProps) {
+export function MapCanvas({ view, camera = DUBAI_CAMERA, onSelect, onHover, onContextMenu, children, className = '', popups = true, basemapToggle = !ON_PHONE, ref }: MapCanvasProps) {
   const theme = useTheme();
   const basemap = useBasemap();
   const state = useMapView(view);
@@ -384,7 +389,26 @@ export function MapCanvas({ view, camera = DUBAI_CAMERA, onSelect, onHover, onCo
           <Popup selection={selection} view={view} onClose={closePopup} />
         </MapPopup>
       )}
+      {basemapToggle && <BasemapSwitch />}
       {children}
+    </div>
+  );
+}
+
+/**
+ * Normal map ↔ satellite, on every map in the console — one click, bottom-right. The Layers
+ * panel (where a map has one) still offers the full choice; this is the shortcut, and it
+ * moves every map together (lib/stores/basemap.ts).
+ */
+function BasemapSwitch() {
+  const basemap = useBasemap();
+  const offered = availableBasemaps();
+  if (!offered.includes('satellite')) return null;
+  const sat = basemap === 'satellite';
+  return (
+    <div className="map-basemap-switch" role="group" aria-label={t('map.basemap')}>
+      <button type="button" aria-pressed={!sat} onClick={() => setBasemap('standard')}><MapIcon aria-hidden /> {t('map.basemap.standard')}</button>
+      <button type="button" aria-pressed={sat} onClick={() => setBasemap('satellite')}><Satellite aria-hidden /> {t('map.basemap.satellite')}</button>
     </div>
   );
 }

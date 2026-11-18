@@ -4,6 +4,7 @@
  *
  *   npm run seed              full rebuild
  *   npm run seed:reference    zones, facilities, fleet, Makani, users — fast
+ *   npm run seed:users        only the accounts: new partner logins, restored passwords
  *   npm run seed:history      regenerate the 24 months
  *   npm run seed:derived      recompute forecasts, risk cells, rankings, KPI snapshots
  *   npm run seed:reset        remove everything a scenario created
@@ -16,7 +17,7 @@
 
 import { env } from '../../config/env.js';
 import { query, one, close, dbTarget } from '../../lib/db.js';
-import { seedReference } from './reference.js';
+import { seedReference, seedUsers } from './reference.js';
 import { seedWeatherAndEvents } from './weather.js';
 import { seedHistory, extendHistory } from './history.js';
 import { seedDerived } from './derived.js';
@@ -48,6 +49,7 @@ async function main() {
       await runResting();   // last, so its incidents are relative to when the seed finished
       break;
     case 'reference': await runReference(); break;
+    case 'users':     await seedUsers(log); break;
     case 'weather':   await runWeather(); break;
     case 'history':   await runHistory(); await runDerived(); break;
     case 'derived':   await runDerived(); break;

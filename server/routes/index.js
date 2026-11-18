@@ -4,6 +4,8 @@
  */
 
 import authRoutes from './auth.js';
+import uaepassRoutes from './uaepass.js';
+import partnerRoutes from './partners.js';
 import bootstrapRoutes from './bootstrap.js';
 import referenceRoutes from './reference.js';
 import layerRoutes from './layers.js';
@@ -20,8 +22,10 @@ import patientRoutes from './patients.js';
 import liveRoutes from './live.js';
 import insightsRoutes from './insights.js';
 import reportRoutes from './reports.js';
+import eventRoutes from './events.js';
 
 export function registerRoutes(app) {
+  app.use('/api/auth/uaepass', uaepassRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api', bootstrapRoutes);
   app.use('/api', referenceRoutes);
@@ -36,7 +40,9 @@ export function registerRoutes(app) {
   app.use('/api', meRoutes);              // /me/medical-profile
   app.use('/api', assistantRoutes);       // /assistant/ask
   app.use('/api', patientRoutes);         // /incidents/:ref/patients, /patients/:id/*
+  app.use('/api', partnerRoutes);         // /partner/*, /hospital/*, /live/clusters — the partner apps
   app.use('/api', liveRoutes);            // /sim, /live/*, /feed, /alerts
   app.use('/api', insightsRoutes);        // /insights/* — almanac, radial search, comparison, replay
   app.use('/api', reportRoutes);          // /reports/incidents/* — the report studio's data, every audience
+  app.use('/api', eventRoutes);           // /events — planned mass gatherings, the AI's cover plan
 }

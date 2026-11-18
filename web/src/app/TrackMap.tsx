@@ -22,6 +22,8 @@ export interface TrackUnit {
   lng: number;
   lat: number;
   heading: number | null;
+  /** Whose vehicle: decides the glyph. An ambulance unless it says otherwise. */
+  agencyCode?: string;
 }
 
 export function TrackMap({ view, target, priority = 'P1', unit, route, leg = 'scene', follow = false, fitKey, hospital, children }: {
@@ -54,7 +56,7 @@ export function TrackMap({ view, target, priority = 'P1', unit, route, leg = 'sc
 
   useEffect(() => {
     if (!unit) { setLayerData(view, 'units', []); return; }
-    const asUnit = { ...unit, agencyCode: 'DCAS', capabilities: [], crewSize: 2, homeStationRef: null, shiftStart: null, shiftEnd: null, speed: null, lastSeenAt: null } as Unit;
+    const asUnit = { ...unit, agencyCode: unit.agencyCode ?? 'DCAS', capabilities: [], crewSize: 2, homeStationRef: null, shiftStart: null, shiftEnd: null, speed: null, lastSeenAt: null } as Unit;
     setLayerData(view, 'units', unitPoints([asUnit], agencies ?? []));
   }, [view, unit, agencies]);
 

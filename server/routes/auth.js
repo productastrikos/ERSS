@@ -5,8 +5,9 @@ import { one } from '../lib/db.js';
 import { wrap, unauthorised, validation } from '../lib/errors.js';
 import {
   checkPassword, createSession, revokeSession, cookieOptions,
-  capabilitiesFor, ROLES, sessionTokenFrom,
+  publicUser, ROLES, sessionTokenFrom,
 } from '../lib/auth.js';
+import { settings as uaepassSettings, logoutUrl as uaepassLogoutUrl } from '../integrations/uaepass.js';
 import { audit } from '../lib/audit.js';
 import { bus } from '../lib/bus.js';
 
@@ -27,9 +28,11 @@ router.post('/login', wrap(async (req, res) => {
 
   const user = await one(
     `SELECT u.id, u.ref, u.name, u.role, u.password_hash, u.agency_id, u.zone_scope,
-            u.unit_id, u.locale, a.code AS agency_code
+            u.unit_id, u.locale, a.code AS agency_code,
+            u.hospital_id, h.ref AS hospital_ref, h.name AS hospital_name
        FROM users u
        LEFT JOIN agencies a ON a.id = u.agency_id
+       LEFT JOIN hospitals h ON h.id = u.hospital_id
       WHERE u.archived_at IS NULL
         AND (upper(u.ref) = upper($1) OR lower(u.username) = lower($1)
              OR lower(u.email) = lower($1) OR u.phone = $1)`,
@@ -71,30 +74,18 @@ router.post('/logout', wrap(async (req, res) => {
     });
   }
   res.clearCookie(env.auth.cookieName, { ...cookieOptions(), maxAge: undefined });
-  res.json({ ok: true });
+  // Signed in through UAE PASS: the guide requires the UAE PASS session to end as well, so
+  // the client is sent on to its logout page, which comes back to this site.
+  const up = uaepassSettings();
+  const backTo = up.postLogoutUri || null;
+  const ssoLogoutUrl = req.user?.auth_method === 'uaepass' && up.live && backTo ? uaepassLogoutUrl(up, backTo) : null;
+  res.json({ ok: true, ssoLogoutUrl });
 }));
 
 router.get('/me', wrap(async (req, res) => {
   if (!req.user) throw unauthorised();
   res.json({ user: publicUser(req.user) });
 }));
-
-function publicUser(u) {
-  return {
-    id: u.id,
-    ref: u.ref,
-    name: u.name,
-    role: u.role,
-    roleLabel: ROLES[u.role]?.label ?? u.role,
-    surface: ROLES[u.role]?.surface ?? 'console',
-    agencyId: u.agency_id ?? null,
-    agencyCode: u.agency_code ?? null,
-    zoneScope: u.zone_scope ?? [],
-    unitId: u.unit_id ?? null,
-    locale: u.locale ?? 'en',
-    capabilities: capabilitiesFor(u.role),
-  };
-}
 
 // A real bcrypt hash of a value nobody knows, so the "no such user" path costs the
 // same as the "wrong password" path.

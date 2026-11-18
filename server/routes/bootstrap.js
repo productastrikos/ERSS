@@ -11,7 +11,7 @@ import { wrap } from '../lib/errors.js';
 import { jurisdiction } from '../config/jurisdiction.js';
 import { env } from '../config/env.js';
 import { poc } from '../config/poc.js';
-import { ROLES, capabilitiesFor } from '../lib/auth.js';
+import { publicUser } from '../lib/auth.js';
 import { clock } from '../lib/clock.js';
 import { auditHead } from '../lib/audit.js';
 
@@ -37,19 +37,7 @@ router.get('/bootstrap', wrap(async (req, res) => {
   res.json({
     // Who is asking. null when signed out — the login screen needs the rest of this
     // payload too (branding, jurisdiction), so bootstrap is deliberately unauthenticated.
-    user: req.user ? {
-      id: req.user.id,
-      ref: req.user.ref,
-      name: req.user.name,
-      role: req.user.role,
-      roleLabel: ROLES[req.user.role]?.label ?? req.user.role,
-      surface: ROLES[req.user.role]?.surface ?? 'console',
-      agencyCode: req.user.agency_code ?? null,
-      zoneScope: req.user.zone_scope ?? [],
-      unitId: req.user.unit_id ?? null,
-      locale: req.user.locale ?? 'en',
-      capabilities: capabilitiesFor(req.user.role),
-    } : null,
+    user: req.user ? publicUser(req.user) : null,
 
     // The jurisdiction pack. One place the client learns what 998 means, what a
     // "sector" is called, and what counts as on-target.

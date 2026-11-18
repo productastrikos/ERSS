@@ -121,7 +121,7 @@ start-up (`HISTORY_CATCHUP=on`), so the dashboard is current the moment §5 fini
 Two exceptions, both deliberate:
 
 ```bash
-npm run seed:reference   # only to restore the demo-account passwords (DEPLOY.md §3)
+npm run seed:users       # new partner-app accounts, restored demo passwords (DEPLOY.md §3)
 npm run seed             # only when you WANT a fresh 24-month dataset
 ```
 

@@ -22,7 +22,7 @@ import type {
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
-  CallRecord, Forecast,
+  CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
 } from './types';
 import { getToken } from './authToken';
 
@@ -377,7 +377,12 @@ export const api = {
     hold: (incidentRef: string) => post<SimState>(`/api/sim/hold/${incidentRef}`),
     reset: () => post<{ removed: number; state: SimState }>('/api/sim/reset'),
     /** The demonstration's next incident, now — refused while one is still running. */
-    next: (scenario?: string) => post<SimState>('/api/sim/next', scenario ? { scenario } : {}),
+    next: (scenario?: string, manual?: boolean) =>
+      post<SimState>('/api/sim/next', { ...(scenario ? { scenario } : {}), ...(manual != null ? { manual } : {}) }),
+    /** The "Run demo" menu's mode: manual plays only what is picked; automatic runs the sequence. */
+    demoMode: (manual: boolean) => patch<SimState>('/api/sim/demo', { manual }),
+    /** The Apple Watch demo without the phones: a simulated heart-rate spike raises an SOS. */
+    watchSos: () => post<{ ref: string; bpm: number; spo2: number; citizen: string; device: string }>('/api/sim/watch-sos'),
   },
   /** Camera detections — the floor under the `detection:stage` socket stream, for a
    *  console that has just loaded or just reconnected. */
@@ -393,11 +398,21 @@ export const api = {
     decision: (ref: string) => get<DecisionTrace>(`/api/live/decisions/${encodeURIComponent(ref)}`),
     /** The 999 calls the AI call-taker has taken on one incident. */
     calls: (ref: string) => get<{ calls: CallRecord[] }>(`/api/live/incidents/${encodeURIComponent(ref)}/calls`),
+    /** Every call the AI call-taker has taken, newest first — the Call centre's call log. */
+    allCalls: () => get<{ calls: CallRecord[] }>('/api/live/calls'),
     /** One call — including a call that has no incident yet. */
     call: (id: string) => get<CallRecord>(`/api/live/calls/${encodeURIComponent(id)}`),
     /** Put a simulated 999 call through: to an open incident (a witness), or on its own (a new emergency). */
     simulateCall: (body: { incidentRef?: string; script?: 'collision_witness' | 'collapse_bystander' } = {}) =>
       post<CallRecord>('/api/live/calls', body),
+    /** The AI advisory page: every incident the AI has forecast for. */
+    advisedIncidents: () => get<{ incidents: AdvisedIncident[] }>('/api/live/advisory/incidents'),
+    /** Past incidents from the record — like Replay's list. */
+    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[] }>('/api/live/advisory/past', priority ? { priority } : undefined),
+    /** One past incident: the forecast at dispatch, checked against what happened. */
+    advisoryRetro: (ref: string) => get<RetroForecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/retro`),
+    /** How one incident's forecast changed, version by version. */
+    advisoryHistory: (ref: string) => get<AdvisoryHistory>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/history`),
     /** The alerts the AI expects this incident to cause next. */
     foresight: (ref: string) => get<Forecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight`),
     /** The Automatic dispatch card in full. */
@@ -405,6 +420,12 @@ export const api = {
     unit: (ref: string) => get<UnitDetail>(`/api/live/units/${encodeURIComponent(ref)}`),
     /** Send the AI's choice now (or release a hold). */
     dispatchNow: (ref: string) => post<SimState>(`/api/live/dispatch-now/${encodeURIComponent(ref)}`),
+  },
+  /** The Events subsystem — planned mass gatherings and the AI's medical-cover plan for each. */
+  events: {
+    list: () => get<EventSummary[]>('/api/events'),
+    plan: (ref: string) => get<EventPlan>(`/api/events/${encodeURIComponent(ref)}/plan`),
+    approve: (ref: string) => post<EventSummary>(`/api/events/${encodeURIComponent(ref)}/approve`),
   },
   /** The automatic-dispatch policy: set by the AI, or fixed by a duty officer. */
   dispatchRules: {

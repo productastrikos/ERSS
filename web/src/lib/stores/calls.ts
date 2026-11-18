@@ -76,3 +76,9 @@ export const useForecast = (ref: string | null) => usePolled<Forecast>(
     onSocket('incident:timeline', (p) => { if (p.ref === r) bump(); }),
   ],
 );
+
+/** Every call the AI call-taker has taken — the Call centre's call log, kept current. */
+export function useAllCalls() {
+  return usePolled<CallRecord[]>('all', () => api.live.allCalls().then((r) => r.calls), 4000,
+    (_key, bump) => [onSocket('incident:new', bump), onSocket('alert:new', bump), onSocket('sim:reset', bump)]);
+}

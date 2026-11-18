@@ -20,7 +20,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, Command, Crosshair, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, UserRound,
+  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, CalendarRange, Command, Crosshair, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, TrendingUp, UserRound,
 } from 'lucide-react';
 
 import { useSession, usePoc, useCan, loadBootstrap, signIn, signOut, setClock } from '../lib/stores/session';
@@ -40,7 +40,10 @@ import { Button, Field, ErrorState, Dot, Toaster } from '../shared/ui';
 import { AlertBell, AlertPopup } from './shell/AlertCenter';
 import { DetectionPanel } from './shell/DetectionPanel';
 import { AdvisoryDrawer } from './shell/AdvisoryDrawer';
+import { DemoPicker } from './shell/DemoPicker';
+import { LanguageSwitcher } from '../shared/LanguageSwitcher';
 import { ReportStudioHost } from '../shared/report/ReportStudio';
+import { UaePassOr, UaePassSignIn, UaePassVerified } from '../shared/uaepass/UaePassSignIn';
 import './shell/shell.scss';
 
 import { DashboardPage } from './pages/dashboard/DashboardPage';
@@ -48,8 +51,9 @@ import { LiveOpsPage } from './pages/liveops/LiveOpsPage';
 import { IntelligencePage } from './pages/intelligence/IntelligencePage';
 import { CommandCentrePage } from './pages/command/CommandCentrePage';
 import { ReportsPage } from './pages/reports/ReportsPage';
+import { EventsPage } from './pages/events/EventsPage';
 import {
-  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage,
+  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage,
 } from './pages/insights/pages';
 
 /** The one grouped nav section left; Dashboard and Command Centre are standalone (see
@@ -76,12 +80,15 @@ const ROUTES: Route[] = [
   // The wall view: the live map with nothing around it. Sits directly under the
   // Dashboard because it is the same picture given the whole screen.
   { path: '/live',                 label: 'nav.liveops',             icon: Radar,           capabilities: ['operations.view'], section: null, key: 'l', render: () => <LiveOpsPage /> },
+  // Planned mass gatherings: the AI's crowd forecast and where to stand the ambulances.
+  { path: '/events',               label: 'nav.events',              icon: CalendarRange,   capabilities: ['operations.view', 'advisories.view', 'executive.view'], section: null, key: 'v', render: () => <EventsPage /> },
   { path: '/insights/overview',    label: 'insights.tab.overview',   icon: LayoutGrid,      capabilities: ['analytics.view'], section: 'insights', key: 'o', render: () => <OverviewPage /> },
   { path: '/insights/radial',      label: 'insights.tab.radial',     icon: Crosshair,       capabilities: ['analytics.view'], section: 'insights', key: 'r', render: () => <RadialSearchPage /> },
   { path: '/insights/compare',     label: 'insights.tab.compare',    icon: GitCompare,      capabilities: ['analytics.view'], section: 'insights', key: 'x', render: () => <ComparisonPage /> },
   { path: '/insights/call-centre', label: 'insights.tab.callcentre', icon: Headset,         capabilities: ['analytics.view'], section: 'insights', key: 'c', render: () => <CallCentrePage /> },
   { path: '/insights/performance', label: 'insights.tab.performance',icon: Gauge,           capabilities: ['analytics.view'], section: 'insights', key: 'p', render: () => <PerformancePage /> },
   { path: '/insights/replay',      label: 'insights.tab.replay',     icon: History,         capabilities: ['analytics.view'], section: 'insights', key: 'y', render: () => <ReplayPage /> },
+  { path: '/insights/advisory',   label: 'insights.tab.advisory',   icon: TrendingUp,      capabilities: ['analytics.view', 'operations.view', 'advisories.view'], section: 'insights', key: 'a', render: () => <AdvisoryPage /> },
   {
     path: '/command', label: 'nav.commandCentre', icon: Command, section: null, key: 'k',
     // Any-of: whichever of Command Centre's six internal tabs a role can see, they can
@@ -96,7 +103,7 @@ const ROUTES: Route[] = [
 ];
 
 /** Rendered with no group eyebrow, in this exact order, around the "Insights" group. */
-const STANDALONE_BEFORE = ['/dashboard', '/live'];
+const STANDALONE_BEFORE = ['/dashboard', '/live', '/events'];
 const STANDALONE_AFTER = ['/command', '/reports'];
 
 const SECTIONS: Array<{ key: Section; label: string }> = [
@@ -242,6 +249,8 @@ export function ConsoleApp() {
           <div className="shell-header__tools">
             <span className="shell-header__clock">{timeSec(new Date(now).toISOString())} GST</span>
 
+            {poc.enabled && canRestartPoc && <DemoPicker onSelfReset={() => { lastSelfReset = Date.now(); }} />}
+
             {poc.enabled && canRestartPoc && (
               <Button variant="ghost" size="sm" onClick={() => void restartPoc()}
                       loading={restarting} title={t('poc.restartConfirm')}>
@@ -265,6 +274,8 @@ export function ConsoleApp() {
                     aria-label="Toggle theme" title="Toggle theme">
               <ThemeIcon />
             </Button>
+
+            <LanguageSwitcher variant="inline" />
           </div>
         </div>
 
@@ -332,6 +343,7 @@ export function ConsoleApp() {
               <div className="shell-nav__who">
                 <div className="shell-nav__name">{user.name}</div>
                 <div className="shell-nav__role">{user.roleLabel} · {user.ref}</div>
+                <UaePassVerified method={user.authMethod} />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 'var(--sp-6)', marginTop: 'var(--sp-10)' }}>
@@ -492,6 +504,7 @@ function LoginScreen() {
           <form className="login__card" onSubmit={submit}>
             <div className="login__head">
               <span className="login__product"><Ambulance aria-hidden /> {t('app.name')}</span>
+              <LanguageSwitcher variant="inline" />
             </div>
 
             <div className="login__intro">
@@ -499,12 +512,18 @@ function LoginScreen() {
               <div className="login__sub">{t('auth.signInSub')}</div>
             </div>
 
+            {/* UAE PASS first: the UAE Design System makes it the primary way in, with any
+                other option below it. The password stays for a control room that has to keep
+                working if the national service is unreachable. */}
+            <UaePassSignIn surface="console" />
+            <UaePassOr label={t('uaepass.or')} />
+
             <div className="login__fields">
               <Field label={t('auth.identifier')} error={err ?? undefined}>
                 <span className="login__input">
                   <UserRound aria-hidden />
                   <input value={identifier} onChange={(e) => setIdentifier(e.target.value)}
-                         autoComplete="username" autoFocus required />
+                         autoComplete="username" required />
                 </span>
               </Field>
               <Field label={t('auth.password')}>

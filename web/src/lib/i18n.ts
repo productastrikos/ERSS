@@ -14,7 +14,7 @@
 
 import { createStore, useStore } from './stores/createStore';
 
-export type Locale = 'en';
+export type Locale = 'en' | 'hi' | 'ar' | 'es';
 
 type Dict = Record<string, string>;
 
@@ -88,7 +88,7 @@ const en: Dict = {
   'auth.signInSub': 'Use your DCAS account to access the command console.',
   'auth.copyright': '© {year} Dubai Corporation for Ambulance Services · Government of Dubai',
   'auth.demoFill': 'Sign in as {id}',
-  'auth.demoMobileHint': 'Field app: open /app on a phone — the paramedic and citizen accounts are listed there.',
+  'auth.demoMobileHint': 'Field apps: open /app on a phone — the paramedic, citizen, hospital, Civil Defence and Police accounts are listed there.',
   'auth.demoConsoleHint': 'Command console: open ERSS on a desktop and sign in as {id} / {pw} for full access.',
 
   // ── Theme (the sign-in screen's switch) ──────────────────────────────────
@@ -596,6 +596,7 @@ const en: Dict = {
   'insights.tab.callcentre': 'Call centre',
   'insights.tab.performance': 'Performance',
   'insights.tab.replay': 'Replay',
+  'insights.tab.advisory': 'AI advisory',
 
   'dash.todayByHour': 'Today by hour',
   'dash.expected': 'expected',
@@ -604,6 +605,7 @@ const en: Dict = {
 
   // ── Live operations: the map that answers "who is going where" ────────────
   'nav.liveops': 'Live operations',
+  'nav.events': 'Events',
 
   'liveops.rail': 'Live responses',
   'liveops.tilt': 'Tilt into 3D',
@@ -633,6 +635,149 @@ const en: Dict = {
   'liveops.demo.phones': 'Phone demo — waiting for an SOS from the citizen app',
   'liveops.demo.phonesCrew': 'Paramedic app connected — waiting for a call',
   'liveops.demo.phonesHint': 'Camera scenarios are paused while the phones drive the demo',
+  'liveops.director.cluster': 'Major incident: {n} incidents, {patients} patients, {units} ambulances committed',
+  'liveops.director.clusterClosed': 'Major incident closed: {n} incidents, {patients} patients',
+  'liveops.demo.major': 'Major incident',
+  'liveops.rail.cluster': '{n} incidents · {patients} patients · within {m} m',
+  'liveops.rail.openCluster': 'Open the major incident',
+
+  // ── UAE PASS ───────────────────────────────────────────────────────────
+  'uaepass.signIn': 'Sign in with UAE PASS',
+  'uaepass.sub': 'A single trusted digital identity for all citizens, residents and visitors.',
+  'uaepass.needAccount': 'Need a UAE PASS account?',
+  'uaepass.createAccount': 'Create an account',
+  'uaepass.or': 'or sign in with your ERSS account',
+  'uaepass.verified': 'Verified with UAE PASS',
+  'uaepass.verifiedDemo': 'UAE PASS (simulated)',
+  'uaepass.sandboxNote': 'UAE PASS staging environment',
+  'uaepass.error.cancelled': 'The UAE PASS sign-in was cancelled.',
+  'uaepass.error.rejected': 'UAE PASS could not complete the sign-in. Please try again.',
+  'uaepass.error.unreachable': 'UAE PASS cannot be reached right now. Try again, or sign in with your ERSS account.',
+  'uaepass.error.state': 'That sign-in could not be verified. Please start again.',
+  'uaepass.error.expired': 'That sign-in link has expired. Please start again.',
+  'uaepass.error.not_configured': 'UAE PASS is not set up on this system yet.',
+  'uaepass.error.unverified_account': 'Your UAE PASS account is not verified yet. Upgrade it in the UAE PASS app, then try again.',
+  'uaepass.error.not_linked': 'Your UAE PASS identity is verified, but it is not linked to an ERSS account. Ask your administrator.',
+  'uaepass.demo.title': 'UAE PASS sign-in',
+  'uaepass.demo.chip': 'Demo',
+  'uaepass.demo.notice': 'This is a demonstration. UAE PASS is not contacted and nothing is collected. Choose a demo identity to see how sign-in works.',
+  'uaepass.demo.step.request': 'Sign-in request sent to the UAE PASS app (simulated)',
+  'uaepass.demo.step.approve': 'Approved in the UAE PASS app (simulated)',
+  'uaepass.demo.step.match': 'Identity matched to the ERSS account',
+  'uaepass.demo.failed': 'That demo sign-in did not work. Please try again.',
+
+  // ── Major incident ─────────────────────────────────────────────────────
+  'detail.head.cluster': 'Major incident',
+  'mi.title.major': 'Major incident',
+  'mi.title.linked': 'Linked incidents',
+  'mi.spread': 'Within {m} m',
+  'mi.running': 'Running {time}',
+  'mi.summary': 'Major incident summary',
+  'mi.tile.incidents': 'Incidents',
+  'mi.tile.patients': 'Patients',
+  'mi.tile.ambulances': 'Ambulances',
+  'mi.tile.hospitals': 'Hospitals',
+  'mi.sec.incidents': 'Incidents and crews',
+  'mi.sec.hospitals': 'Hospitals sharing the load',
+  'mi.sec.agencies': 'Civil Defence and Police',
+  'mi.hospitalsLede': 'Patients are spread so the nearest department is not handed every patient from one road.',
+  'mi.hospitalsNone': 'Hospitals are told as soon as a destination is ranked.',
+  'mi.agenciesNone': 'No partner agency has been alerted yet.',
+  'mi.patientOne': '· 1 patient',
+  'mi.patients': '· {n} patients',
+  'mi.noCrew': 'Waiting for the AI to send a crew',
+  'mi.amb.offered': 'job offered',
+  'mi.amb.acknowledged': 'acknowledged',
+  'mi.amb.enroute': 'en route',
+  'mi.amb.onscene': 'on scene',
+  'mi.amb.transporting': 'to hospital',
+  'mi.amb.atHospital': 'at hospital',
+  'mi.amb.resolved': 'treated on scene',
+  'mi.amb.cleared': 'clear',
+  'mi.hospital.inboundOne': '1 ambulance inbound',
+  'mi.hospital.inbound': '{n} ambulances inbound',
+  'mi.hospital.expected': '{n} expected',
+  'mi.hospital.load': 'ED {pct}% full',
+  'mi.hospital.ready': 'Ready',
+  'mi.hospital.awaiting': 'Pre-alert sent',
+  'mi.hospital.headsUp': 'Heads-up sent',
+  'map.layer.partners': 'Civil Defence and Police',
+  'map.legend.partnerFire': 'Civil Defence on the way',
+  'map.legend.partnerPolice': 'Police on the way',
+
+  // ── Partner apps ───────────────────────────────────────────────────────
+  'partner.sections': 'Sections',
+  'partner.tab.history': 'History',
+  'partner.tab.more': 'More',
+  'partner.banner': 'Major incident {ref}: {n} incidents, {patients} patients within {m} m. Coordinated as one event.',
+  'partner.card.title': 'Partner agencies and hospital',
+  'partner.state.heads_up': 'Heads-up',
+  'partner.state.prealerted': 'Pre-alert',
+  'partner.state.acknowledged': 'Acknowledged',
+  'partner.state.arrived': 'Arrived',
+  'partner.state.handed_over': 'Handed over',
+  'partner.state.stood_down': 'Stood down',
+  'partner.state.alerted': 'Alerted',
+  'partner.state.enroute': 'En route',
+  'partner.state.onscene': 'On scene',
+  'partner.state.controlled': 'Under control',
+  'partner.history.title': 'Last 24 hours',
+  'partner.history.empty': 'Nothing yet today',
+  'partner.history.emptyBody': 'Closed alerts are kept here for 24 hours.',
+  'partner.hospital.title': 'Hospital',
+  'partner.hospital.subtitle': 'Emergency Department',
+  'partner.hospital.tab.incoming': 'Incoming',
+  'partner.hospital.tab.capacity': 'Capacity',
+  'partner.hospital.incoming': 'AMBULANCE INCOMING',
+  'partner.hospital.etaLabel': 'Arrives in',
+  'partner.hospital.patient': 'Patient',
+  'partner.hospital.wearable': 'Wearable',
+  'partner.hospital.crewLead': 'Crew lead',
+  'partner.hospital.haveReady': 'Have ready',
+  'partner.hospital.assignBay': 'Assign a bay',
+  'partner.hospital.acknowledge': 'Acknowledge · {bay} ready',
+  'partner.hospital.empty': 'No ambulances coming here',
+  'partner.hospital.emptyBody': 'A pre-alert arrives here with sound and vibration the moment a crew leaves for this department.',
+  'partner.hospital.headsUpOne': 'Likely destination: 1 patient. Confirmed when the crew leaves the scene.',
+  'partner.hospital.headsUpLine': 'Likely destination: {n} patients. Confirmed when the crew leaves the scene.',
+  'partner.hospital.atDoor': 'At the door',
+  'partner.hospital.note': 'Noted',
+  'partner.hospital.noted': 'Noted by this department',
+  'partner.hospital.beds': 'ED beds',
+  'partner.hospital.inboundShort': 'inbound',
+  'partner.hospital.onDiversion': 'On diversion',
+  'partner.hospital.capacityTitle': 'ED occupancy',
+  'partner.hospital.capacityBody': 'The AI reads this when it chooses a hospital.',
+  'partner.hospital.bedsOccupied': '{pct}% occupied',
+  'partner.hospital.fewer': 'One bed fewer in use',
+  'partner.hospital.more': 'One bed more in use',
+  'partner.hospital.diversionTitle': 'Diversion',
+  'partner.hospital.diversionBody': 'On diversion, the AI stops sending ambulances here at once. Nobody has to be phoned.',
+  'partner.hospital.diversionOn': 'Go on diversion',
+  'partner.hospital.diversionOff': 'Take patients again',
+  'partner.hospital.capabilities': 'What the AI knows this department can do',
+  'partner.hospital.bind': 'Demo: this account answers for',
+  'partner.agency.titleFire': 'Dubai Civil Defence',
+  'partner.agency.titlePolice': 'Dubai Police',
+  'partner.agency.tab.alerts': 'Alerts',
+  'partner.agency.alertFire': 'CIVIL DEFENCE ALERT',
+  'partner.agency.alertPolice': 'POLICE ALERT',
+  'partner.agency.why': 'Why you',
+  'partner.agency.situation': 'Situation',
+  'partner.agency.ambulances': 'Ambulances',
+  'partner.agency.nearest': 'Nearest vehicle',
+  'partner.agency.acknowledge': 'Acknowledge',
+  'partner.agency.turnOut': 'Turn out',
+  'partner.agency.control': 'Scene under control',
+  'partner.agency.standDown': 'Stand down',
+  'partner.agency.driving': 'On the way. Arrival is recorded automatically.',
+  'partner.agency.alsoComing': 'ALSO ON THIS INCIDENT',
+  'partner.showMap': 'Show on map',
+  'partner.agency.empty': 'No active alerts',
+  'partner.agency.emptyBody': 'A new alert arrives here with sound and vibration the moment the platform says this agency is needed.',
+  'partner.agency.wind': 'Wind from {from}° at {kph} km/h',
+  'partner.agency.people': 'About {n} people within {m} m',
+
   'liveops.director.resume': 'Resume auto-follow',
   'liveops.director.resumeHelp': 'Hand the camera back — the map follows each new incident by itself',
   'liveops.ride.crew': 'Crew & vehicle',
@@ -1394,6 +1539,7 @@ const en: Dict = {
   'map.layers': 'Layers',
   'map.layer.responses': 'Ambulances on a job',
   'map.layer.radial': 'Search radius',
+  'map.layer.event': 'Event plan',
   'map.layer.replay': 'Route replay',
   'map.legend.toPatientP1': 'To a P1 patient',
   'map.legend.toPatient': 'To the patient',
@@ -1686,7 +1832,215 @@ const en: Dict = {
   'common.notSent': 'Not yet sent',
 };
 
-const packs: Record<Locale, Dict> = { en };
+/**
+ * Shell translations (app chrome, navigation, common labels, live status).
+ * Any key not listed here falls back to English, so a partial pack never shows blanks.
+ * The rest of the app still needs translating before a full Arabic/Hindi/Spanish rollout;
+ * have each pack reviewed by a native speaker before live use.
+ */
+const hi: Dict = {
+  'app.name': 'ERSS दुबई',
+  'app.tagline': 'आपातकालीन प्रतिक्रिया सहायता प्रणाली',
+  'app.client': 'दुबई एम्बुलेंस सेवा निगम · संयुक्त अरब अमीरात',
+  'app.systemOnline': 'सिस्टम चालू है',
+  'app.systemDegraded': 'सिस्टम में गड़बड़ी',
+  'app.dbDown': 'डेटाबेस उपलब्ध नहीं',
+  'nav.section.operations': 'संचालन',
+  'nav.section.intelligence': 'विश्लेषण',
+  'nav.section.system': 'सिस्टम',
+  'nav.section.insights': 'अंतर्दृष्टि',
+  'nav.dashboard': 'डैशबोर्ड',
+  'nav.reports': 'रिपोर्ट',
+  'nav.collapse': 'साइडबार छोटा करें',
+  'nav.expand': 'साइडबार बड़ा करें',
+  'nav.operations': 'संचालन',
+  'nav.advisories': 'AI सलाह',
+  'nav.collaborate': 'प्रतिक्रिया समय',
+  'nav.ranking': 'स्टेशन और क्षेत्र',
+  'nav.analytics': 'मांग और कवरेज',
+  'nav.commandCentre': 'कमांड सेंटर',
+  'nav.intelligence': 'विश्लेषण',
+  'nav.executive': 'कार्यकारी',
+  'nav.agencies': 'एजेंसियां',
+  'nav.admin': 'प्रशासन',
+  'nav.liveops': 'लाइव संचालन',
+  'nav.events': 'कार्यक्रम',
+  'live.live': 'लाइव',
+  'live.connecting': 'जुड़ रहा है',
+  'live.reconnecting': 'फिर से जुड़ रहा है — लौटने पर स्क्रीन रीफ़्रेश होंगी',
+  'live.offline': 'लाइव अपडेट बंद — केवल REST',
+  'live.idle': 'जुड़ा नहीं है',
+  'common.loading': 'लोड हो रहा है…',
+  'common.retry': 'दोबारा प्रयास करें',
+  'common.cancel': 'रद्द करें',
+  'common.confirm': 'पुष्टि करें',
+  'common.save': 'सहेजें',
+  'common.close': 'बंद करें',
+  'common.search': 'खोजें',
+  'common.done': 'हो गया',
+  'common.filter': 'फ़िल्टर',
+  'common.export': 'निर्यात',
+  'common.none': 'कोई नहीं',
+  'common.yes': 'हाँ',
+  'common.no': 'नहीं',
+  'common.noData': 'पर्याप्त डेटा नहीं',
+  'common.simulated': 'सिमुलेटेड स्रोत',
+  'common.predicted': 'अनुमानित',
+  'common.asOf': 'तक की स्थिति',
+  'common.showTable': 'तालिका दिखाएं',
+  'common.error': 'कुछ गलत हो गया',
+  'common.offline': 'सर्वर तक पहुंच नहीं',
+  'common.notSent': 'अभी भेजा नहीं गया',
+};
+
+const ar: Dict = {
+  'app.name': 'ERSS دبي',
+  'app.tagline': 'نظام دعم الاستجابة للطوارئ',
+  'app.client': 'هيئة دبي للخدمات الإسعافية · الإمارات العربية المتحدة',
+  'app.systemOnline': 'النظام يعمل',
+  'app.systemDegraded': 'النظام متدهور',
+  'app.dbDown': 'قاعدة البيانات غير متاحة',
+  'nav.section.operations': 'العمليات',
+  'nav.section.intelligence': 'الاستخبارات والتحليل',
+  'nav.section.system': 'النظام',
+  'nav.section.insights': 'الرؤى',
+  'nav.dashboard': 'لوحة المعلومات',
+  'nav.reports': 'التقارير',
+  'nav.collapse': 'طي الشريط الجانبي',
+  'nav.expand': 'توسيع الشريط الجانبي',
+  'nav.operations': 'العمليات',
+  'nav.advisories': 'توصيات الذكاء الاصطناعي',
+  'nav.collaborate': 'زمن الاستجابة',
+  'nav.ranking': 'المحطات والمناطق',
+  'nav.analytics': 'الطلب والتغطية',
+  'nav.commandCentre': 'مركز القيادة',
+  'nav.intelligence': 'الاستخبارات',
+  'nav.executive': 'الإدارة التنفيذية',
+  'nav.agencies': 'الجهات',
+  'nav.admin': 'الإدارة',
+  'nav.liveops': 'العمليات المباشرة',
+  'nav.events': 'الفعاليات',
+  'live.live': 'مباشر',
+  'live.connecting': 'جارٍ الاتصال',
+  'live.reconnecting': 'إعادة الاتصال — ستُحدَّث الشاشات عند العودة',
+  'live.offline': 'التحديثات المباشرة غير متاحة — REST فقط',
+  'live.idle': 'غير متصل',
+  'common.loading': 'جارٍ التحميل…',
+  'common.retry': 'إعادة المحاولة',
+  'common.cancel': 'إلغاء',
+  'common.confirm': 'تأكيد',
+  'common.save': 'حفظ',
+  'common.close': 'إغلاق',
+  'common.search': 'بحث',
+  'common.done': 'تم',
+  'common.filter': 'تصفية',
+  'common.export': 'تصدير',
+  'common.none': 'لا شيء',
+  'common.yes': 'نعم',
+  'common.no': 'لا',
+  'common.noData': 'بيانات غير كافية',
+  'common.simulated': 'مصدر محاكى',
+  'common.predicted': 'متوقع',
+  'common.asOf': 'حتى',
+  'common.showTable': 'عرض الجدول',
+  'common.error': 'حدث خطأ ما',
+  'common.offline': 'تعذر الوصول إلى الخادم',
+  'common.notSent': 'لم يُرسل بعد',
+};
+
+const es: Dict = {
+  'app.name': 'ERSS Dubái',
+  'app.tagline': 'Sistema de Apoyo a la Respuesta a Emergencias',
+  'app.client': 'Corporación de Servicios de Ambulancia de Dubái · Emiratos Árabes Unidos',
+  'app.systemOnline': 'Sistema en línea',
+  'app.systemDegraded': 'Sistema degradado',
+  'app.dbDown': 'Base de datos no disponible',
+  'nav.section.operations': 'Operaciones',
+  'nav.section.intelligence': 'Inteligencia',
+  'nav.section.system': 'Sistema',
+  'nav.section.insights': 'Análisis',
+  'nav.dashboard': 'Panel',
+  'nav.reports': 'Informes',
+  'nav.collapse': 'Contraer barra lateral',
+  'nav.expand': 'Expandir barra lateral',
+  'nav.operations': 'Operaciones',
+  'nav.advisories': 'Avisos de IA',
+  'nav.collaborate': 'Tiempo de respuesta',
+  'nav.ranking': 'Estaciones y zonas',
+  'nav.analytics': 'Demanda y cobertura',
+  'nav.commandCentre': 'Centro de mando',
+  'nav.intelligence': 'Inteligencia',
+  'nav.executive': 'Ejecutivo',
+  'nav.agencies': 'Agencias',
+  'nav.admin': 'Administración',
+  'nav.liveops': 'Operaciones en vivo',
+  'nav.events': 'Eventos',
+  'live.live': 'En vivo',
+  'live.connecting': 'Conectando',
+  'live.reconnecting': 'Reconectando — las pantallas se actualizarán al volver',
+  'live.offline': 'Actualizaciones en vivo desconectadas — solo REST',
+  'live.idle': 'No conectado',
+  'common.loading': 'Cargando…',
+  'common.retry': 'Reintentar',
+  'common.cancel': 'Cancelar',
+  'common.confirm': 'Confirmar',
+  'common.save': 'Guardar',
+  'common.close': 'Cerrar',
+  'common.search': 'Buscar',
+  'common.done': 'Listo',
+  'common.filter': 'Filtrar',
+  'common.export': 'Exportar',
+  'common.none': 'Ninguno',
+  'common.yes': 'Sí',
+  'common.no': 'No',
+  'common.noData': 'Datos insuficientes',
+  'common.simulated': 'Fuente simulada',
+  'common.predicted': 'Previsto',
+  'common.asOf': 'a fecha de',
+  'common.showTable': 'Mostrar tabla',
+  'common.error': 'Algo salió mal',
+  'common.offline': 'No se puede conectar con el servidor',
+  'common.notSent': 'Aún no enviado',
+};
+
+const packs: Record<Locale, Dict> = {
+  en,
+  hi: { ...en, ...hi },
+  ar: { ...en, ...ar },
+  es: { ...en, ...es },
+};
+
+export const LOCALE_LABELS: Record<Locale, string> = {
+  en: 'English',
+  hi: 'हिन्दी',
+  ar: 'العربية',
+  es: 'Español',
+};
+
+/** Languages that read right-to-left. */
+const RTL_LOCALES: Locale[] = ['ar'];
+
+const LOCALE_STORAGE_KEY = 'erss.locale';
+
+function isLocale(v: unknown): v is Locale {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(packs, v);
+}
+
+/**
+ * Language for this page load: the ?lang= URL parameter wins (so a demo link can open
+ * straight in Arabic), then the last choice saved on this browser, then English.
+ */
+export function readInitialLocale(): Locale {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('lang');
+    if (isLocale(fromUrl)) return fromUrl;
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (isLocale(saved)) return saved;
+  } catch {
+    // Blocked storage (private window, site data cleared) — English, and nothing breaks.
+  }
+  return 'en';
+}
 
 const i18nStore = createStore<{ locale: Locale }>({ locale: 'en' });
 
@@ -1708,9 +2062,19 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 export function setLocale(locale: Locale): void {
   i18nStore.set({ locale });
   document.documentElement.lang = locale;
-  // When an RTL pack is added this is where dir flips — the only place.
-  document.documentElement.dir = 'ltr';
+  document.documentElement.dir = RTL_LOCALES.includes(locale) ? 'rtl' : 'ltr';
+  try { localStorage.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* nothing to do */ }
+}
+
+/**
+ * Switch language by reloading with ?lang=. Components read t() at render time, so a
+ * reload is the simplest reliable switch, and the choice stays in the URL for sharing.
+ */
+export function switchLocaleAndReload(locale: Locale): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set('lang', locale);
+  window.location.assign(url.toString());
 }
 
 export const useLocale = () => useStore(i18nStore, (s) => s.locale);
-export const availableLocales: Locale[] = ['en'];
+export const availableLocales: Locale[] = ['en', 'hi', 'ar', 'es'];

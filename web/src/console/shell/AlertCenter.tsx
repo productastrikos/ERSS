@@ -7,11 +7,11 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Bell, BellOff, CircleAlert, Info, MapPin, PhoneCall, Send, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, CircleAlert, Info, MapPin, PhoneCall, Send, TrendingUp, Volume2, VolumeX, X } from 'lucide-react';
 import type { AlertItem } from '../../lib/types';
 import { t } from '../../lib/i18n';
 import { api, ApiError, idempotencyKey } from '../../lib/api';
-import { openIncident } from '../../lib/router';
+import { navigate, openIncident } from '../../lib/router';
 import { toast } from '../../lib/stores/toast';
 import { relative } from '../../lib/format';
 import { useNow } from '../../lib/stores/now';
@@ -34,6 +34,10 @@ async function runAction(action: Action): Promise<boolean> {
 
       case 'open_cluster':
         openDetail({ kind: 'cluster', ref: String(p.clusterRef) });
+        return true;
+
+      case 'open_advisory':
+        navigate(`/insights/advisory?incident=${encodeURIComponent(String(p.incidentRef))}`);
         return true;
 
       case 'open_call':
@@ -76,7 +80,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   redispatch: 'Dispatcher needed',
   duplicate: 'Same incident · second report', call: 'Incoming 999 call', forecast: 'AI advisory',
 };
-const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall } as const;
+const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall, open_advisory: TrendingUp } as const;
 
 // ── Bell + panel ─────────────────────────────────────────────────────────────
 
@@ -138,7 +142,7 @@ function AlertRow({ alert, now }: { alert: AlertItem; now: number }) {
                 setBusy(true);
                 if (await runAction(action)) acknowledgeAlert(alert.id);
                 setBusy(false);
-                if (action.kind === 'open_incident') setAlertPanel(false);
+                if (action.kind === 'open_incident' || action.kind === 'open_advisory') setAlertPanel(false);
               }}>
               {action.label}
             </button>

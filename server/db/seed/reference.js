@@ -8,7 +8,7 @@
 
 import { transaction, query } from '../../lib/db.js';
 import { jurisdiction } from '../../config/jurisdiction.js';
-import { hashPassword } from '../../lib/auth.js';
+import { hashEmiratesId, hashPassword } from '../../lib/auth.js';
 import { createRng } from './rng.js';
 import {
   blobPolygon, multiPolygon, point, randomInCircle, makaniFor, offset, clampToBbox,
@@ -547,18 +547,18 @@ const DEMO_PASSWORD = 'erss2026';
 const ADMIN_USERNAME = 'admin';
 const ADMIN_PASSWORD = 'Astrikos2026';
 
-async function seedUsers(log) {
+export async function seedUsers(log = console.log) {
   const people = [
     // The demo administrator. `username` is what a visitor types — a ref is
     // `<rolecode>-<4 hex>` (docs/03 §1) and nobody remembers one of those at a
     // demonstration. The role is `admin`, which holds every capability in
     // lib/auth.js PERMISSIONS, so this one account reaches every console page.
     { ref: 'ADM-0001', name: 'Platform Administrator', role: 'admin',          agency: 'DCAS',
-      username: ADMIN_USERNAME, password: ADMIN_PASSWORD },
-    { ref: 'DSP-4A1C', name: 'Aisha Khalil',           role: 'dispatcher',     agency: 'DCAS' },
+      username: ADMIN_USERNAME, password: ADMIN_PASSWORD, eid: '784000000000016' },
+    { ref: 'DSP-4A1C', name: 'Aisha Khalil',           role: 'dispatcher',     agency: 'DCAS', eid: '784000000000027' },
     { ref: 'DSP-7B2E', name: 'Omar Al Blooshi',        role: 'dispatcher',     agency: 'DCAS' },
-    { ref: 'DUT-1F09', name: 'Mariam Al Suwaidi',      role: 'duty_officer',   agency: 'DCAS' },
-    { ref: 'LED-2C55', name: 'Dr Khalid Al Marri',     role: 'service_lead',   agency: 'DCAS' },
+    { ref: 'DUT-1F09', name: 'Mariam Al Suwaidi',      role: 'duty_officer',   agency: 'DCAS', eid: '784000000000038' },
+    { ref: 'LED-2C55', name: 'Dr Khalid Al Marri',     role: 'service_lead',   agency: 'DCAS', eid: '784000000000049' },
     { ref: 'CRS-88A1', name: 'NCEMA Duty Officer',     role: 'crisis_centre',  agency: 'NCEMA' },
     { ref: 'POL-5D31', name: 'Maj. Saeed Al Nuaimi',   role: 'police_command', agency: 'POLICE' },
     { ref: 'HSP-9E42', name: 'Rashid Hospital Coordinator', role: 'hospital_coord', agency: 'DHA' },
@@ -567,12 +567,19 @@ async function seedUsers(log) {
     // Mobile: responder accounts are bound to a unit. RSP-AMB122 is the trial's demo crew
     // phone — AMB-122 is in the trial fleet (config/poc.js) and Priya Nair leads its crew
     // (data/reference/crews.js). RSP-AMB14 stays for the full-fleet build and the flow test.
-    { ref: 'RSP-AMB122', name: 'Priya Nair',            role: 'responder', agency: 'DCAS', unit: 'AMB-122' },
+    { ref: 'RSP-AMB122', name: 'Priya Nair',            role: 'responder', agency: 'DCAS', unit: 'AMB-122', eid: '784000000000051' },
     { ref: 'RSP-AMB14', name: 'Paramedic Ali Saeed',   role: 'responder', agency: 'DCAS', unit: 'AMB-14' },
     { ref: 'RSP-PRV21', name: 'Cpl. Nasser Al Rashid', role: 'responder', agency: 'POLICE', unit: 'PRV-21' },
     { ref: 'RSP-FIR07', name: 'Capt. Saif Al Mazrouei', role: 'responder', agency: 'CIVIL_DEFENCE', unit: 'FIRE-07' },
+    // The partner apps. A hospital account is bound to ONE emergency department, the one
+    // whose pre-alerts it answers. An agency account answers for that agency's duty desk.
+    { ref: 'HED-04A1', name: 'Fakeeh University Hospital ED', role: 'hospital_ed', agency: 'DHA', hospital: 'HOS-04', eid: '784000000000041' },
+    { ref: 'HED-13B2', name: 'HMS Mirdif Hospital ED', role: 'hospital_ed', agency: 'DHA', hospital: 'HOS-13', eid: '784000000000132' },
+    { ref: 'HED-09C3', name: 'Trellis Hospital ED', role: 'hospital_ed', agency: 'DHA', hospital: 'HOS-09', eid: '784000000000073' },
+    { ref: 'CDF-5A2E', name: 'Civil Defence Duty Officer', role: 'civil_defence', agency: 'CIVIL_DEFENCE', eid: '784000000000054' },
+    { ref: 'POF-7C1D', name: 'Police Duty Officer', role: 'police_field', agency: 'POLICE', eid: '784000000000065' },
     // Citizens.
-    { ref: 'CIT-71BE', name: 'Layla Ahmed', role: 'citizen', agency: null, medical: {
+    { ref: 'CIT-71BE', name: 'Layla Ahmed', role: 'citizen', agency: null, eid: '784000000000062', medical: {
       bloodGroup: 'O+', allergies: ['Penicillin'], conditions: ['Asthma'],
       medications: ['Salbutamol inhaler'], emergencyContact: { name: 'Yousef Ahmed', phone: '+971-50-000-0001' },
       language: 'en',
@@ -589,22 +596,31 @@ async function seedUsers(log) {
 
   await transaction(async (c) => {
     for (const p of people) {
+      // The trial's UAE PASS identities (services/uaepass.js). The numbers are obviously not
+      // anyone's: 784 and a run of zeros. Only the salted hash and the last three are stored.
+      const eid = p.eid ? hashEmiratesId(p.eid) : null;
       await c.query(
-        `INSERT INTO users (ref, name, username, role, agency_id, unit_id, password_hash, medical_profile)
+        `INSERT INTO users (ref, name, username, role, agency_id, unit_id, password_hash, medical_profile,
+                            hospital_id, uaepass_uuid, eid_hash, eid_last3)
          VALUES ($1,$2,$3,$4,
                  (SELECT id FROM agencies WHERE code=$5),
                  (SELECT id FROM units WHERE ref=$6),
-                 $7,$8)
+                 $7,$8,
+                 (SELECT id FROM hospitals WHERE ref=$9),
+                 $10,$11,$12)
          ON CONFLICT (ref) DO UPDATE SET
            name = EXCLUDED.name, username = EXCLUDED.username, role = EXCLUDED.role,
            agency_id = EXCLUDED.agency_id, unit_id = EXCLUDED.unit_id,
            medical_profile = EXCLUDED.medical_profile,
+           hospital_id = EXCLUDED.hospital_id, uaepass_uuid = EXCLUDED.uaepass_uuid,
+           eid_hash = EXCLUDED.eid_hash, eid_last3 = EXCLUDED.eid_last3,
            -- The seed is the source of truth for the demo accounts' passwords: re-running
            -- it must restore the documented credentials, not leave whatever an earlier
            -- seed set. There are no real people in this table.
            password_hash = EXCLUDED.password_hash`,
         [p.ref, p.name, p.username ?? null, p.role, p.agency, p.unit ?? null,
-         hashes.get(p.password ?? DEMO_PASSWORD), p.medical ?? null],
+         hashes.get(p.password ?? DEMO_PASSWORD), p.medical ?? null,
+         p.hospital ?? null, p.eid ? `erss-demo-${p.ref}` : null, eid?.hash ?? null, eid?.last3 ?? null],
       );
     }
   });

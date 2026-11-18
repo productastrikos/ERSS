@@ -64,6 +64,22 @@ export function onlineCrewUnitRefs() {
   return out;
 }
 
+/** The Civil Defence or Police app is open. A person answers alerts, not the simulator. */
+export function partnerAppOnline(agencyCode) {
+  for (const v of presence.values()) {
+    if (v.socketIds.size > 0 && ROLES[v.role]?.partner && v.agencyCode === agencyCode) return true;
+  }
+  return false;
+}
+
+/** This department's hospital app is open. A person acknowledges its pre-alerts. */
+export function hospitalAppOnline(hospitalRef) {
+  for (const v of presence.values()) {
+    if (v.socketIds.size > 0 && v.role === 'hospital_ed' && v.hospitalRef === hospitalRef) return true;
+  }
+  return false;
+}
+
 /** How many phones are connected, by surface. While any is, the trial's scripted camera
  *  scenarios hold back and the phones drive the demonstration (sim/live.js scenarioTick). */
 export function mobileOnline() {
@@ -116,7 +132,7 @@ export function attachRealtime(server) {
 
 async function onConnection(socket) {
   const user = socket.data.user;
-  const { ref, role, unit_id: unitId, agency_code: agencyCode, zone_scope: zoneScope } = user;
+  const { ref, role, unit_id: unitId, agency_code: agencyCode, zone_scope: zoneScope, hospital_ref: hospitalRef } = user;
   const surface = ROLES[role]?.surface ?? 'none';
 
   // Join ONLY the rooms this identity is entitled to. A citizen or responder socket must
@@ -136,8 +152,10 @@ async function onConnection(socket) {
     if (socket.data.unitRef) socket.join(room.unit(socket.data.unitRef));
   }
   if (agencyCode && role !== 'citizen') socket.join(room.agency(agencyCode));
+  // The hospital app hears only its own department: the "particular hospital" is a room.
+  if (role === 'hospital_ed' && hospitalRef) socket.join(room.hospital(hospitalRef));
 
-  markPresent(ref, socket.id, { role, unitId, unitRef: socket.data.unitRef ?? null });
+  markPresent(ref, socket.id, { role, unitId, unitRef: socket.data.unitRef ?? null, agencyCode: agencyCode ?? null, hospitalRef: hospitalRef ?? null });
   logger.debug({ user: ref, role }, '[ws] connected');
 
   // A console opening gets the fleet at once, rather than waiting up to 30 s.

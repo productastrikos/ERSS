@@ -160,17 +160,63 @@ async function announce(ref) {
   if (announced.get(ref) === sig) return;   // nothing new to say
   const first = !announced.has(ref);
   announced.set(ref, sig);
+  remember(ref, row, f, coming);
+  // Into the bell only — the forecast is read on its own page (AI advisory), not popped
+  // over the map while the room is watching the response.
   raise({
     key: `foresight:${ref}:${sig}`, level: 'info', category: 'forecast', priority: row.priority, incidentRef: ref,
-    popup: true, cooldownMs: 60_000,
+    popup: false, cooldownMs: 60_000,
     title: first
       ? `AI advisory — ${coming.length} alert${coming.length === 1 ? '' : 's'} likely on ${ref}`
       : `AI advisory updated — ${coming.length} alert${coming.length === 1 ? '' : 's'} now expected on ${ref}`,
     body: coming.slice(0, 3).map((i) => i.title).join(' · '),
-    actions: [{ kind: 'open_incident', label: 'See the forecast', payload: { incidentRef: ref } }],
-    speech: `AI advisory. ${coming.length} ${coming.length === 1 ? 'alert is' : 'alerts are'} likely on ${ref}.`,
+    actions: [{ kind: 'open_advisory', label: 'Open the AI advisory', payload: { incidentRef: ref } }],
   });
 }
+
+// ── The advisory history — what the AI forecast for each incident, and when ──
+//
+// Every time the forecast changes, the version is kept: the AI advisory page shows the
+// current one for a live incident and how it changed, like Replay does for the response.
+// Kept across Restart PoC (the incidents are removed; the record of what was foreseen is
+// the point), bounded, and gone on a server restart.
+
+const history = new Map();      // incidentRef → { ref, kind, priority, complaint, source, reportedAt, versions[] }
+const KEEP_INCIDENTS = 60;
+
+function remember(ref, row, f, coming) {
+  let h = history.get(ref);
+  if (!h) {
+    h = { ref, kind: row.kind, priority: row.priority, complaint: row.chief_complaint ?? null, source: row.source, reportedAt: row.reported_at ? new Date(row.reported_at).toISOString() : null, versions: [] };
+    history.set(ref, h);
+    if (history.size > KEEP_INCIDENTS) history.delete(history.keys().next().value);
+  }
+  h.priority = row.priority;
+  const before = new Set((h.versions.at(-1)?.items ?? []).map((i) => i.sig ?? i.key));
+  h.versions.push({
+    at: f.value.at, headline: f.value.headline,
+    items: f.value.items.map((i) => ({ ...i, isNew: h.versions.length > 0 && !before.has(i.sig ?? i.key) })),
+    coming: coming.length,
+  });
+}
+
+/** Every incident the AI has forecast for, newest first — the AI advisory page's list. */
+export async function advisedIncidents() {
+  const refs = [...history.keys()];
+  const { rows } = refs.length
+    ? await pool.query(`SELECT ref, state FROM incidents WHERE ref = ANY($1::text[])`, [refs])
+    : { rows: [] };
+  const state = new Map(rows.map((r) => [r.ref, r.state]));
+  return [...history.values()].map((h) => ({
+    ref: h.ref, kind: h.kind, priority: h.priority, complaint: h.complaint, source: h.source, reportedAt: h.reportedAt,
+    versions: h.versions.length, lastAt: h.versions.at(-1)?.at ?? null, coming: h.versions.at(-1)?.coming ?? 0,
+    state: state.get(h.ref) ?? 'removed',
+    live: state.has(h.ref) && !['closed', 'cancelled', 'resolved_on_scene', 'non_emergency'].includes(state.get(h.ref)),
+  })).sort((a, b) => Date.parse(b.lastAt ?? 0) - Date.parse(a.lastAt ?? 0));
+}
+
+/** How one incident's forecast changed, oldest first. */
+export const advisoryHistory = (ref) => history.get(ref) ?? null;
 
 /** Wait for the story to settle (the decision lands, the ambulance is named), then say it once. */
 function soon(ref, delay = 2500) {

@@ -55,6 +55,20 @@ const calls = new Map();
 const timers = new Set();
 let seq = 0;
 
+/**
+ * Every ended call, newest first — the Call centre's call log. Kept across Restart PoC (the
+ * incidents a call opened are removed by it; the record of how the AI handled the call is
+ * what the log is for). Bounded, and gone on a server restart.
+ */
+const kept = [];
+const KEEP = 100;
+function keep(snapshot) {
+  const i = kept.findIndex((c) => c.id === snapshot.id);
+  if (i >= 0) kept.splice(i, 1);
+  kept.unshift({ ...snapshot, keptAt: nowIso() });
+  kept.length = Math.min(kept.length, KEEP);
+}
+
 bus.on('sim:reset', () => {
   for (const t of timers) clearTimeout(t);
   timers.clear();
@@ -97,6 +111,34 @@ export async function callsFor(ref) {
   return rows.map((r) => r.detail?.call).filter(Boolean);
 }
 
+/**
+ * The call log: live calls, the ended calls kept here, and any call recorded on an incident
+ * still in the database (e.g. from before a server restart) — one row per call, newest first.
+ */
+export async function listCalls({ limit = 100 } = {}) {
+  const byId = new Map();
+  for (const c of all()) byId.set(c.id, publicCall(c));
+  for (const c of kept) if (!byId.has(c.id)) byId.set(c.id, c);
+  const { rows } = await pool.query(
+    `SELECT t.detail FROM incident_timeline t WHERE t.stage = 'call_ended' ORDER BY t.ts DESC LIMIT $1`, [limit]);
+  for (const r of rows) {
+    const c = r.detail?.call;
+    if (c?.id && !byId.has(c.id)) byId.set(c.id, c);
+  }
+  return [...byId.values()]
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+    .slice(0, limit);
+}
+
+/** One ended call that is no longer in memory. */
+export async function keptCall(id) {
+  const hit = kept.find((c) => c.id === id);
+  if (hit) return hit;
+  const r = await pool.query(
+    `SELECT t.detail FROM incident_timeline t WHERE t.stage = 'call_ended' AND t.detail->'call'->>'id' = $1 LIMIT 1`, [id]);
+  return r.rows[0]?.detail?.call ?? null;
+}
+
 /** What callers have added so far, for the forecast: how many, and their facts combined. */
 export function callSummary(ref) {
   const list = calls.get(ref) ?? [];
@@ -133,7 +175,8 @@ export async function startCall({ incidentRef = null, script = null } = {}) {
   const at = near ? offset({ lng: near.lng, lat: near.lat }, s.caller.offsetM ?? 30, s.caller.bearingDeg ?? 90) : s.location;
   if (!at) throw new AppError('conflict', 409, 'This call script has no handset location');
 
-  const id = `CALL-${String(++seq).padStart(3, '0')}`;
+  // Unique across server restarts too: the call log also reads calls kept on old incidents.
+  const id = `CALL-${Date.now().toString(36).slice(-4).toUpperCase()}${String(++seq).padStart(2, '0')}`;
   const call = {
     id, incidentRef: null, channel: '999', status: 'live', mode: null,
     startedAt: nowIso(), endedAt: null, durationSec: null,
@@ -451,6 +494,7 @@ async function end(call, ctx) {
   }
 
   const snapshot = publicCall(call);
+  keep(snapshot);
   const row = await incidents.insertTimeline(pool, ctx.id, {
     ts: call.endedAt, stage: 'call_ended', actorKind: 'system', actorId: AI_CALL.ref, agencyCode: 'DCAS',
     label: `AI took the 999 call (${clock(call.durationSec)}) — ${added.length ? `caller reported ${added.join(', ')}` : 'confirms what the camera saw'}`,

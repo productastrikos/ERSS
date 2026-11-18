@@ -197,6 +197,11 @@ const demo = {
   startedAt: null,
   finishedAt: null,
   nextAt: null,
+  /**
+   * Picked from the console's "Run demo" menu: each demo plays once, when chosen, and the
+   * sequence does not advance by itself. Survives Restart PoC — it is how the room is run.
+   */
+  manual: true,
   /** A person asked for the next one now. */
   skip: false,
   /** …and which one, when it is not simply the next in the sequence. */
@@ -268,7 +273,8 @@ function demoState() {
     phones: phoneHold().phones, heldForPhones: demo.heldForPhones,
     startedAt: demo.startedAt ? new Date(demo.startedAt).toISOString() : null,
     finishedAt: demo.finishedAt ? new Date(demo.finishedAt).toISOString() : null,
-    nextAt: demo.nextAt && (demo.phase === 'idle' || demo.phase === 'finished') ? new Date(demo.nextAt).toISOString() : null,
+    nextAt: !demo.manual && demo.nextAt && (demo.phase === 'idle' || demo.phase === 'finished') ? new Date(demo.nextAt).toISOString() : null,
+    manual: demo.manual,
     next: { index: (demo.index + 1) % DEMO_SCENARIOS.length, title: upNext.title, short: upNext.short },
     scenarios: DEMO_SCENARIOS.map((s) => ({ id: s.id, title: s.title, short: s.short, group: Boolean(s.group) })),
   };
@@ -278,9 +284,19 @@ function demoState() {
  * Start the next scenario now — only once the current one, and anything else live, has
  * finished. A scenario id starts that one instead of the next in the sequence.
  */
-export async function nextScenario(scenarioId = null) {
+export async function nextScenario(scenarioId = null, { manual = null } = {}) {
   const forced = scenarioId ? DEMO_SCENARIOS.findIndex((x) => x.id === scenarioId) : null;
   if (forced === -1) throw new AppError('not_found', 404, 'No such scenario');
+  await assertDemoIdle();
+  if (manual != null) demo.manual = Boolean(manual);
+  demo.skip = true;
+  demo.forceIndex = forced;
+  broadcast(true);
+  return publicState();
+}
+
+/** One story at a time: refuse a new demo while one is still being handled. */
+export async function assertDemoIdle() {
   if (!poc.enabled) throw new AppError('conflict', 409, 'The demonstration runs only in the trial build');
   if (demo.phase === 'detecting' || demo.phase === 'running') {
     throw new AppError('conflict', 409, 'One incident at a time — the current one is still being handled');
@@ -288,8 +304,12 @@ export async function nextScenario(scenarioId = null) {
   if (await liveStories() > 0) {
     throw new AppError('conflict', 409, 'One incident at a time — wait for the live incident to close');
   }
-  demo.skip = true;
-  demo.forceIndex = forced;
+}
+
+/** The "Run demo" menu's mode: manual plays only what is picked; automatic runs the sequence. */
+export function setDemoMode({ manual }) {
+  demo.manual = Boolean(manual);
+  if (!demo.manual) demo.nextAt = Date.now() + OPENING_QUIET_MS;
   broadcast(true);
   return publicState();
 }
@@ -432,6 +452,8 @@ async function scenarioTick() {
   }
   if (demo.nextAt == null) demo.nextAt = now + OPENING_QUIET_MS;
   if (!demo.skip) {
+    // Run from the menu: nothing starts until someone picks it.
+    if (demo.manual) return;
     // THE PHONES DRIVE IT. With the citizen or crew app connected, the scripted camera
     // scenarios stand back: the citizen's SOS is the incident, the crew phone answers it,
     // and a camera collision raised beside it would be a second story competing for the

@@ -600,6 +600,8 @@ export interface DemoScenarioState {
   /** Phones connected now. While any is, the scripted scenarios hold: the phones drive it. */
   phones?: { citizens: number; responders: number };
   heldForPhones?: boolean;
+  /** Run from the console's "Run demo" menu: only what is picked plays. */
+  manual?: boolean;
   next: { index: number; title: string; short: string };
   scenarios: Array<{ id: string; title: string; short: string; group?: boolean }>;
 }
@@ -760,7 +762,7 @@ export interface FeedItem {
   unitRef: string | null;
 }
 
-export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate' | 'open_cluster' | 'open_call';
+export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate' | 'open_cluster' | 'open_call' | 'open_advisory';
 
 export interface AlertItem {
   id: string;
@@ -1868,4 +1870,95 @@ export interface Forecast {
   method: string;
   caveats: string[];
   value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[] };
+}
+
+// ── Events — planned mass gatherings and the AI's medical-cover plan ─────────
+
+export type FruinBand = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type EventPhaseKey = 'buildup' | 'peak' | 'egress';
+type At = { lng: number; lat: number };
+
+export interface EventSummary {
+  ref: string; name: string; short: string; venue: string; kind: string; organiser: string;
+  focus: At & { name: string };
+  focusAt: string; opensAt: string; endsAt: string;
+  attendance: number; peakOnSite: number;
+  status: 'upcoming' | 'live' | 'past'; daysAway: number;
+  approved: { by: string; at: string } | null;
+}
+export interface EventZone extends At { ref: string; name: string; areaM2: number; share: number }
+export interface EventSite extends At { ref: string; name: string; access: 'open' | 'emergency_lane' }
+export interface EventExitLoad extends At {
+  ref: string; name: string; widthM: number; inflowPerSec: number;
+  capacityPersonsPerSec: number; exceeded: boolean; marginPct: number;
+}
+export interface EventSlot {
+  min: number; at: string; phase: EventPhaseKey; people: number;
+  zones: Array<{ ref: string; persons: number; density: number; los: FruinBand }>;
+}
+export interface EventPost extends At {
+  rank: number; ref: string; name: string; access: 'open' | 'emergency_lane';
+  coversPct: number; covers: { crowd: number; exits: number; history: number };
+  areas: string[]; hotspotsInReach: number;
+  crew: { als: number; bls: number; bikes: number; label: string };
+  from: (At & { ref: string; name: string; distanceM: number }) | null;
+  hospital: (At & { ref: string; name: string; roadKm: number; minutes: number }) | null;
+}
+export interface EventPhase {
+  key: EventPhaseKey; label: string; from: string | null; peopleAtPeak: number;
+  coveredPct: number; baselinePct: number; posts: EventPost[];
+}
+export interface EventMove { at: string | null; phase: EventPhaseKey; from: (At & { ref: string; name: string }) | null; to: At & { ref: string; name: string } }
+export interface EventFinding { key: string; tone: 'bad' | 'warn' | 'good' | 'info'; at: string | null; title: string; detail: string; suggest: string | null }
+export interface EventPlan {
+  method: string; caveats: string[]; computedAt: string;
+  value: {
+    summary: EventSummary;
+    reachM: number;
+    need: { ambulances: number; posts: number; bikeTeams: number; treatmentTents: number };
+    patients: { presentations: number; transports: number; multiplier: number; peakPerHour: number; peakAt: string | null; curve: Array<{ at: string; perHour: number }> };
+    exits: EventExitLoad[];
+    slots: EventSlot[];
+    phases: EventPhase[];
+    moves: EventMove[];
+    findings: EventFinding[];
+    peak: { at: string; people: number; worstZone: { ref: string; name: string; los: FruinBand; density: number; persons: number } };
+    hotspots: Array<At & { calls: number; urgent: number }>;
+    stations: Array<At & { ref: string; name: string }>;
+    hospitals: Array<At & { ref: string; name: string; edBeds: number; distanceM: number }>;
+    geometry: {
+      focus: At & { name: string };
+      zones: EventZone[];
+      exits: Array<At & { ref: string; name: string; widthM: number }>;
+      closures: Array<{ ref: string; name: string; path: Array<[number, number]> }>;
+      route: Array<[number, number]> | null;
+      sites: EventSite[];
+    };
+  };
+}
+
+// ── The AI advisory page — forecasts per incident, and how they changed ──────
+
+export interface AdvisedIncident {
+  ref: string; kind: string; priority: Priority; complaint: string | null; source: string; reportedAt: string | null;
+  versions: number; lastAt: string | null; coming: number; state: string; live: boolean;
+}
+export interface AdvisoryHistory {
+  ref: string; kind: string; priority: Priority; complaint: string | null; source: string; reportedAt: string | null;
+  versions: Array<{ at: string; headline: string; coming: number; items: Array<ForecastItem & { isNew?: boolean; sig?: string }> }>;
+}
+
+export interface PastAdvisory {
+  ref: string; kind: string; priority: Priority; complaint: string | null; source: string; reportedAt: string;
+  zoneName: string | null; callsign: string | null; responseSec: number; targetSec: number | null; withinTarget: boolean | null;
+}
+export interface RetroForecast {
+  method: string; caveats: string[];
+  value: {
+    incidentRef: string; at: string; headline: string; retro: true;
+    incident: { ref: string; kind: string; priority: Priority; complaint: string | null; source: string; zoneName: string | null; reportedAt: string };
+    items: Array<ForecastItem & { outcome: { verdict: 'right' | 'partly' | 'wrong' | 'unknown'; text: string } }>;
+    score: { right: number; partly: number; checked: number };
+    timeline: Array<{ label: string; at: string; key?: boolean }>;
+  };
 }

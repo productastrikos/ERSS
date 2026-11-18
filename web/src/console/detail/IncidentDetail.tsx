@@ -48,7 +48,6 @@ import { toast } from '../../lib/stores/toast';
 import { AssignedCrewCard } from './AssignedCrewCard';
 import { PartnerCard } from './PartnerCard';
 import { IncidentCalls, SimulateCallButton } from './CallLog';
-import { Foresight } from './Foresight';
 import { useIncidentCalls } from '../../lib/stores/calls';
 import { VitalsCard } from '../../shared/vitals/VitalsCard';
 import { openReport } from '../../shared/report/store';
@@ -118,7 +117,6 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
 
       <AiLog steps={trace.steps} closed={!!inc.closedAt} />
 
-      <Foresight incidentRef={inc.ref} />
 
       <PartnerCard incidentRef={inc.ref} />
 

@@ -40,6 +40,12 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   // writes RSP-AMB14 (outside the trial fleet) for the full-fleet build and the flow test.
   { identifier: 'RSP-AMB122', password: DEMO_PASSWORD, surface: 'mobile', role: 'Paramedic', note: 'AMB-122 · Medic 22' },
   { identifier: 'CIT-71BE', password: DEMO_PASSWORD, surface: 'mobile', role: 'Citizen' },
+  // The partner apps. Each hospital account answers for one department: the AI's choice of
+  // hospital depends on the incident, and each of these is one a demonstration reaches.
+  { identifier: 'HED-04A1', password: DEMO_PASSWORD, surface: 'mobile', role: 'Hospital', note: 'Fakeeh University Hospital' },
+  { identifier: 'HED-09C3', password: DEMO_PASSWORD, surface: 'mobile', role: 'Hospital', note: 'Trellis — burns unit' },
+  { identifier: 'CDF-5A2E', password: DEMO_PASSWORD, surface: 'mobile', role: 'Civil Defence', note: 'Fire and rescue' },
+  { identifier: 'POF-7C1D', password: DEMO_PASSWORD, surface: 'mobile', role: 'Police', note: 'Scene control' },
 ];
 
 /** The administrator — named separately because both surfaces point at it by name. */

@@ -21,6 +21,7 @@ import { logger } from '../lib/logger.js';
 import { conflict, forbidden, notFound, validation, AppError } from '../lib/errors.js';
 import { jurisdiction } from '../config/jurisdiction.js';
 import { CAPABILITY_REQUIREMENTS } from '../data/reference/fleet.js';
+import { CHILDREN_ONLY_HOSPITALS } from '../data/reference/facilities.js';
 import { poc } from '../config/poc.js';
 
 import {
@@ -761,7 +762,17 @@ export function startAckTimeoutSweep() {
 
 export async function hospitalRecommendation(ref, actor) {
   const inc = await loadIncident(ref, actor);
-  const hospitals = await fleet.hospitalsForRanking(pool);
+  const paediatric = inc.kind === 'paediatric';
+  // A children's hospital is not an adult's destination, however close its burns unit is.
+  const hospitals = (await fleet.hospitalsForRanking(pool)).filter((h) => paediatric || !CHILDREN_ONLY_HOSPITALS.has(h.ref));
+  const surge = Boolean(inc.cluster_id);
+  // In a major incident, what has been promised counts as well as what is on the road: a
+  // department given a heads-up for another incident in this group is already expecting it.
+  const promised = surge ? await pool.query(
+    `SELECT h.ref, COUNT(*)::int AS n FROM partner_alerts p JOIN hospitals h ON h.id = p.hospital_id
+      WHERE p.party = 'HOSPITAL' AND p.closed_at IS NULL AND p.state = 'heads_up' AND p.incident_id <> $1
+      GROUP BY h.ref`, [inc.id],
+  ).then((r) => new Map(r.rows.map((x) => [x.ref, x.n]))) : new Map();
   const transports = await eta.travelFromOne(
     [inc.lng, inc.lat], hospitals.map((h) => [h.lng, h.lat]), { zoneClass: inc.zone_class ?? 'urban' },
   );
@@ -771,12 +782,15 @@ export async function hospitalRecommendation(ref, actor) {
     // a clinical-capability requirement (trauma_l1 for a P1/P2 RTA, which is every
     // incident this trial raises) can route clear across Dubai to the one hospital with
     // that capability. That reads as "taking the patient too far" in a trial the client
-    // agreed would stay local; the full product still applies the real requirement.
-    incident: { ref: inc.ref, kind: poc.enabled ? null : inc.kind, priority: inc.priority },
+    // agreed would stay local; the full product still applies the real requirement. Burns
+    // are the exception: a burns patient at the nearest ED with no burns unit is not "staying
+    // local", it is a second transfer, so a fire keeps its requirement in the trial too.
+    incident: { ref: inc.ref, kind: poc.enabled && inc.kind !== 'fire_related' ? null : inc.kind, priority: inc.priority },
     hospitals: hospitals.map((h, i) => ({
       ref: h.ref, name: h.name, capabilities: h.capabilities, edBeds: h.ed_beds, edOccupied: h.ed_occupied,
-      onDiversion: h.on_diversion, inbound: h.inbound, transport: transports[i],
+      onDiversion: h.on_diversion, inbound: h.inbound + (promised.get(h.ref) ?? 0), transport: transports[i],
     })),
     window: cal.window,
+    surge,
   });
 }

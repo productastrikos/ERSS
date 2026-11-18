@@ -20,6 +20,7 @@ import { useFilters, filterKey, toQuery, windowDays, horizonHours } from '../../
 import { count, decimal1, duration, pct, SOURCE_LABEL, durationUnit } from '../../../lib/format';
 import type { CallCentreResult } from '../../../lib/types';
 import { useInsight } from './useInsight';
+import { CallLogCard } from './CallLogCard';
 
 const CLASS_LABEL: Record<string, string> = {
   transported: 'Transported', treated_on_scene: 'Treated on scene', refused_care: 'Refused care',
@@ -104,6 +105,8 @@ export function CallCentreTab() {
   return (
     <div className={`insights__callcentre${result.stale ? ' is-stale' : ''}`}>
       <p className="pillar__sub">{t('insights.callcentre.sub')}</p>
+      {/* Every call the AI call-taker answered — live, and kept after Restart PoC. */}
+      <CallLogCard />
       <FilterBar />
 
       {result.loading && <Skeleton height={300} />}

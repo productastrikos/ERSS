@@ -19,6 +19,7 @@
 
     "seed": "npm run seed -w server",
     "seed:reference": "npm run seed:reference -w server",
+    "seed:users": "npm run seed:users -w server",
     "seed:history": "npm run seed:history -w server",
     "seed:derived": "npm run seed:derived -w server",
     "seed:reset": "npm run seed:reset -w server",

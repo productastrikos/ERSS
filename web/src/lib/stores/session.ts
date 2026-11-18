@@ -27,6 +27,8 @@ interface SessionState {
   /** True when the backend is reachable but its database is not — a distinct state
    *  from "offline", and one the UI must say out loud rather than showing zeros. */
   dbDown: boolean;
+  /** Why a UAE PASS sign-in did not complete, for the login screen to say. */
+  uaepassError: string | null;
 }
 
 export const sessionStore = createStore<SessionState>({
@@ -36,10 +38,36 @@ export const sessionStore = createStore<SessionState>({
   clock: null,
   error: null,
   dbDown: false,
+  uaepassError: null,
 });
+
+/**
+ * The browser just came back from UAE PASS: exchange the one-time ticket for this tab's
+ * session, and take it out of the address bar. Once per page load, and every bootstrap waits
+ * for it, so nothing reads "signed out" a moment before the session arrives.
+ */
+const uaepassReturn: Promise<void> = (async () => {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const ticket = params.get('uaepass');
+  const failed = params.get('uaepass_error');
+  if (!ticket && !failed) return;
+  params.delete('uaepass');
+  params.delete('uaepass_error');
+  const rest = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+  if (failed) { sessionStore.set({ uaepassError: failed }); return; }
+  try {
+    const { token } = await api.auth.uaepass.redeem(ticket as string);
+    setToken(token);
+  } catch {
+    sessionStore.set({ uaepassError: 'expired' });
+  }
+})();
 
 export async function loadBootstrap(): Promise<void> {
   sessionStore.set({ status: 'loading', error: null });
+  await uaepassReturn;
   try {
     const boot = await api.bootstrap();
     // Counters and countdowns run on the server's clock, not this device's.
@@ -82,10 +110,22 @@ export async function signIn(identifier: string, password: string): Promise<Sess
   return user;
 }
 
+/** The trial's simulated UAE PASS sign-in: no UAE PASS involved (server routes/uaepass.js). */
+export async function signInUaePassDemo(ref: string): Promise<SessionUser> {
+  const { user, token } = await api.auth.uaepass.demo(ref);
+  setToken(token);
+  sessionStore.set({ user, uaepassError: null });
+  await loadBootstrap();
+  return user;
+}
+
 export async function signOut(): Promise<void> {
-  try { await api.auth.logout(); } catch { /* clearing local state matters more */ }
+  let ssoLogoutUrl: string | null | undefined = null;
+  try { ({ ssoLogoutUrl } = await api.auth.logout()); } catch { /* clearing local state matters more */ }
   setToken(null);
   sessionStore.set({ user: null });
+  // Signed in through UAE PASS: its session ends too, as its guide requires. It comes back here.
+  if (ssoLogoutUrl) { window.location.assign(ssoLogoutUrl); return; }
   await loadBootstrap();
 }
 

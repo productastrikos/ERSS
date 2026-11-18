@@ -144,6 +144,23 @@ export function alert(payload) {
   emitTo([room.consoleFleet, payload.unitRef && room.unit(payload.unitRef)].filter(Boolean), 'alert:new', payload);
 }
 
+/** Something changed on a partner alert. A ping: each app rereads its own board over REST. */
+export function partnerUpdate(rooms, payload) {
+  emitTo(rooms, 'partner:update', payload);
+  bus.publish('partner:update', payload);
+}
+
+/** Where the fire engines and patrols are. Consoles, and the agencies themselves. */
+export function partnerPositions(payload) {
+  emitTo([room.consoleFleet, room.agency('CIVIL_DEFENCE'), room.agency('POLICE')], 'partner:positions', payload);
+}
+
+/** A major incident changed. A ping, for the same reason. */
+export function clusterUpdate(payload) {
+  emitTo(room.consoleFleet, 'cluster:update', payload);
+  bus.publish('cluster:update', payload);
+}
+
 /** The live simulator's state — running, intensity, auto-dispatch countdowns. */
 export function simState(state) {
   emitTo(room.consoleFleet, 'sim:state', state);

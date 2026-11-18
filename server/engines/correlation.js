@@ -48,6 +48,9 @@ export function correlate({ incident, zone, weather, daytime, hospitals, sites, 
     recommend('POLICE', 'Collision: scene safety, traffic control and investigation (999)');
     recommend('RTA', 'Collision on the road network: lane closures and diversion');
   }
+  if (kind === 'rta' && /trapped|entrap|pinned|extricat/.test(complaint)) {
+    recommend('CIVIL_DEFENCE', 'Occupant trapped: vehicle extrication (997)');
+  }
   if (kind === 'fire_related') {
     recommend('CIVIL_DEFENCE', 'Fire or smoke: suppression and rescue (997)');
     recommend('POLICE', 'Fire scene: cordon and evacuation support');

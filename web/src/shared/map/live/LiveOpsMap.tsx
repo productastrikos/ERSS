@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, BrainCircuit, CheckCircle2, Clapperboard, Locate, Maximize2, Minimize2, Mountain, Navigation, Play, Radio, Satellite, SkipForward, Smartphone, Square, TrafficCone } from 'lucide-react';
+import { Box, BrainCircuit, CheckCircle2, Clapperboard, Locate, Maximize2, Minimize2, Mountain, Navigation, Play, Radio, Satellite, SkipForward, Siren, Smartphone, Square, TrafficCone } from 'lucide-react';
 import { t } from '../../../lib/i18n';
 import { setBasemap, useBasemap } from '../../../lib/stores/basemap';
 import { availableBasemaps } from '../basemaps';
@@ -39,6 +39,7 @@ import { useMapFocus } from '../useMapFocus';
 import { setFollow, setLayerData, setVisible, useMapView, type MapSelection } from '../layerRegistry';
 import { EMPTY_DECISION, unitPoints, type DecisionOverlayData } from '../layers';
 import type { LiveResponse } from '../layers/liveResponse';
+import type { MajorIncident } from '../../../lib/types';
 import { openDetail } from '../../../lib/stores/detail';
 import { useDecisionTrace, usePreview, wireDecisionFeed } from '../../../lib/stores/decisions';
 import { pauseDirector, resumeDirector } from '../../../lib/stores/director';
@@ -49,6 +50,7 @@ import { useBoot } from '../../../lib/stores/session';
 import { useFleet } from '../../../lib/stores/fleet';
 import { useQueue } from '../../../lib/stores/incidents';
 import { useCameras, useDetections, useSim } from '../../../lib/stores/live';
+import { useClusters, usePartnerVehicles } from '../../../lib/stores/partners';
 import { useCan } from '../../../lib/stores/session';
 import { useNow } from '../../../lib/stores/now';
 import { api } from '../../../lib/api';
@@ -81,6 +83,8 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
   const boot = useBoot();
   const cameras = useCameras();
   const detections = useDetections().items;
+  const clusters = useClusters();
+  const partnerVehicles = usePartnerVehicles();
   const mapRef = useRef<MapCanvasHandle>(null);
   const focus = useMapFocus(mapRef);
   const view = useMapView(liveOpsMap);
@@ -92,6 +96,9 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
 
   // ── Feed the layers ────────────────────────────────────────────────────────
   useEffect(() => { setLayerData(liveOpsMap, 'live', live); }, [live]);
+
+  // Fire engines, patrols and the ring around a major incident.
+  useEffect(() => { setLayerData(liveOpsMap, 'partners', { vehicles: partnerVehicles, clusters }); }, [partnerVehicles, clusters]);
 
   // Where each ambulance is BETWEEN fixes: dead-reckoned along its road at its reported
   // speed, so it drives rather than hops, and a camera riding with it moves at its pace.
@@ -255,12 +262,13 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
 
   return (
     <div className={`liveops liveops--${variant} ${className}`}>
-      <MapCanvas view={liveOpsMap} ref={mapRef} camera={is3D ? CAMERA_3D : CAMERA_2D} onSelect={onSelect} popups={false}>
+      <MapCanvas view={liveOpsMap} ref={mapRef} camera={is3D ? CAMERA_3D : CAMERA_2D} onSelect={onSelect} popups={false} basemapToggle={false}>
         {/* Top left: what is happening, in four numbers — and what the AI is doing now. */}
         <div className="map-control map-control--top-left liveops__top-left">
           <LiveTicker live={live} onShowAll={frameAll} />
           <DirectorChip phase={director.phase} paused={director.paused} live={live} incidentRef={director.ref}
-                        weighing={preview?.status === 'thinking'} candidates={preview?.candidates.length ?? 0} />
+                        weighing={preview?.status === 'thinking'} candidates={preview?.candidates.length ?? 0}
+                        cluster={director.cluster} />
           <DemoChip />
         </div>
 
@@ -354,13 +362,16 @@ const km = (m: number | null | undefined) => (m == null ? '—' : `${(Math.max(0
  * The director's state, always in the same place: which step of which incident the map is
  * showing, and — when a person has taken the camera — the one button that hands it back.
  */
-function DirectorChip({ phase, paused, live, incidentRef, weighing, candidates }: {
+function DirectorChip({ phase, paused, live, incidentRef, weighing, candidates, cluster }: {
   phase: DirectorPhase; paused: boolean; live: LiveOpsModel; incidentRef: string | null; weighing: boolean; candidates: number;
+  cluster: MajorIncident | null;
 }) {
   if (!incidentRef || phase === 'idle' || phase === 'gone') return null;
   const r = live.responses.find((x) => x.incidentRef === incidentRef);
   const hospital = r?.hospital?.name ?? 'hospital';
-  const text = phase === 'deciding'
+  const text = phase === 'cluster' && cluster
+    ? t(cluster.closedAt ? 'liveops.director.clusterClosed' : 'liveops.director.cluster', { n: cluster.incidentCount, units: cluster.ambulancesActive, patients: cluster.patients })
+    : phase === 'deciding'
     ? (weighing || !candidates ? t('liveops.director.thinking') : t('liveops.director.weighing', { n: candidates }))
     : phase === 'dispatched' ? t('liveops.director.dispatched', { unit: r?.callsign ?? '' })
       : phase === 'following' ? t('liveops.director.following', { unit: r?.callsign ?? '' })
@@ -402,16 +413,18 @@ function DemoChip() {
   const phoneDemo = waiting && !!s.heldForPhones;
   const left = s.nextAt && !blocked ? Math.max(0, Math.ceil((Date.parse(s.nextAt) - now) / 1000)) : null;
   const clockText = left == null ? '' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  const go = () => {
+  // The major-incident scenario, on demand: the one thing a room usually asks to see next.
+  const major = s.scenarios.find((x) => x.group) ?? null;
+  const go = (scenario?: string) => {
     setBusy(true);
-    api.sim.next()
+    api.sim.next(scenario)
       .catch((err: Error) => toast({ level: 'warning', title: err.message }))
       .finally(() => setBusy(false));
   };
   return (
     <div className={`demochip${s.phase === 'finished' && !phoneDemo ? ' is-finished' : ''}${phoneDemo ? ' is-phones' : ''}`} role="status"
          title={phoneDemo ? t('liveops.demo.phonesHint') : waiting ? undefined : t('liveops.demo.running')}>
-      {phoneDemo ? <Smartphone aria-hidden /> : s.phase === 'finished' ? <CheckCircle2 aria-hidden /> : <Clapperboard aria-hidden />}
+      {s.group && !waiting ? <Siren aria-hidden /> : phoneDemo ? <Smartphone aria-hidden /> : s.phase === 'finished' ? <CheckCircle2 aria-hidden /> : <Clapperboard aria-hidden />}
       {s.index >= 0 && !waiting && (
         <span className="demochip__step">{t('liveops.demo.label', { n: s.index + 1, total: s.total })}</span>
       )}
@@ -421,7 +434,7 @@ function DemoChip() {
           <span className="demochip__text">{t(s.phones?.citizens ? 'liveops.demo.phones' : 'liveops.demo.phonesCrew')}</span>
           {blocked && <span className="demochip__sub">{t('liveops.demo.blocked')}</span>}
           {canControl && !blocked && (
-            <button type="button" className="demochip__go" onClick={go} disabled={busy} title={t('liveops.demo.nextReady', { title: s.next.short })}>
+            <button type="button" className="demochip__go" onClick={() => go()} disabled={busy} title={t('liveops.demo.nextReady', { title: s.next.short })}>
               <SkipForward aria-hidden /> {t('liveops.demo.startNow')}
             </button>
           )}
@@ -434,8 +447,13 @@ function DemoChip() {
           {left != null && <span className="demochip__sub">{clockText}</span>}
           {blocked && <span className="demochip__sub">{t('liveops.demo.blocked')}</span>}
           {canControl && !blocked && (
-            <button type="button" className="demochip__go" onClick={go} disabled={busy}>
+            <button type="button" className="demochip__go" onClick={() => go()} disabled={busy}>
               <SkipForward aria-hidden /> {t('liveops.demo.startNow')}
+            </button>
+          )}
+          {canControl && !blocked && major && (
+            <button type="button" className="demochip__go demochip__go--major" onClick={() => go(major.id)} disabled={busy} title={major.title}>
+              <Siren aria-hidden /> {t('liveops.demo.major')}
             </button>
           )}
         </>

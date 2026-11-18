@@ -136,9 +136,16 @@ shown on both login screens so a demonstration never depends on a password read 
 | `LED-2C55` | `erss2026` | console `/` | Insights and the analytical pages |
 | `RSP-AMB122` | `erss2026` | app `/app` | paramedic, bound to AMB-122 (Medic 22, one of the eight trial ambulances); Home → "Simulate a crash call" |
 | `CIT-71BE` | `erss2026` | app `/app` | citizen |
+| `HED-04A1` | `erss2026` | app `/app` | hospital app, Fakeeh University Hospital ED |
+| `HED-09C3` | `erss2026` | app `/app` | hospital app, Trellis Hospital ED (burns unit) |
+| `HED-13B2` | `erss2026` | app `/app` | hospital app, HMS Mirdif Hospital ED |
+| `CDF-5A2E` | `erss2026` | app `/app` | Civil Defence app |
+| `POF-7C1D` | `erss2026` | app `/app` | Police app |
 
 The login field takes a **username**, a ref, an email or a phone number. `admin` is a
-username; the rest are refs. Re-running the seed restores these passwords.
+username; the rest are refs. Re-running the seed restores these passwords. `npm run seed:users`
+does only this, without touching the rest of the reference data. Most of these people also sign
+in through the simulated **UAE PASS** dialog; see `docs/15-UAE-PASS-AND-PARTNER-APPS.md`.
 
 ---
 
@@ -154,7 +161,7 @@ pm2 start serve --name "erss_3327" -- ./dist -s -p 3327
 # ── Backend (REST + websocket, one port) ──────────────────────────────────
 cd ../server
 npm ci
-PORT=4327 pm2 start index.js --name "erss_be_4327"
+PORT=4327 pm2 start index.js --name "erss_be_4327" --node-args="--env-file=$(pwd)/.env"
 
 pm2 save
 ```

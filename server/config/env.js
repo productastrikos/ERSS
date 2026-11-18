@@ -64,6 +64,25 @@ export const env = {
 
   osrmUrl: str('OSRM_URL', 'https://router.project-osrm.org'),
 
+  /**
+   * UAE PASS, the national digital identity (integrations/uaepass.js, docs/15).
+   * demo = no connection, seeded identities, and the screen says so.
+   * staging = the real flow; no credentials falls back to the guide's public sandbox client.
+   * production = the real flow; needs the entity's own credentials from UAE PASS onboarding.
+   */
+  uaepass: {
+    mode: str('UAEPASS_MODE', 'demo'),
+    baseUrl: str('UAEPASS_BASE_URL', ''),
+    clientId: str('UAEPASS_CLIENT_ID', ''),
+    clientSecret: str('UAEPASS_CLIENT_SECRET', ''),
+    /** The public address of /api/auth/uaepass/callback. Derived from the request when empty. */
+    redirectUri: str('UAEPASS_REDIRECT_URI', ''),
+    /** Where UAE PASS returns the browser after single sign-out. */
+    postLogoutUri: str('UAEPASS_POST_LOGOUT_URI', ''),
+    scope: str('UAEPASS_SCOPE', 'urn:uae:digitalid:profile:general'),
+    acr: str('UAEPASS_ACR', 'urn:safelayer:tws:policies:authentication:level:low'),
+  },
+
   /** Extend seeded history to "now" at start-up, so today's figures are never empty. */
   historyCatchup: str('HISTORY_CATCHUP', 'on') !== 'off',
 
@@ -99,6 +118,10 @@ export const env = {
 export function validateEnv(log = console) {
   const problems = [];
   const warnings = [];
+
+  if (env.uaepass.mode === 'production' && !(env.uaepass.clientId && env.uaepass.clientSecret)) {
+    warnings.push('UAEPASS_MODE=production but no UAEPASS_CLIENT_ID / UAEPASS_CLIENT_SECRET — UAE PASS sign-in is unavailable until onboarding issues them');
+  }
 
   if (!env.db.password) {
     (env.isProd ? problems : warnings).push(

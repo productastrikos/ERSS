@@ -1,8 +1,8 @@
 /**
  * The mobile surface. ONE endpoint: /app.
  *
- * After login the authenticated user's ROLE selects the surface — responder or
- * citizen. No URL reveals which; a responder cannot navigate to a citizen screen and
+ * After login the authenticated user's ROLE selects the surface — responder, citizen,
+ * hospital, or Civil Defence / Police. No URL reveals which; a responder cannot navigate to a citizen screen and
  * vice versa, because neither route exists. See docs/07-MOBILE-APP-SPEC.md §1.
  */
 
@@ -15,6 +15,9 @@ import { DEMO_ADMIN, demoAccountsFor } from '../lib/demoAccounts';
 import { Button, Field, ErrorState, Toaster } from '../shared/ui';
 import { ResponderSurface } from './responder/ResponderSurface';
 import { CitizenSurface } from './citizen/CitizenSurface';
+import { HospitalSurface } from './partner/HospitalSurface';
+import { AgencySurface } from './partner/AgencySurface';
+import { UaePassOr, UaePassSignIn } from '../shared/uaepass/UaePassSignIn';
 import { MobileLogoBand, ThemeToggle } from './common/MobileChrome';
 import { ReportStudioHost } from '../shared/report/ReportStudio';
 import './mobile.scss';
@@ -54,7 +57,9 @@ export function MobileApp() {
     <>
       {user.role === 'responder' ? <ResponderSurface />
         : user.role === 'citizen' ? <CitizenSurface />
-          : <ConsoleAccount />}
+          : user.role === 'hospital_ed' ? <HospitalSurface />
+            : user.role === 'civil_defence' || user.role === 'police_field' ? <AgencySurface />
+              : <ConsoleAccount />}
       <ReportStudioHost />
       <Toaster />
     </>
@@ -93,9 +98,13 @@ function MobileLogin() {
           </div>
           <h1 className="m-login__title">{t('auth.signIn')}</h1>
 
+          {/* UAE PASS first: the UAE Design System makes it the primary way in. */}
+          <UaePassSignIn surface="mobile" />
+          <UaePassOr label={t('uaepass.or')} />
+
           <Field label={t('auth.identifier')} error={err ?? undefined}>
             <input value={identifier} onChange={(e) => setIdentifier(e.target.value)}
-                   autoComplete="username" autoCapitalize="characters" autoFocus required
+                   autoComplete="username" autoCapitalize="characters" required
                    inputMode="text" />
           </Field>
           <Field label={t('auth.password')}>

@@ -799,3 +799,41 @@
     span:last-child { color: var(--app-text-faint); white-space: nowrap; }
   }
 }
+
+/* ── The AI call log (CallLogCard) ── */
+.calllog {
+  display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12);
+
+  &__kpis {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-8);
+    > div { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-10); background: var(--app-surface); }
+    span { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--app-text-faint); }
+    strong { font-size: 22px; line-height: 1.2; color: var(--app-text); }
+    small { font-size: 10.5px; color: var(--app-text-muted); }
+    em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--app-danger); }
+  }
+
+  &__table {
+    td { vertical-align: top; }
+    td small { display: flex; align-items: center; gap: var(--sp-4); font-size: 10.5px; color: var(--app-text-muted); svg { width: 11px; height: 11px; } }
+    td > svg { width: 14px; height: 14px; color: var(--app-text-faint); }
+  }
+  &__row {
+    cursor: pointer;
+    &:hover td { background: var(--app-surface); }
+    &.is-open td { background: color-mix(in srgb, var(--app-advisory) 8%, var(--app-surface)); }
+    &.is-live td:first-child { box-shadow: inset 3px 0 0 var(--app-danger); }
+  }
+  &__how {
+    svg { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: var(--sp-4); color: var(--app-advisory); }
+    b { font-family: var(--font-mono); }
+  }
+  &__prio {
+    display: inline-block; min-width: 26px; text-align: center; padding: 1px var(--sp-6); border-radius: var(--r-6);
+    font-size: 11px; font-weight: 800; background: color-mix(in srgb, var(--app-info) 18%, transparent); color: var(--app-info);
+    &[data-p='P1'] { background: var(--app-danger); color: var(--app-on-accent); }
+    &[data-p='P2'] { background: color-mix(in srgb, var(--app-danger) 20%, transparent); color: var(--app-danger); }
+  }
+  &__detail > td { padding: 0 !important; background: var(--app-surface); }
+  &__detail > td > div { max-width: 760px; padding: var(--sp-12) var(--sp-16); }
+}

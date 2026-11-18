@@ -41,6 +41,26 @@ export const SOPS = {
     ],
   },
 
+  /** A vehicle on fire on the carriageway. Civil Defence leads the scene; DCAS the patients. */
+  vehicle_fire: {
+    key: 'vehicle_fire',
+    title: 'Vehicle fire on the carriageway',
+    leadAgency: 'CIVIL_DEFENCE',
+    supportingAgencies: ['DCAS', 'DP', 'RTA'],
+    advisory: {
+      headline: 'Fire confirmed on a live carriageway — Civil Defence first, crews approach upwind',
+      clearTimeEstMin: 35,
+      signalPlan: 'Hold eastbound approach signals; green corridor for Civil Defence and the responding ambulance',
+      diversion: 'Close the eastbound carriageway at the last junction and divert via 82 Street',
+    },
+    steps: [
+      { id: 'cd', label: 'Alert Civil Defence — vehicle fire, occupants out, wind and plume attached', owner: 'CD', auto: true, action: 'agency.notify' },
+      { id: 'police', label: 'Alert Dubai Police — cordon the carriageway', owner: 'DP', auto: true, action: 'agency.notify' },
+      { id: 'hospital', label: 'Heads-up to the nearest burns unit', owner: 'DCAS', auto: true, action: 'hospital.headsup' },
+      { id: 'dispatch', label: 'Dispatch the recommended ambulance, approaching upwind', owner: 'DCAS', auto: false, action: 'dispatch.approve' },
+      { id: 'scene', label: 'Civil Defence on scene — confirm it is safe for the crew to reach the patients', owner: 'CD', auto: false, action: null },
+    ],
+  },
 };
 
 export const sopFor = (key) => SOPS[key] ?? null;

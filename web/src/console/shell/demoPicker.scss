@@ -1,0 +1,78 @@
+/* The header's "Run demo" picker. NO COLOUR LITERALS: tokens only. */
+
+.demo-pick {
+  position: relative;
+
+  &__trigger {
+    display: flex; align-items: center; gap: var(--sp-6);
+    flex-shrink: 0; white-space: nowrap;
+    padding: var(--sp-4) var(--sp-10);
+    background: var(--app-brand-ink);
+    border: 1px solid var(--app-brand-divider);
+    border-radius: var(--r-pill);
+    font: inherit; font-size: 11px; font-weight: 800;
+    color: var(--app-accent);
+    cursor: pointer;
+    svg { width: 14px; height: 14px; }
+    svg:last-child { width: 12px; height: 12px; opacity: 0.7; }
+    &:hover, &[aria-expanded='true'] { background: var(--app-accent); color: var(--app-on-accent); }
+    &:focus-visible { outline: 2px solid var(--app-brand-ink); outline-offset: 2px; }
+  }
+
+  &__panel {
+    position: absolute; top: calc(100% + var(--sp-8)); inset-inline-end: 0;
+    z-index: var(--z-popover, 60);
+    width: min(440px, calc(100vw - 32px));
+    max-height: calc(100vh - var(--app-header-h, 64px) - 24px); overflow-y: auto;
+    display: flex; flex-direction: column; gap: var(--sp-8);
+    padding: var(--sp-12);
+    border-radius: var(--r-14);
+    background: var(--app-panel); color: var(--app-text);
+    box-shadow: var(--app-shadow-lg, var(--app-shadow-md)), inset 0 0 0 1px var(--app-border);
+
+    > header { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--sp-2);
+      strong { font-size: 14px; }
+      span { font-size: 11.5px; color: var(--app-text-muted); } }
+    > footer {
+      display: flex; align-items: center; gap: var(--sp-6);
+      padding-top: var(--sp-8); border-top: 1px solid var(--app-border);
+      font-size: 11px; color: var(--app-text-muted);
+      > svg { width: 13px; height: 13px; flex-shrink: 0; }
+      > span { flex: 1; }
+      button {
+        border: 1px solid var(--app-border); border-radius: var(--r-pill);
+        padding: 3px var(--sp-10); background: var(--app-surface); color: var(--app-text);
+        font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+        &:hover { border-color: var(--app-accent); }
+      }
+    }
+  }
+
+  &__eyebrow { margin: var(--sp-4) 0 0; font-size: 10px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--app-text-faint); }
+
+  &__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-6);
+    &--more .demo-pick__item { padding-block: var(--sp-6); }
+    &--more .demo-pick__text span { display: none; }
+  }
+
+  &__item {
+    width: 100%; display: flex; align-items: flex-start; gap: var(--sp-10); text-align: start;
+    padding: var(--sp-10); border: 1px solid var(--app-border); border-radius: var(--r-10);
+    background: var(--app-surface); color: var(--app-text); font: inherit; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    &:hover:not(:disabled) { border-color: var(--app-accent); background: var(--app-accent-bg); }
+    &:disabled { opacity: 0.6; cursor: progress; }
+  }
+  &__icon {
+    width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center;
+    border-radius: var(--r-8); background: var(--app-accent-bg); color: var(--app-accent);
+    svg { width: 17px; height: 17px; }
+    .spin { animation: spin 1s linear infinite; }
+  }
+  &__text { display: flex; flex-direction: column; gap: 2px; min-width: 0;
+    strong { display: flex; align-items: center; gap: var(--sp-6); font-size: 12.5px; }
+    b { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%;
+        background: var(--app-accent); color: var(--app-on-accent); font-size: 10px; }
+    span { font-size: 11px; line-height: 1.4; color: var(--app-text-muted); }
+  }
+}

@@ -491,3 +491,23 @@
 
   .maplibregl-ctrl-attrib-button { background-color: var(--app-panel); }
 }
+
+/* ── Map / Satellite switch (MapCanvas, every console map) ─────────────────── */
+
+.map-basemap-switch {
+  position: absolute; z-index: var(--z-overlay);
+  bottom: 30px; inset-inline-end: var(--sp-12);
+  display: flex; gap: 2px; padding: 3px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--app-panel) 94%, transparent);
+  box-shadow: var(--app-shadow-md), inset 0 0 0 1px var(--app-border);
+  button {
+    display: inline-flex; align-items: center; gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-10); border: 0; border-radius: var(--r-pill);
+    background: transparent; color: var(--app-text-muted);
+    font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+    svg { width: 13px; height: 13px; }
+    &:hover { color: var(--app-text); }
+    &[aria-pressed='true'] { background: var(--app-accent); color: var(--app-on-accent); }
+  }
+}
