@@ -19,9 +19,15 @@ import { kpisToday } from '../services/kpi.js';
 import { gstMidnightIso } from '../services/eta.js';
 import * as alerts from '../services/alerts.js';
 import * as sim from '../sim/live.js';
+import * as watchDemo from '../sim/watchDemo.js';
 import * as detection from '../engines/detection.js';
 import { CAPABILITY_REQUIREMENTS } from '../data/reference/fleet.js';
 import * as decisions from '../services/decisions.js';
+import * as dispatchSvc from '../services/dispatch.js';
+import * as callTaker from '../services/callTaker.js';
+import * as foresight from '../services/foresight.js';
+import * as foresightRetro from '../services/foresightRetro.js';
+import { CALL_SCRIPTS } from '../sim/scripts/callScripts.js';
 import * as dispatchRules from '../services/dispatchRules.js';
 import { autoDispatchReport, unitDetail } from '../services/liveDetail.js';
 
@@ -102,9 +108,25 @@ router.post('/sim/hold/:ref', requireCap('operations.dispatch'), wrap(async (req
 
 /** The demonstration's next scenario, now — refused while the current one is still running. */
 router.post('/sim/next', CONTROL, wrap(async (req, res) => {
-  const state = await sim.nextScenario();
+  const { scenario, manual } = parse(z.object({ scenario: z.string().max(20).optional(), manual: z.boolean().optional() }), req.body);
+  const state = await sim.nextScenario(scenario ?? null, { manual: manual ?? null });
   await audit({ action: 'sim.next', entity: 'simulation', entityId: state.runRef, actor: auditActor(actorFrom(req.user)), payload: { next: state.scenario?.next?.title ?? null } });
   res.json(state);
+}));
+
+/** The "Run demo" menu's mode: manual plays only what is picked; automatic runs the sequence. */
+router.patch('/sim/demo', CONTROL, wrap(async (req, res) => {
+  const { manual } = parse(z.object({ manual: z.boolean() }), req.body);
+  res.json(sim.setDemoMode({ manual }));
+}));
+
+/** The Apple Watch demo without the phones: a simulated heart-rate spike raises the citizen's SOS. */
+router.post('/sim/watch-sos', CONTROL, wrap(async (req, res) => {
+  await sim.assertDemoIdle();
+  sim.setDemoMode({ manual: true });
+  const out = await watchDemo.startWatchSos();
+  await audit({ action: 'sim.watch_sos', entity: 'incident', entityId: out.ref, actor: auditActor(actorFrom(req.user)), payload: { bpm: out.bpm } });
+  res.status(201).json(out);
 }));
 
 router.post('/sim/reset', CONTROL, wrap(async (req, res) => {
@@ -243,6 +265,66 @@ router.post('/alerts/:id/ack', requireAnyCap('operations.view', 'advisories.view
 /** The AI's reasoning on one incident, step by step (services/decisions.js). */
 router.get('/live/decisions/:ref', LIVE_VIEW, wrap(async (req, res) => {
   res.json(await decisions.trace(req.params.ref, actorFrom(req.user)));
+}));
+
+/** The alerts the AI expects this incident to cause next, and why (services/foresight.js). */
+const ADVISORY_VIEW = requireAnyCap('operations.view', 'executive.view', 'advisories.view', 'analytics.view');
+
+router.get('/live/incidents/:ref/foresight', ADVISORY_VIEW, wrap(async (req, res) => {
+  res.json(await foresight.forecastFor(req.params.ref, actorFrom(req.user)));
+}));
+
+/** The AI advisory page: every incident the AI has forecast for, and how each forecast changed. */
+router.get('/live/advisory/incidents', ADVISORY_VIEW, wrap(async (_req, res) => {
+  res.json({ incidents: await foresight.advisedIncidents() });
+}));
+
+/** Past incidents from the record, for the AI advisory page — like Replay's list. */
+router.get('/live/advisory/past', ADVISORY_VIEW, wrap(async (req, res) => {
+  const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(100).default(40), priority: z.enum(['P1', 'P2']).optional() }), req.query);
+  res.json({ incidents: await foresightRetro.pastAdvisories({ limit: q.limit, priority: q.priority ?? null }) });
+}));
+
+/** One past incident: the forecast the AI would have issued at dispatch, checked against what happened. */
+router.get('/live/incidents/:ref/foresight/retro', ADVISORY_VIEW, wrap(async (req, res) => {
+  const out = await foresightRetro.retroForecast(req.params.ref);
+  if (!out) throw notFound('A dispatched, attended incident with that reference');
+  res.json(out);
+}));
+
+router.get('/live/incidents/:ref/foresight/history', ADVISORY_VIEW, (req, res) => {
+  const h = foresight.advisoryHistory(req.params.ref);
+  if (!h) throw notFound('AI advisory for this incident');
+  res.json(h);
+});
+
+/** The 999 calls the AI call-taker has taken on this incident (services/callTaker.js). */
+router.get('/live/incidents/:ref/calls', LIVE_VIEW, wrap(async (req, res) => {
+  await dispatchSvc.loadIncident(req.params.ref, actorFrom(req.user));   // scope check
+  res.json({ calls: await callTaker.callsFor(req.params.ref) });
+}));
+
+/** One call — including a call that has no incident yet. */
+/** Every call the AI call-taker has taken, newest first — the Call centre's call log. */
+router.get('/live/calls', requireAnyCap('operations.view', 'executive.view', 'advisories.view', 'analytics.view'), wrap(async (_req, res) => {
+  res.json({ calls: await callTaker.listCalls() });
+}));
+
+router.get('/live/calls/:id', requireAnyCap('operations.view', 'executive.view', 'advisories.view', 'analytics.view'), wrap(async (req, res) => {
+  const call = callTaker.callById(req.params.id) ?? await callTaker.keptCall(req.params.id);
+  if (!call) throw notFound('Call');
+  res.json(call);
+}));
+
+/** Put a simulated 999 call through: to an open incident (a witness), or on its own (a new emergency). */
+router.post('/live/calls', CONTROL, wrap(async (req, res) => {
+  const body = parse(z.object({
+    incidentRef: z.string().max(40).optional(),
+    script: z.enum(Object.keys(CALL_SCRIPTS)).optional(),
+  }), req.body);
+  const call = await callTaker.startCall({ incidentRef: body.incidentRef ?? null, script: body.script ? CALL_SCRIPTS[body.script] : null });
+  await audit({ action: 'call.simulate', entity: 'call', entityId: call.id, actor: auditActor(actorFrom(req.user)), payload: body });
+  res.status(201).json(call);
 }));
 
 /** The Automatic dispatch card, in full: rules, today's decisions, outlook, advisory. */

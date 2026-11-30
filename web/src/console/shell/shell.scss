@@ -191,6 +191,19 @@
   }
 }
 
+/* ── Arabic ─────────────────────────────────────────────────────────────────── */
+
+/* Right-to-left mirrors what is READ — every page, the toolbar's text, the nav's own labels —
+   but not the frame: the Dubai Ambulance logo stays top-left, the Government of Dubai logo
+   top-right, and the sidebar stays under it on the RIGHT, as the Dubai Government layout
+   puts it. So the two frame grids are held left-to-right and their contents are handed
+   back to right-to-left. Drawers that open beside the sidebar (detail, detection, toasts)
+   are pinned with physical `right` for the same reason. */
+[dir='rtl'] {
+  .logo-band, .shell-header, .shell-body { direction: ltr; }
+  .shell-header__bar, .shell-main, .shell-nav { direction: rtl; }
+}
+
 /* ── Body ───────────────────────────────────────────────────────────────────── */
 
 /* The sidebar is on the RIGHT (Dubai Government layout — see ConsoleApp). Placed by grid
@@ -229,7 +242,7 @@
      (--app-brand-ink*, theme.css) replaces --app-text* for this panel, fixed in both
      themes because the brand colour is. */
   background: var(--app-brand-blue);
-  border-inline-start: 1px solid var(--app-brand-divider);
+  border-left: 1px solid var(--app-brand-divider);
   overflow-y: auto;
   overflow-x: hidden;
 
@@ -292,7 +305,7 @@
       font-weight: 800;
       &::before {
         content: '';
-        position: absolute; inset-block: 0; inset-inline-end: 0;
+        position: absolute; inset-block: 0; right: 0; left: auto;
         width: 3px;
         background: var(--app-brand-ink);
       }
@@ -942,6 +955,14 @@
   overflow: hidden;
   animation: alert-in var(--dur-slow) var(--ease);
 
+  /* With the detail drawer open the popup stays over the MAP. Centred on the whole screen it
+     lands on the drawer — on the very call log or forecast it is announcing. The drawer is
+     460px wide, beside the sidebar (detail.scss .dtl-drawer). */
+  body:has(.dtl-drawer.is-open) & {
+    inset-inline-start: calc((100vw - var(--shell-nav-w, 0px) - 460px) / 2);
+    width: min(560px, max(320px, calc(100vw - var(--shell-nav-w, 0px) - 460px - var(--sp-24))));
+  }
+
   &__stripe { position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: var(--app-info); }
   &--critical { background: linear-gradient(100deg, var(--app-danger-bg), var(--app-panel) 55%);
                 .alert-popup__stripe { background: var(--app-danger); animation: alert-flash 1s steps(2) 6; }
@@ -1123,4 +1144,24 @@
    is longer than the path itself so exactly one dash is ever visible. */
 @keyframes shell-pulse-sweep {
   to { stroke-dashoffset: -134; }
+}
+
+/* ── The language picker, inline: its own place in the header row and on the sign-in card,
+      never floating over the Government of Dubai logo (shared/LanguageSwitcher.tsx). ── */
+.lang-switch--inline {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 var(--sp-6);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--app-brand-divider, var(--app-border));
+  background: var(--app-brand-item-active, var(--app-surface));
+  color: var(--app-brand-ink, var(--app-text));
+  font: inherit; font-size: 11.5px; font-weight: 700;
+  cursor: pointer;
+  option { color: var(--app-text); background: var(--app-panel); }
+  &:focus-visible { outline: 2px solid var(--app-brand-ink, var(--app-accent)); outline-offset: 2px; }
+}
+.login__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.login__head .lang-switch--inline {
+  border-color: var(--app-border); background: var(--app-surface); color: var(--app-text);
 }

@@ -9,7 +9,8 @@
 import { useMemo, useState } from 'react';
 import { Activity, Ambulance, BrainCircuit, CircleCheck, Clock, Hospital, Timer } from 'lucide-react';
 import type { FeedItem } from '../../lib/types';
-import { t } from '../../lib/i18n';
+import { t, dateLocale } from '../../lib/i18n';
+import { feedText } from '../../lib/feedText';
 import { duration, durationUnit, UNIT_STATUS_LABEL } from '../../lib/format';
 import { useNow } from '../../lib/stores/now';
 import { useFeed, useLiveRoutes, useSummary } from '../../lib/stores/live';
@@ -64,7 +65,7 @@ export function HospitalDetail({ hospitalRef }: { hospitalRef: string }) {
             </li>
           ))}
         </ul>
-        <p className="dtl-sec__note">{t('detail.hosp.engine', { at: new Date(now).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }) })}</p>
+        <p className="dtl-sec__note">{t('detail.hosp.engine', { at: new Date(now).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }) })}</p>
       </section>
     </div>
   );
@@ -210,8 +211,8 @@ export function FeedDetail() {
           <li key={f.id}>
             <button type="button" onClick={() => openDetail({ kind: 'incident', ref: f.incidentRef })}>
               {f.priority && <span className={`prio prio--${f.priority}`}>{f.priority}</span>}
-              <span className="dtl-list__main"><strong>{f.label}</strong><span>{f.kind ? t(`kind.${f.kind}`) : ''}{f.zoneName ? ` · ${f.zoneName}` : ''}</span></span>
-              <span className="dtl-list__meta mono">{new Date(f.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' })}</span>
+              <span className="dtl-list__main"><strong>{feedText(f)}</strong><span>{f.kind ? t(`kind.${f.kind}`) : ''}{f.zoneName ? ` · ${f.zoneName}` : ''}</span></span>
+              <span className="dtl-list__meta mono">{new Date(f.ts).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' })}</span>
             </button>
           </li>
         ))}

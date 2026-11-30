@@ -42,7 +42,7 @@ export function AssignedCrewCard({ trace, now, showTitle = true, compact = false
             <strong>{a.callsign}</strong>
             {/* Compact: the hospital it is heading for rides in the subtitle, not a tile — the
                 strip has room for exactly one row of facts. */}
-            <span>{compact && a.hospital ? `${a.unitKind} · to ${a.hospital.name}` : `${a.unitKind}${p ? ` · ${p.plate} · ${p.vehicle}` : ''}`}</span>
+            <span>{compact && a.hospital ? t('detail.crew.toHospital', { unit: a.unitKind, name: a.hospital.name }) : `${a.unitKind}${p ? ` · ${p.plate} · ${p.vehicle}` : ''}`}</span>
           </div>
           <span className="dtl-crew__status">
             <Chip tone={trace.phase === 'enroute' ? 'accent' : trace.phase === 'onscene' ? 'success' : 'neutral'}>{t(`asg.state.${a.state}`)}</Chip>
@@ -50,7 +50,7 @@ export function AssignedCrewCard({ trace, now, showTitle = true, compact = false
                 row — as a row of its own under the facts it was cut off by the strip. */}
             {compact && live && (
               <Button size="sm" variant="primary" onClick={() => requestFollow(a.ref)} title={t('detail.followOnMap')}>
-                <Navigation aria-hidden /> Follow
+                <Navigation aria-hidden /> {t('map.action.follow')}
               </Button>
             )}
           </span>

@@ -10,10 +10,16 @@ import { AlertTriangle, ClipboardList, Navigation, ShieldAlert, Sparkles, Users,
 import type { Assignment, CrewAssist } from '../../lib/types';
 import { api } from '../../lib/api';
 import { speak } from '../../lib/sound';
+import { t } from '../../lib/i18n';
 import { distance as fmtDistance } from '../../lib/format';
 import { SimulatedChip } from '../../shared/ui';
 
 type Stage = 'briefing' | 'driving' | 'scene' | 'transport' | 'handover';
+
+const STAGE_LABEL: Record<Stage, string> = {
+  briefing: 'responder.ai.stage.briefing', driving: 'responder.ai.stage.driving', scene: 'responder.ai.stage.scene',
+  transport: 'responder.ai.stage.transport', handover: 'responder.ai.stage.handover',
+};
 
 function stageOf(state: Assignment['state'], atPatient: boolean): Stage {
   if (state === 'offered' || state === 'acknowledged') return 'briefing';
@@ -62,7 +68,7 @@ export function AiCopilot({ state, atPatient, compact }: { state: Assignment['st
   if (!assist) {
     return (
       <section className="r-ai" data-demo="copilot">
-        <header className="r-ai__head"><Sparkles aria-hidden /> <strong>AI co-pilot</strong><span className="r-ai__sub">reading the job…</span></header>
+        <header className="r-ai__head"><Sparkles aria-hidden /> <strong>{t('responder.ai.title')}</strong><span className="r-ai__sub">{t('responder.ai.reading')}</span></header>
       </section>
     );
   }
@@ -74,10 +80,10 @@ export function AiCopilot({ state, atPatient, compact }: { state: Assignment['st
     <section className={`r-ai${compact ? ' r-ai--compact' : ''}`} data-demo={compact ? 'briefing' : 'copilot'}>
       <header className="r-ai__head">
         <Sparkles aria-hidden />
-        <strong>AI co-pilot</strong>
-        <span className="r-ai__sub">{stage === 'briefing' ? 'briefing' : stage === 'driving' ? 'on the way' : stage === 'scene' ? 'on scene' : stage === 'transport' ? 'transport' : 'handover'}</span>
+        <strong>{t('responder.ai.title')}</strong>
+        <span className="r-ai__sub">{t(STAGE_LABEL[stage])}</span>
         <button type="button" className="r-ai__voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}
-                title={voice ? 'Voice on — tap to mute' : 'Voice off'}>
+                title={voice ? t('responder.ai.voiceOn') : t('responder.ai.voiceOff')}>
           {voice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
         </button>
       </header>
@@ -95,9 +101,9 @@ export function AiCopilot({ state, atPatient, compact }: { state: Assignment['st
         <div className="r-ai__row" data-demo="ai-route">
           <Navigation aria-hidden />
           <span>
-            <strong>{route.to === 'scene' ? 'Road to the scene' : `Road to ${route.to}`}{route.remainingM != null && ` · ${fmtDistance(route.remainingM)}`}</strong>
+            <strong>{route.to === 'scene' ? t('responder.ai.roadScene') : t('responder.ai.roadTo', { to: route.to })}{route.remainingM != null && ` · ${fmtDistance(route.remainingM)}`}</strong>
             <em>{route.advice}</em>
-            {route.simulatedTraffic && <span className="r-ai__chip"><SimulatedChip label="Simulated traffic" /></span>}
+            {route.simulatedTraffic && <span className="r-ai__chip"><SimulatedChip label={t('responder.ai.simTraffic')} /></span>}
           </span>
         </div>
       )}
@@ -105,33 +111,33 @@ export function AiCopilot({ state, atPatient, compact }: { state: Assignment['st
       {(stage === 'briefing' || stage === 'driving') && (
         <div className="r-ai__row">
           <ClipboardList aria-hidden />
-          <span><strong>Prepare</strong><em>{b.prepare.join(' · ')}</em></span>
+          <span><strong>{t('responder.ai.prepare')}</strong><em>{b.prepare.join(' · ')}</em></span>
         </div>
       )}
 
       {(stage === 'briefing' || stage === 'driving' || stage === 'scene') && b.safety.map((s) => (
         <div key={s} className="r-ai__row is-warn">
           <ShieldAlert aria-hidden />
-          <span><strong>Scene safety</strong><em>{s}</em></span>
+          <span><strong>{t('responder.ai.sceneSafety')}</strong><em>{s}</em></span>
         </div>
       ))}
 
       {b.backup && (stage !== 'handover') && (
         <div className="r-ai__row is-warn">
           <Users aria-hidden />
-          <span><strong>Backup</strong><em>{b.backup}</em></span>
+          <span><strong>{t('responder.ai.backup')}</strong><em>{b.backup}</em></span>
         </div>
       )}
 
       {(stage === 'transport' || stage === 'handover') && (
         <div className="r-ai__handover" data-demo="handover">
           <div className="r-ai__handover-title">
-            <ClipboardList aria-hidden /> Handover — drafted by AI from the record{!assist.handover.ready && ' (in progress)'}
+            <ClipboardList aria-hidden /> {t('responder.ai.handover')}{!assist.handover.ready && ` (${t('citizen.reports.inProgress')})`}
           </div>
           <dl>
             {assist.handover.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
-          <p className="r-ai__note"><AlertTriangle aria-hidden /> Check and complete clinical findings before handing over.</p>
+          <p className="r-ai__note"><AlertTriangle aria-hidden /> {t('responder.ai.handoverNote')}</p>
         </div>
       )}
     </section>

@@ -23,6 +23,7 @@
 
 import { createStore, useStore } from './stores/createStore';
 import { routerStore } from './router';
+import { t } from './i18n';
 import { FILTER_LIST_KEYS, FILTER_NUM_KEYS, FILTER_TRI_KEYS, FILTER_URL_KEYS } from './filterKeys';
 
 export type Tri = 'any' | 'yes' | 'no';
@@ -106,15 +107,16 @@ export const WINDOW_PRESETS: Array<{ value: WindowPreset; label: string; days: n
   { value: '730d', label: '2y', days: 730 },
 ];
 
-export const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** i18n keys for the weekday toggles (index = JS weekday, Sunday first). */
+export const DOW_KEYS = ['filter.dow.sun', 'filter.dow.mon', 'filter.dow.tue', 'filter.dow.wed', 'filter.dow.thu', 'filter.dow.fri', 'filter.dow.sat'];
 
 /** Named hour bands, so the common shift questions are one click rather than two sliders. */
-export const HOUR_BANDS: Array<{ key: string; label: string; from: number; to: number }> = [
-  { key: 'am_peak', label: 'AM peak 06–09', from: 6, to: 9 },
-  { key: 'midday', label: 'Midday 10–16', from: 10, to: 16 },
-  { key: 'pm_peak', label: 'PM peak 17–20', from: 17, to: 20 },
-  { key: 'evening', label: 'Evening 21–22', from: 21, to: 22 },
-  { key: 'night', label: 'Night 23–05', from: 23, to: 5 },
+export const HOUR_BANDS: Array<{ key: string; /** i18n key */ label: string; from: number; to: number }> = [
+  { key: 'am_peak', label: 'filter.band.am_peak', from: 6, to: 9 },
+  { key: 'midday', label: 'filter.band.midday', from: 10, to: 16 },
+  { key: 'pm_peak', label: 'filter.band.pm_peak', from: 17, to: 20 },
+  { key: 'evening', label: 'filter.band.evening', from: 21, to: 22 },
+  { key: 'night', label: 'filter.band.night', from: 23, to: 5 },
 ];
 
 // ── The window, in whatever unit a chart thinks in ────────────────────────────
@@ -223,47 +225,48 @@ const nextDate = (d: string) => {
 
 interface ActiveChip { key: keyof ChartFilters; label: string; value: string }
 
+/** i18n keys — resolved with t() when the chips are built, never at module load. */
 const LIST_LABELS: Partial<Record<keyof ChartFilters, string>> = {
-  kind: 'Call type', priority: 'Priority', source: 'Origin', outcome: 'Outcome',
-  zone: 'Zone', zoneClass: 'Zone class', unitKind: 'Unit type', agency: 'Agency',
-  station: 'Station', complaint: 'Complaint', escalation: 'Escalation',
+  kind: 'filter.kind', priority: 'filter.priority', source: 'filter.source', outcome: 'filter.outcome',
+  zone: 'map.waste.zone', zoneClass: 'filter.zoneClass', unitKind: 'filter.unitKind', agency: 'filter.agency',
+  station: 'filter.station', complaint: 'filter.chip.complaint', escalation: 'filter.chip.escalation',
 };
 
 const TRI_LABELS: Partial<Record<keyof ChartFilters, [string, string]>> = {
-  withinTarget: ['Target met', 'Target missed'],
-  highrise: ['High-rise only', 'Ground / low-rise'],
-  transported: ['Transported', 'Not transported'],
-  multiAgency: ['Multi-agency', 'Single agency'],
-  seeded: ['Seeded history', 'Live-recorded'],
-  includeResting: ['Incl. demo resting state', 'Excl. demo resting state'],
+  withinTarget: ['filter.chip.targetMet', 'filter.chip.targetMissed'],
+  highrise: ['filter.chip.highriseOnly', 'filter.chip.lowRise'],
+  transported: ['filter.chip.transported', 'filter.chip.notTransported'],
+  multiAgency: ['filter.chip.multiAgency', 'filter.chip.singleAgency'],
+  seeded: ['filter.chip.seeded', 'filter.chip.liveRecorded'],
+  includeResting: ['filter.chip.inclResting', 'filter.chip.exclResting'],
 };
 
 /** One chip per active filter, for the bar's "what am I looking at" row. */
 export function activeChips(f: ChartFilters, labelOf: (key: keyof ChartFilters, value: string) => string = (_, v) => v): ActiveChip[] {
   const out: ActiveChip[] = [];
   if (f.window === 'custom' && (f.from || f.to)) {
-    out.push({ key: 'window', label: 'Window', value: `${f.from ?? '…'} → ${f.to ?? 'now'}` });
+    out.push({ key: 'window', label: t('filter.window'), value: `${f.from ?? '…'} → ${f.to ?? t('filter.chip.now')}` });
   }
   for (const key of Object.keys(LIST_LABELS) as Array<keyof ChartFilters>) {
     const v = f[key] as string[];
-    if (v?.length) out.push({ key, label: LIST_LABELS[key]!, value: v.map((x) => labelOf(key, x)).join(', ') });
+    if (v?.length) out.push({ key, label: t(LIST_LABELS[key]!), value: v.map((x) => labelOf(key, x)).join(', ') });
   }
-  if (f.dow.length) out.push({ key: 'dow', label: 'Weekday', value: f.dow.map((d) => DOW_LABELS[d]).join(', ') });
+  if (f.dow.length) out.push({ key: 'dow', label: t('filter.chip.weekday'), value: f.dow.map((d) => t(DOW_KEYS[d])).join(', ') });
   if (f.hourFrom != null || f.hourTo != null) {
     const a = String(f.hourFrom ?? 0).padStart(2, '0');
     const b = String(f.hourTo ?? 23).padStart(2, '0');
-    out.push({ key: 'hourFrom', label: 'Hours', value: `${a}:00–${b}:59` });
+    out.push({ key: 'hourFrom', label: t('filter.chip.hours'), value: `${a}:00–${b}:59` });
   }
   const band = (min: number | null, max: number | null, key: keyof ChartFilters, label: string, unit = '') => {
     if (min == null && max == null) return;
     out.push({ key, label, value: `${min ?? '…'}–${max ?? '…'}${unit}` });
   };
-  band(f.floorMin, f.floorMax, 'floorMin', 'Floor');
-  band(f.acuityMin, f.acuityMax, 'acuityMin', 'Acuity');
-  band(f.responseMinSec, f.responseMaxSec, 'responseMinSec', 'Response', 's');
+  band(f.floorMin, f.floorMax, 'floorMin', t('filter.floor'));
+  band(f.acuityMin, f.acuityMax, 'acuityMin', t('filter.acuity'));
+  band(f.responseMinSec, f.responseMaxSec, 'responseMinSec', t('filter.chip.response'), 's');
   for (const key of Object.keys(TRI_LABELS) as Array<keyof ChartFilters>) {
     const v = f[key] as Tri;
-    if (v !== 'any') out.push({ key, label: TRI_LABELS[key]![v === 'yes' ? 0 : 1], value: '' });
+    if (v !== 'any') out.push({ key, label: t(TRI_LABELS[key]![v === 'yes' ? 0 : 1]), value: '' });
   }
   return out;
 }

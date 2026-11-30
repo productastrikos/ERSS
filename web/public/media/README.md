@@ -30,6 +30,23 @@ couple of seconds calm so the clip reads as an ordinary feed before the incident
 is 836 MB in total, which is already too heavy for a proxied origin; the whole folder
 wants a `-crf 28`, 720p pass before the next deployment.
 
+## The person-down clips (Run demo 2–5)
+
+Generate with the Gemini (Veo) prompts in `docs/16-DEMO-USE-CASES.md` and drop them in with
+exactly these names. 8 s each; the person must be **completely still for the last 3 s** —
+the console plays these ONCE and holds the last frame (a loop would show them getting up).
+
+| File | Camera | What it shows |
+|---|---|---|
+| `mall_fall_cam.mp4` | `CCM-L1-CAM-14` | City Centre Mirdif, Level 1 concourse — a man holds his chest and goes down |
+| `home_thermal_cam.mp4` | `HOME-TH-0704` | Thermal view of a living room — an elderly woman collapses; floor warms under her |
+| `park_fall_cam.mp4` | `DTD-CAM-07` | Downtown Dubai Boulevard plaza under the Burj Khalifa — a man collapses in the crowd (file name kept from the park version) |
+
+Each is 10 s; the person lands at ~6 s (mall, home) and ~6.5 s (plaza). If a new clip lands
+at a different moment, change the `holdAt(…)` value for that scenario in
+`server/sim/scripts/demoScenarios.js`, so the "No movement" count starts when the room sees
+them land. The console crops the generator's corner watermark (`.cctv-once video`, ui.scss).
+
 ## The existing clips
 
 `traffic_cctv_1…13.mp4`, `traffic_jam_cctv_1.mp4` and `traffic_accident_cctv.mp4` came

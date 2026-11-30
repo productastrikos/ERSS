@@ -274,7 +274,7 @@ router.get('/jurisdiction', cache(3600), wrap(async (_req, res) => {
  * whether or not anything is happening, and a detection cites cameras from it by id.
  */
 router.get('/cameras', cache(300), wrap(async (_req, res) => {
-  res.json(CAMERAS.map((c) => ({
+  res.json(CAMERAS.filter((c) => !c.private).map((c) => ({
     id: c.id, name: c.name, kind: c.kind, agencyCode: c.agencyCode,
     lng: c.lng, lat: c.lat, bearing: c.bearing, fovDeg: c.fovDeg, rangeM: c.rangeM,
     signalId: c.signalId, buildingId: c.buildingId, floor: c.floor, roomId: c.roomId,

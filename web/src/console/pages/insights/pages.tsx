@@ -7,7 +7,7 @@
  * inside the shared InsightsShell.
  */
 
-import { LayoutGrid, Crosshair, GitCompare, Headset, Gauge, History } from 'lucide-react';
+import { LayoutGrid, Crosshair, GitCompare, Headset, Gauge, History, TrendingUp } from 'lucide-react';
 import { InsightsShell } from './InsightsShell';
 import { OverviewTab } from './OverviewTab';
 import { RadialSearchTab } from './RadialSearchTab';
@@ -15,6 +15,7 @@ import { ComparisonTab } from './ComparisonTab';
 import { CallCentreTab } from './CallCentreTab';
 import { PerformanceTab } from './PerformanceTab';
 import { ReplayTab } from './ReplayTab';
+import { AdvisoryTab } from './AdvisoryTab';
 
 export const OverviewPage = () => <InsightsShell icon={LayoutGrid} title="insights.tab.overview"><OverviewTab /></InsightsShell>;
 export const RadialSearchPage = () => <InsightsShell icon={Crosshair} title="insights.tab.radial"><RadialSearchTab /></InsightsShell>;
@@ -22,3 +23,5 @@ export const ComparisonPage = () => <InsightsShell icon={GitCompare} title="insi
 export const CallCentrePage = () => <InsightsShell icon={Headset} title="insights.tab.callcentre"><CallCentreTab /></InsightsShell>;
 export const PerformancePage = () => <InsightsShell icon={Gauge} title="insights.tab.performance"><PerformanceTab /></InsightsShell>;
 export const ReplayPage = () => <InsightsShell icon={History} title="insights.tab.replay"><ReplayTab /></InsightsShell>;
+/** What the AI foresaw for each incident, and how the forecast changed — beside Replay. */
+export const AdvisoryPage = () => <InsightsShell icon={TrendingUp} title="insights.tab.advisory"><AdvisoryTab /></InsightsShell>;

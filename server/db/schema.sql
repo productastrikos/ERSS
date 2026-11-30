@@ -896,6 +896,78 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username))
 
 
 -- ═══════════════════════════════════════════════════════════════════════════════
+--  10b · UAE PASS, partner apps (hospital, Civil Defence, Police), major incidents
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+-- UAE PASS identity link (docs/15). UUID and Emirates ID are the ONLY linking keys the
+-- UAE PASS guide allows: a user can change their email or mobile on UAE PASS at any time,
+-- and a link keyed on either would be orphaned. PDPL: the Emirates ID is never stored raw
+-- (lib/auth.js hashEmiratesId) — a salted hash to match on, the last three digits to show.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS uaepass_uuid text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS eid_hash text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS eid_last3 text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS uaepass_linked_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS users_uaepass_idx ON users (uaepass_uuid) WHERE uaepass_uuid IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_eid_hash_idx ON users (eid_hash) WHERE eid_hash IS NOT NULL;
+
+-- How this session signed in. Single sign-out depends on it: the UAE PASS guide requires a
+-- service provider to end the UAE PASS session too when the user logs out.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS auth_method text NOT NULL DEFAULT 'password';
+
+-- A hospital app account belongs to ONE emergency department — the "particular hospital".
+ALTER TABLE users ADD COLUMN IF NOT EXISTS hospital_id uuid REFERENCES hospitals(id);
+
+-- Several incidents on one stretch of road at one time, handled as one (engines/cluster.js).
+CREATE TABLE IF NOT EXISTS incident_clusters (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  ref            text UNIQUE NOT NULL,
+  level          text NOT NULL DEFAULT 'linked',   -- linked | major
+  centre         geometry(Point, 4326) NOT NULL,
+  radius_m       int NOT NULL,
+  spread_m       int NOT NULL,
+  incident_count int NOT NULL,
+  patients       int NOT NULL,
+  declared_at    timestamptz NOT NULL,
+  closed_at      timestamptz
+);
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS cluster_id uuid REFERENCES incident_clusters(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS inc_cluster_idx ON incidents (cluster_id) WHERE cluster_id IS NOT NULL;
+
+-- What a hospital, Civil Defence or the Police app has been told about an incident, and
+-- what they have done about it. One row per party per incident (per ambulance, for a
+-- hospital). `agency_notifications` remains the measured SLA clock; this is the working
+-- record behind the two apps.
+CREATE TABLE IF NOT EXISTS partner_alerts (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  ref             text UNIQUE NOT NULL,
+  key             text UNIQUE NOT NULL,
+  incident_id     uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  party           text NOT NULL,            -- HOSPITAL | CIVIL_DEFENCE | POLICE
+  hospital_id     uuid REFERENCES hospitals(id),
+  assignment_ref  text,
+  -- HOSPITAL: heads_up → prealerted → acknowledged → arrived → handed_over | stood_down
+  -- AGENCY:   alerted → acknowledged → enroute → onscene → controlled → stood_down
+  state           text NOT NULL,
+  unit_ref        text,
+  unit_callsign   text,
+  unit_kind       text,
+  post_name       text,
+  payload         jsonb NOT NULL DEFAULT '{}',
+  alerted_at      timestamptz NOT NULL,
+  acknowledged_at timestamptz,
+  acknowledged_by text,
+  enroute_at      timestamptz,
+  onscene_at      timestamptz,
+  controlled_at   timestamptz,
+  closed_at       timestamptz,
+  simulated       boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS partner_alert_party_idx ON partner_alerts (party, alerted_at DESC);
+CREATE INDEX IF NOT EXISTS partner_alert_hospital_idx ON partner_alerts (hospital_id, alerted_at DESC) WHERE hospital_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS partner_alert_incident_idx ON partner_alerts (incident_id);
+
+
+-- ═══════════════════════════════════════════════════════════════════════════════
 --  11 · Schema bookkeeping
 -- ═══════════════════════════════════════════════════════════════════════════════
 

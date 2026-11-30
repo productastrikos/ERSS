@@ -16,10 +16,12 @@ import { useEffect } from 'react';
 import { ArrowLeft, BrainCircuit, ChevronLeft, X } from 'lucide-react';
 import { t } from '../../lib/i18n';
 import {
-  backDetail, closeDetail, closedDetail, reopenDetail, useDetailDrawer, type DetailTarget,
+  backDetail, closeDetail, closedDetail, closeSecondDetail, reopenDetail, useDetailDrawer, useSecondDetail, type DetailTarget,
 } from '../../lib/stores/detail';
 import { useDirector } from '../../lib/stores/director';
 import { IncidentDetail } from './IncidentDetail';
+import { ClusterDetail } from './ClusterDetail';
+import { CallDetail } from './CallLog';
 import { UnitDetailView } from './UnitDetailView';
 import { AutoDispatchDetail } from './AutoDispatchDetail';
 import { FeedDetail, HospitalDetail, KpiDetail } from './SummaryDetails';
@@ -28,6 +30,8 @@ import './detail.scss';
 function heading(target: DetailTarget): string {
   switch (target.kind) {
     case 'incident': return t('detail.head.incident');
+    case 'cluster': return t('detail.head.cluster');
+    case 'call': return t('detail.call999Heading');
     case 'unit': return t('detail.head.unit');
     case 'auto': return t('detail.head.auto');
     case 'hospital': return t('detail.head.hospital');
@@ -37,12 +41,60 @@ function heading(target: DetailTarget): string {
   }
 }
 
-const idOf = (target: DetailTarget) => (target.kind === 'incident' || target.kind === 'unit' || target.kind === 'hospital' ? target.ref
+const idOf = (target: DetailTarget) => (target.kind === 'incident' || target.kind === 'cluster' || target.kind === 'call' || target.kind === 'unit' || target.kind === 'hospital' ? target.ref
   : target.kind === 'kpi' ? target.key : target.kind);
 
 function tabLabel(target: DetailTarget): string {
   if (target.kind === 'incident') return `${t('detail.tab.incident')} · ${target.ref.replace(/^INC-\d{6}-/, '#')}`;
   return heading(target);
+}
+
+/** What a drawer shows, for any target. Keyed by what is open, so moving between two
+ *  incidents starts each panel fresh. */
+function Body({ shown }: { shown: DetailTarget }) {
+  return (
+    <div className="dtl__body" key={`${shown.kind}:${idOf(shown)}`}>
+      {shown.kind === 'incident' && <IncidentDetail incidentRef={shown.ref} />}
+      {shown.kind === 'cluster' && <ClusterDetail clusterRef={shown.ref} />}
+      {shown.kind === 'call' && <CallDetail callId={shown.ref} />}
+      {shown.kind === 'unit' && <UnitDetailView unitRef={shown.ref} />}
+      {shown.kind === 'auto' && <AutoDispatchDetail />}
+      {shown.kind === 'hospital' && <HospitalDetail hospitalRef={shown.ref} />}
+      {shown.kind === 'kpi' && <KpiDetail kpi={shown.key} />}
+      {shown.kind === 'feed' && <FeedDetail />}
+    </div>
+  );
+}
+
+/**
+ * The second live incident, in a drawer on the LEFT (lib/stores/detail.ts `second`): two
+ * emergencies at once are read side by side, each with its own AI log. While it is open the
+ * page knows how wide it is (`--dtl-left-w`), so the map's own controls and docked feeds step
+ * out from under it.
+ */
+function SecondDrawer() {
+  const second = useSecondDetail();
+  useEffect(() => {
+    const root = document.documentElement;
+    if (second) root.classList.add('has-dtl-left');
+    else root.classList.remove('has-dtl-left');
+    return () => root.classList.remove('has-dtl-left');
+  }, [second]);
+  if (!second) return null;
+  return (
+    <aside className="dtl dtl-drawer dtl-drawer--left is-open" data-map-occluder="left" aria-label={heading(second)}>
+      <header className="dtl__bar">
+        <span className="dtl__heading">
+          {second.kind === 'incident' && <BrainCircuit aria-hidden className="dtl__heading-icon" />}
+          {heading(second)}
+        </span>
+        <button type="button" className="dtl__icon-btn" onClick={closeSecondDetail} title={t('detail.hide')} aria-label={t('detail.hide')}>
+          <X aria-hidden />
+        </button>
+      </header>
+      <Body shown={second} />
+    </aside>
+  );
 }
 
 export function DetailDrawer() {
@@ -87,17 +139,11 @@ export function DetailDrawer() {
               <X aria-hidden />
             </button>
           </header>
-          {/* Keyed by what is open, so moving between two incidents starts each panel fresh. */}
-          <div className="dtl__body" key={`${shown.kind}:${idOf(shown)}`}>
-            {shown.kind === 'incident' && <IncidentDetail incidentRef={shown.ref} />}
-            {shown.kind === 'unit' && <UnitDetailView unitRef={shown.ref} />}
-            {shown.kind === 'auto' && <AutoDispatchDetail />}
-            {shown.kind === 'hospital' && <HospitalDetail hospitalRef={shown.ref} />}
-            {shown.kind === 'kpi' && <KpiDetail kpi={shown.key} />}
-            {shown.kind === 'feed' && <FeedDetail />}
-          </div>
+          <Body shown={shown} />
         </aside>
       )}
+
+      <SecondDrawer />
 
       {!target && !closing && reopen && (
         <button type="button" className="dtl-tab" onClick={() => reopenDetail(reopen)} title={t('detail.reopen')}>

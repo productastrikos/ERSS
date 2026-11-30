@@ -11,6 +11,7 @@
 import { Moon, Sun } from 'lucide-react';
 import { setThemePref, toggleTheme, useTheme, useThemePref, type ThemePref } from '../../lib/stores/theme';
 import { useSocketStatus } from '../../lib/socket';
+import { t } from '../../lib/i18n';
 import { Segmented } from '../../shared/ui';
 
 /** The strip at the very top of every app screen: Dubai Ambulance at the start, the
@@ -19,15 +20,15 @@ import { Segmented } from '../../shared/ui';
 export function MobileLogoBand() {
   return (
     <div className="m-logoband">
-      <img className="m-logoband__dcas" src="/brand/dubai-ambulance-logo.png" alt="Dubai Ambulance" />
-      <img className="m-logoband__gov" src="/brand/gov-dubai-logo.svg" alt="Government of Dubai" />
+      <img className="m-logoband__dcas" src="/brand/dubai-ambulance-logo.png" alt={t('mobile.logoDcasAlt')} />
+      <img className="m-logoband__gov" src="/brand/gov-dubai-logo.svg" alt={t('mobile.logoGovAlt')} />
     </div>
   );
 }
 
 export function ThemeToggle() {
   const dark = useTheme() === 'dark';
-  const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  const label = t(dark ? 'mobile.themeToLight' : 'mobile.themeToDark');
   return (
     <button type="button" className="m-iconbtn" onClick={toggleTheme} aria-label={label} title={label}>
       {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
@@ -35,16 +36,16 @@ export function ThemeToggle() {
   );
 }
 
-const LIVE_TEXT = { live: 'Live', connecting: 'Connecting…', reconnecting: 'Reconnecting…', offline: 'Offline', idle: 'Offline' } as const;
+const LIVE_TEXT = { live: 'mobile.live.live', connecting: 'mobile.live.connecting', reconnecting: 'mobile.live.reconnecting', offline: 'mobile.live.offline', idle: 'mobile.live.offline' } as const;
 
 /** Whether this phone is connected to the platform right now. */
 export function LiveBadge() {
   const { status } = useSocketStatus();
   const tone = status === 'live' ? 'live' : status === 'offline' || status === 'idle' ? 'off' : 'wait';
   return (
-    <span className={`m-live m-live--${tone}`} role="status" aria-live="polite" title={tone === 'live' ? 'Connected — updates arrive instantly' : undefined}>
+    <span className={`m-live m-live--${tone}`} role="status" aria-live="polite" title={tone === 'live' ? t('mobile.live.connectedTip') : undefined}>
       <span className="m-live__dot" aria-hidden />
-      {LIVE_TEXT[status]}
+      {t(LIVE_TEXT[status])}
     </span>
   );
 }
@@ -55,9 +56,9 @@ export function AppearanceSetting() {
   const pref = useThemePref();
   return (
     <div className="m-setting">
-      <span className="m-setting__label">Appearance</span>
-      <Segmented<ThemePref> value={pref} ariaLabel="Appearance" onChange={setThemePref}
-        options={[{ value: 'system', label: 'Phone' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+      <span className="m-setting__label">{t('mobile.appearance')}</span>
+      <Segmented<ThemePref> value={pref} ariaLabel={t('mobile.appearance')} onChange={setThemePref}
+        options={[{ value: 'system', label: t('mobile.theme.system') }, { value: 'light', label: t('mobile.theme.light') }, { value: 'dark', label: t('mobile.theme.dark') }]} />
     </div>
   );
 }

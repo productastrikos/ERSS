@@ -19,6 +19,10 @@
  *   · burns      — only 3 sites.
  *   · paeds      — Al Jalila is the designated centre.
  */
+/** Departments that take children only: never an adult's destination, whatever their
+ *  capabilities or distance (services/dispatch.js hospitalRecommendation). */
+export const CHILDREN_ONLY_HOSPITALS = new Set(['HOS-02']);
+
 export const HOSPITALS = [
   {
     ref: 'HOS-01', name: 'Rashid Hospital', area: 'Oud Metha', operator: 'public',

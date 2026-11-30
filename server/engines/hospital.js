@@ -14,6 +14,13 @@ export const METHOD = 'capability-filter-weighted-v1';
 
 export const WEIGHTS = { transport: 0.6, load: 0.3, inbound: 0.1 };
 
+/**
+ * When several incidents are one event (engines/cluster.js), the nearest ED cannot take every
+ * patient from the same road. Time still counts most, but what is already on its way there
+ * now counts nearly as much, so the next ambulance goes to the next suitable department.
+ */
+export const SURGE_WEIGHTS = { transport: 0.4, load: 0.25, inbound: 0.35 };
+
 /** Presentation → the capability it needs, and why. Kinds not listed need no specialist
  *  capability and go to the nearest suitable ED. */
 export const CLINICAL_REQUIREMENTS = {
@@ -44,8 +51,10 @@ const mins = (s) => `${Math.round(s / 60)} min`;
  * @param {Array<{ ref: string, name: string, capabilities: string[], edBeds: number, edOccupied: number,
  *                 onDiversion: boolean, inbound: number, transport: object }>} p.hospitals
  * @param {{ from: string, to: string }} p.window
+ * @param {boolean} [p.surge]  this incident is part of a major incident
  */
-export function rankHospitals({ incident, hospitals, window }) {
+export function rankHospitals({ incident, hospitals, window, surge = false }) {
+  const weights = surge ? SURGE_WEIGHTS : WEIGHTS;
   const req = requirementFor(incident);
   const inputs = [
     { source: 'hospitals', rows: hospitals.length },
@@ -78,7 +87,7 @@ export function rankHospitals({ incident, hospitals, window }) {
       load: Math.max(0, 1 - occupancy),
       inbound: 1 / (1 + h.inbound),
     };
-    const score = r3(Object.entries(WEIGHTS).reduce((s, [k, w]) => s + w * components[k], 0));
+    const score = r3(Object.entries(weights).reduce((s, [k, w]) => s + w * components[k], 0));
     const reasoning = [
       req && h.capabilities.includes(req.capability) ? `${req.why}; ${h.name} has ${req.capability.replace('_', ' ')}` : null,
       h.transport.value.seconds === fastest ? `the quickest of those at ${mins(h.transport.value.seconds)}` : `${mins(h.transport.value.seconds)} away`,
@@ -117,8 +126,9 @@ export function rankHospitals({ incident, hospitals, window }) {
     confidence: items[0]?.etaConfidence ?? null,
     window,
     inputs,
-    factors: Object.entries(WEIGHTS).map(([name, w]) => ({ name, contribution: w, direction: 'up', detail: 'published weight' })),
+    factors: Object.entries(weights).map(([name, w]) => ({ name, contribution: w, direction: 'up', detail: surge ? 'published surge weight' : 'published weight' })),
     method: METHOD,
     caveats,
+    meta: { surge },
   });
 }

@@ -9,6 +9,8 @@
  *              shell (window.ERSSHealthBridge below); a plain browser has no such bridge
  */
 
+import { t } from '../../lib/i18n';
+
 export interface Reading { ts: number; bpm: number | null; spo2: number | null }
 
 export type SourceKind = 'demo' | 'bluetooth' | 'phone';
@@ -82,13 +84,25 @@ export function evaluate(readings: Reading[], rules: Rules, now: number): Findin
   return best ?? { state: 'normal' };
 }
 
-export const CONCERN_TITLE: Record<Concern, string> = {
-  high_hr: 'Your heart rate is very high',
-  low_hr: 'Your heart rate is very low',
-  low_spo2: 'Your blood oxygen is low',
+const CONCERN_TITLE_KEY: Record<Concern, string> = {
+  high_hr: 'citizen.health.titleHigh',
+  low_hr: 'citizen.health.titleLow',
+  low_spo2: 'citizen.health.titleSpo2',
 };
 
-export const CONCERN_SHORT: Record<Concern, string> = {
+/** Translated at call time — never at module load, before the language is set. */
+export const concernTitle = (c: Concern) => t(CONCERN_TITLE_KEY[c]);
+
+const CONCERN_SHORT_KEY: Record<Concern, string> = {
+  high_hr: 'citizen.health.shortHigh',
+  low_hr: 'citizen.health.shortLow',
+  low_spo2: 'citizen.health.shortSpo2',
+};
+
+export const concernShort = (c: Concern) => t(CONCERN_SHORT_KEY[c]);
+
+/** The note that goes to the control room stays English: it is data the crew reads, not the caller's screen. */
+const CONCERN_SHORT_EN: Record<Concern, string> = {
   high_hr: 'High heart rate',
   low_hr: 'Low heart rate',
   low_spo2: 'Low blood oxygen',
@@ -104,15 +118,18 @@ export const CONCERN_KIND: Record<Concern, string> = {
 export const formatValue = (concern: Concern, v: number) => (concern === 'low_spo2' ? `${v}%` : `${v} BPM`);
 
 export const formatFor = (sec: number) =>
+  sec < 90 ? t(sec === 1 ? 'citizen.health.forSecond' : 'citizen.health.forSeconds', { n: sec }) : t('citizen.health.forMinutes', { n: Math.round(sec / 60) });
+
+const formatForEn = (sec: number) =>
   sec < 90 ? `${sec} second${sec === 1 ? '' : 's'}` : `${Math.round(sec / 60)} minutes`;
 
 /** What the crew reads on the incident — the server keeps the first 300 characters. */
 export function sosNote(a: Alarm, rules: Rules, source: string): string {
   const limit = a.concern === 'high_hr' ? `above ${rules.highBpm} BPM`
     : a.concern === 'low_hr' ? `below ${rules.lowBpm} BPM` : `below ${rules.lowSpo2}%`;
-  return `Automatic SOS from health monitor (${source}): ${CONCERN_SHORT[a.concern].toLowerCase()} ` +
+  return `Automatic SOS from health monitor (${source}): ${CONCERN_SHORT_EN[a.concern].toLowerCase()} ` +
     `${formatValue(a.concern, a.value)}, worst ${formatValue(a.concern, a.peak)}, ${limit} for ` +
-    `${formatFor(a.forSec)}. No response to the on-screen countdown — caller may be unable to speak.`;
+    `${formatForEn(a.forSec)}. No response to the on-screen countdown — caller may be unable to speak.`;
 }
 
 // ── Settings — a per-device convenience, so browser storage is enough ──────────
@@ -167,7 +184,7 @@ export function startDemo(emit: Emit): DemoConnection {
     spo2 += (targetSpo2 - spo2) * 0.3 + (Math.random() - 0.5) * 0.6;
     emit({ ts: Date.now(), bpm: Math.round(bpm), spo2: Math.round(Math.min(100, spo2)) });
   }, 1000);
-  return { name: 'Demo sensor', stop: () => window.clearInterval(id), setScenario: (s) => { scenario = s; } };
+  return { name: t('citizen.health.demoSensor'), stop: () => window.clearInterval(id), setScenario: (s) => { scenario = s; } };
 }
 
 // Web Bluetooth is not in TypeScript's DOM library; these are the parts used here.
@@ -196,19 +213,19 @@ export function parseHeartRate(v: DataView): number {
 export async function startBluetooth(emit: Emit, onLost: (why: string) => void): Promise<Connection> {
   const bt = (navigator as unknown as { bluetooth: BtApi }).bluetooth;
   const device = await bt.requestDevice({ filters: [{ services: ['heart_rate'] }] });
-  if (!device.gatt) throw new Error('This device does not report heart rate.');
+  if (!device.gatt) throw new Error(t('citizen.health.errNoHeartRate'));
   const server = await device.gatt.connect();
   const service = await server.getPrimaryService('heart_rate');
   const ch = await service.getCharacteristic('heart_rate_measurement');
 
   const onValue = () => { if (ch.value) emit({ ts: Date.now(), bpm: parseHeartRate(ch.value), spo2: null }); };
-  const onGone = () => onLost('The heart-rate monitor disconnected.');
+  const onGone = () => onLost(t('citizen.health.errDisconnected'));
   ch.addEventListener('characteristicvaluechanged', onValue);
   device.addEventListener('gattserverdisconnected', onGone);
   await ch.startNotifications();
 
   return {
-    name: device.name || 'Heart-rate monitor',
+    name: device.name || t('citizen.health.btName'),
     stop: () => {
       ch.removeEventListener('characteristicvaluechanged', onValue);
       device.removeEventListener('gattserverdisconnected', onGone);
@@ -237,8 +254,8 @@ export const hasPhoneHealth = () => typeof window !== 'undefined' && !!bridge();
 
 export async function startPhone(emit: Emit): Promise<Connection> {
   const b = bridge();
-  if (!b) throw new Error('Phone health data is available in the installed app.');
-  if (!(await b.requestPermission())) throw new Error('Permission to read health data was not given.');
+  if (!b) throw new Error(t('citizen.health.errNoPhoneBridge'));
+  if (!(await b.requestPermission())) throw new Error(t('citizen.health.errNoPermission'));
   const off = b.subscribe((r) => emit({ ts: r.ts ?? Date.now(), bpm: r.bpm ?? null, spo2: r.spo2 ?? null }));
-  return { name: "This phone's health data", stop: off };
+  return { name: t('citizen.health.phoneData'), stop: off };
 }

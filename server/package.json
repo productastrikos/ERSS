@@ -15,6 +15,7 @@
     "db:views": "node --env-file-if-exists=.env db/run-sql.js db/views.sql",
     "seed": "node --env-file-if-exists=.env db/seed/index.js all",
     "seed:reference": "node --env-file-if-exists=.env db/seed/index.js reference",
+    "seed:users": "node --env-file-if-exists=.env db/seed/index.js users",
     "seed:history": "node --env-file-if-exists=.env db/seed/index.js history",
     "seed:derived": "node --env-file-if-exists=.env db/seed/index.js derived",
     "seed:reset": "node --env-file-if-exists=.env db/seed/index.js reset",

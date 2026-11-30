@@ -14,10 +14,12 @@
  * screen. That is deliberate. Everything else here is monitoring; those rows are a job.
  */
 
-import { AlertTriangle, Ambulance, Building2, Navigation, Timer } from 'lucide-react';
+import { AlertTriangle, Ambulance, Building2, Navigation, Siren, Timer } from 'lucide-react';
 import { t } from '../../../lib/i18n';
 import { duration, durationUnit } from '../../../lib/format';
 import { openIncident } from '../../../lib/router';
+import { openDetail } from '../../../lib/stores/detail';
+import { useClusters } from '../../../lib/stores/partners';
 import type { LiveAlert, LiveResponse } from '../layers/liveResponse';
 import type { LiveOpsModel } from './useLiveOps';
 
@@ -35,7 +37,19 @@ export interface ResponseRailProps {
 }
 
 export function ResponseRail({ live, chasing, onPick, onChase, variant }: ResponseRailProps) {
+  const clusters = useClusters();
   if (!live.ordered.length) return null;
+
+  // A major incident's rows sit together under its one header, first: several incidents that
+  // are one event read as one thing to look at, and everything else keeps its own order.
+  const groups = clusters.filter((c) => !c.closedAt);
+  const clusterOf = new Map(groups.flatMap((c) => c.incidents.map((i) => [i.ref, c.ref] as const)));
+  const refOf = (row: LiveOpsModel['ordered'][number]) => (row.kind === 'response' ? row.response.incidentRef : row.alert.ref);
+  const rest = live.ordered.filter((row) => !clusterOf.has(refOf(row)));
+
+  const rowOf = (row: LiveOpsModel['ordered'][number]) => (row.kind === 'response'
+    ? <ResponseRow key={row.id} r={row.response} chasing={chasing === row.id} onPick={onPick} onChase={onChase} />
+    : <AlertRow key={row.id} a={row.alert} onPick={onPick} />);
 
   return (
     <div className={`resprail resprail--${variant}`} aria-label={t('liveops.rail')}>
@@ -46,19 +60,22 @@ export function ResponseRail({ live, chasing, onPick, onChase, variant }: Respon
       </div>
 
       <ul className="resprail__list">
-        {live.ordered.map((row) => (
-          row.kind === 'response'
-            ? (
-              <ResponseRow
-                key={row.id}
-                r={row.response}
-                chasing={chasing === row.id}
-                onPick={onPick}
-                onChase={onChase}
-              />
-            )
-            : <AlertRow key={row.id} a={row.alert} onPick={onPick} />
+        {groups.map((c) => (
+          <li key={c.ref} className="resprail__group">
+            <button type="button" className="resprail__cluster" onClick={() => openDetail({ kind: 'cluster', ref: c.ref })}
+                    title={t('liveops.rail.openCluster')}>
+              <Siren aria-hidden />
+              <span>
+                <strong>{t(c.level === 'major' ? 'mi.title.major' : 'mi.title.linked')}</strong>
+                <small>{t('liveops.rail.cluster', { n: c.incidentCount, patients: c.patients, m: c.spreadM })}</small>
+              </span>
+            </button>
+            <ul className="resprail__list resprail__list--group">
+              {live.ordered.filter((row) => clusterOf.get(refOf(row)) === c.ref).map(rowOf)}
+            </ul>
+          </li>
         ))}
+        {rest.map(rowOf)}
       </ul>
     </div>
   );

@@ -21,8 +21,12 @@ import type {
   FilterOptions, Camera, Detection,
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
+  UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
+  CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
 } from './types';
 import { getToken } from './authToken';
+import { t } from './i18n';
+import { ensureServerText, localizeServerText } from './serverText';
 
 /** In dev, Vite proxies /api to the backend so the browser sees ONE origin — cookies
  *  and CORS then behave exactly as they do behind nginx in production. */
@@ -95,7 +99,7 @@ async function request<T>(
   } catch {
     // Network failure, not an HTTP error. Status 0 lets callers distinguish
     // "offline" from "the server said no".
-    throw new ApiError(0, null, 'Cannot reach the server');
+    throw new ApiError(0, null, t('common.offline'));
   }
 
   if (res.status === 204) return undefined as T;
@@ -103,8 +107,10 @@ async function request<T>(
   const isJson = res.headers.get('content-type')?.includes('application/json');
   const body = isJson ? await res.json().catch(() => null) : null;
 
-  if (!res.ok) throw new ApiError(res.status, body, res.statusText || 'Request failed');
-  return body as T;
+  if (!res.ok) throw new ApiError(res.status, body, res.statusText || t('api.requestFailed'));
+  // What the server wrote, in the reader's language (lib/serverText.ts).
+  await ensureServerText();
+  return localizeServerText(body) as T;
 }
 
 const get  = <T>(p: string, query?: Query) => request<T>(p, { method: 'GET', query });
@@ -129,8 +135,39 @@ export const api = {
   auth: {
     login: (identifier: string, password: string) =>
       post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/login', { identifier, password }),
-    logout: () => post<{ ok: true }>('/api/auth/logout'),
+    logout: () => post<{ ok: true; ssoLogoutUrl?: string | null }>('/api/auth/logout'),
     me: () => get<{ user: SessionUser }>('/api/auth/me'),
+    uaepass: {
+      config: () => get<UaePassConfig>('/api/auth/uaepass/config'),
+      /** A full-page navigation, not a fetch: the browser goes to UAE PASS and comes back. */
+      startUrl: (surface: 'console' | 'mobile') => `${BASE}/api/auth/uaepass/start?surface=${surface}`,
+      redeem: (ticket: string) =>
+        post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/uaepass/redeem', { ticket }),
+      demo: (ref: string) =>
+        post<{ user: SessionUser; expiresAt: string; token: string }>('/api/auth/uaepass/demo', { ref }),
+    },
+  },
+
+  // ── The hospital app ──────────────────────────────────────────────────────
+  hospital: {
+    board: () => get<HospitalBoard>('/api/hospital/board'),
+    acknowledge: (ref: string, bay?: string) => post<PartnerAlert>(`/api/hospital/alerts/${ref}/ack`, bay ? { bay } : {}),
+    status: (patch: { onDiversion?: boolean; edOccupied?: number }) => post<HospitalBoard>('/api/hospital/status', patch),
+    options: () => get<Array<{ ref: string; name: string; area: string | null }>>('/api/hospital/options'),
+    bind: (hospitalRef: string) => post<HospitalBoard>('/api/hospital/bind', { hospitalRef }),
+  },
+
+  // ── The Civil Defence / Police app, and the console's view of partners ────
+  partner: {
+    board: () => get<AgencyBoard>('/api/partner/board'),
+    step: (ref: string, step: PartnerStep) => post<PartnerAlert>(`/api/partner/alerts/${ref}/${step}`),
+    vehicles: () => get<{ vehicles: PartnerVehicle[] }>('/api/partner/vehicles'),
+    forIncident: (ref: string) => get<PartnerAlert[]>(`/api/partner/incident/${ref}`),
+  },
+
+  clusters: {
+    list: () => get<MajorIncident[]>('/api/live/clusters'),
+    get: (ref: string) => get<MajorIncident>(`/api/live/clusters/${ref}`),
   },
 
   // ── Reference ─────────────────────────────────────────────────────────────
@@ -344,7 +381,12 @@ export const api = {
     hold: (incidentRef: string) => post<SimState>(`/api/sim/hold/${incidentRef}`),
     reset: () => post<{ removed: number; state: SimState }>('/api/sim/reset'),
     /** The demonstration's next incident, now — refused while one is still running. */
-    next: () => post<SimState>('/api/sim/next'),
+    next: (scenario?: string, manual?: boolean) =>
+      post<SimState>('/api/sim/next', { ...(scenario ? { scenario } : {}), ...(manual != null ? { manual } : {}) }),
+    /** The "Run demo" menu's mode: manual plays only what is picked; automatic runs the sequence. */
+    demoMode: (manual: boolean) => patch<SimState>('/api/sim/demo', { manual }),
+    /** The Apple Watch demo without the phones: a simulated heart-rate spike raises an SOS. */
+    watchSos: () => post<{ ref: string; bpm: number; spo2: number; citizen: string; device: string }>('/api/sim/watch-sos'),
   },
   /** Camera detections — the floor under the `detection:stage` socket stream, for a
    *  console that has just loaded or just reconnected. */
@@ -358,11 +400,36 @@ export const api = {
     summary: () => get<LiveSummary>('/api/live/summary'),
     /** The AI's reasoning on one incident, step by step. */
     decision: (ref: string) => get<DecisionTrace>(`/api/live/decisions/${encodeURIComponent(ref)}`),
+    /** The 999 calls the AI call-taker has taken on one incident. */
+    calls: (ref: string) => get<{ calls: CallRecord[] }>(`/api/live/incidents/${encodeURIComponent(ref)}/calls`),
+    /** Every call the AI call-taker has taken, newest first — the Call centre's call log. */
+    allCalls: () => get<{ calls: CallRecord[] }>('/api/live/calls'),
+    /** One call — including a call that has no incident yet. */
+    call: (id: string) => get<CallRecord>(`/api/live/calls/${encodeURIComponent(id)}`),
+    /** Put a simulated 999 call through: to an open incident (a witness), or on its own (a new emergency). */
+    simulateCall: (body: { incidentRef?: string; script?: 'collision_witness' | 'collapse_bystander' } = {}) =>
+      post<CallRecord>('/api/live/calls', body),
+    /** The AI advisory page: every incident the AI has forecast for. */
+    advisedIncidents: () => get<{ incidents: AdvisedIncident[] }>('/api/live/advisory/incidents'),
+    /** Past incidents from the record — like Replay's list. */
+    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[] }>('/api/live/advisory/past', priority ? { priority } : undefined),
+    /** One past incident: the forecast at dispatch, checked against what happened. */
+    advisoryRetro: (ref: string) => get<RetroForecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/retro`),
+    /** How one incident's forecast changed, version by version. */
+    advisoryHistory: (ref: string) => get<AdvisoryHistory>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/history`),
+    /** The alerts the AI expects this incident to cause next. */
+    foresight: (ref: string) => get<Forecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight`),
     /** The Automatic dispatch card in full. */
     autoDispatch: () => get<AutoDispatchReport>('/api/live/autodispatch'),
     unit: (ref: string) => get<UnitDetail>(`/api/live/units/${encodeURIComponent(ref)}`),
     /** Send the AI's choice now (or release a hold). */
     dispatchNow: (ref: string) => post<SimState>(`/api/live/dispatch-now/${encodeURIComponent(ref)}`),
+  },
+  /** The Events subsystem — planned mass gatherings and the AI's medical-cover plan for each. */
+  events: {
+    list: () => get<EventSummary[]>('/api/events'),
+    plan: (ref: string) => get<EventPlan>(`/api/events/${encodeURIComponent(ref)}/plan`),
+    approve: (ref: string) => post<EventSummary>(`/api/events/${encodeURIComponent(ref)}/approve`),
   },
   /** The automatic-dispatch policy: set by the AI, or fixed by a duty officer. */
   dispatchRules: {

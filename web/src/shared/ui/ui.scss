@@ -373,7 +373,7 @@
   position: fixed;
   inset-block-end: calc(var(--app-footer-h) + var(--sp-12));
   /* Clear of the console's right-hand sidebar (shell.scss); 0 on the mobile app. */
-  inset-inline-end: calc(var(--shell-nav-w, 0px) + var(--sp-16));
+  right: calc(var(--shell-nav-w, 0px) + var(--sp-16));
   z-index: var(--z-toast);
   display: flex; flex-direction: column; gap: var(--sp-8);
   width: min(380px, calc(100vw - var(--shell-nav-w, 0px) - 32px));
@@ -475,6 +475,91 @@
 
     small { font-family: var(--font-mono); font-size: 9px; }
   }
+}
+
+/* A feed played once and held on its last frame (a person down): the frame stays, the grain
+   and the clock keep moving, so it reads as a live camera on a still scene — not a paused
+   video. The overlay is the camera's own burn-in, so it stays white-on-dark in both themes. */
+.cctv-once {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+
+  video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* These clips are generated: the generator stamps a mark in the bottom-right corner and
+       sometimes burns a word into the top-left ("ironbow"). Zoomed 1.25× about a point 40% in
+       from the top-left, the frame keeps 8–88% of the picture each way — both corners go,
+       the person in the middle stays. */
+    transform: scale(1.25);
+    transform-origin: 40% 40%;
+  }
+
+  &__grain {
+    position: absolute;
+    inset: -50%;
+    pointer-events: none;
+    opacity: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode: overlay;
+    animation: cctv-grain 0.6s steps(6) infinite;
+  }
+
+  &.is-held &__grain { opacity: 0.22; }
+
+  &__tag,
+  &__clock {
+    position: absolute;
+    top: 6px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.5;
+  }
+
+  &__tag {
+    left: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ff3b30;
+      animation: cctv-blink 1.2s steps(2) infinite;
+    }
+
+    b { margin-left: 4px; color: #ffb547; font-weight: 700; }
+
+    &.is-buffer { background: rgba(255, 181, 71, 0.85); color: #1a1205; }
+  }
+
+  &__clock { right: 6px; }
+}
+
+@keyframes cctv-grain {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-6%, 4%); }
+  40% { transform: translate(5%, -7%); }
+  60% { transform: translate(-3%, 8%); }
+  80% { transform: translate(7%, 2%); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes cctv-blink { 50% { opacity: 0.2; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cctv-once__grain, .cctv-once__tag i { animation: none; }
 }
 
 /* ── AI advisory strip ───────────────────────────────────────────────────────

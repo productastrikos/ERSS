@@ -25,6 +25,22 @@ export const citizenMap = createMapView('m-citizen', [incidentsLayer, unitsLayer
   persist: false, visible: { destination: true },
 });
 
+/** The hospital app: the ambulance coming here, and this department. */
+export const hospitalMap = createMapView('m-hospital', [incidentsLayer, unitsLayer, responsesLayer, destinationLayer], {
+  persist: false, visible: { destination: true },
+});
+
+/** The same, on the full-screen pre-alert: it sits over the list, whose map keeps its own data. */
+export const hospitalAlertMap = createMapView('m-hospital-alert', [incidentsLayer, unitsLayer, responsesLayer, destinationLayer], {
+  persist: false, visible: { destination: true },
+});
+
+/** The Civil Defence and Police app: the scene, and their own vehicle on its way to it. */
+export const agencyMap = createMapView('m-agency', [incidentsLayer, unitsLayer, responsesLayer], { persist: false });
+
+/** The same, on the full-screen alert: it sits over the job list, whose map keeps its own data. */
+export const agencyAlertMap = createMapView('m-agency-alert', [incidentsLayer, unitsLayer, responsesLayer], { persist: false });
+
 /** Dubai, generously — a position outside this box is not a Dubai ambulance's or caller's. */
 export const DUBAI_BOX = { minLng: 54.85, maxLng: 56.45, minLat: 24.55, maxLat: 25.45 };
 

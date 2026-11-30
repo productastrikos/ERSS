@@ -30,6 +30,7 @@ import { TripsLayer } from '@deck.gl/geo-layers';
 import { CollisionFilterExtension, PathStyleExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
 import type { Priority, TrafficStretch } from '../../../lib/types';
+import { t } from '../../../lib/i18n';
 import { defineLayer, type LayerContext } from '../layerRegistry';
 import { rgba, type Rgba } from '../tokens';
 import { liveMotion } from '../live/liveMotion';
@@ -160,12 +161,12 @@ const mmss = (sec: number): string => {
 /** What the chip under an ambulance says: its callsign, and how long until it arrives —
  *  with the unit, because "Medic 7 · 3:12" is a clock time to anyone glancing at a wall. */
 function vehicleLabel(r: LiveResponse): string {
-  if (r.state === 'onscene' || r.onsceneAt) return `${r.callsign} · on scene`;
-  if (r.leg === 'hospital') return `${r.callsign} → hospital`;
+  if (r.state === 'onscene' || r.onsceneAt) return t('map.vehicle.onScene', { callsign: r.callsign });
+  if (r.leg === 'hospital') return t('map.vehicle.toHospital', { callsign: r.callsign });
   if (r.etaSec == null) return r.callsign;
   return r.etaSec < 0
-    ? `${r.callsign} · ${mmss(-r.etaSec)} min late`
-    : `${r.callsign} · ETA ${mmss(r.etaSec)} min`;
+    ? t('map.vehicle.late', { callsign: r.callsign, time: mmss(-r.etaSec) })
+    : t('map.vehicle.eta', { callsign: r.callsign, time: mmss(r.etaSec) });
 }
 
 // ── The layer ────────────────────────────────────────────────────────────────

@@ -17,7 +17,8 @@ export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-mo
 
 export interface MapFocus {
   flyTo: (lngLat: [number, number], zoom?: number) => void;
-  fitTo: (points: Array<[number, number]>, opts?: { padding?: number; maxZoom?: number }) => void;
+  /** `left`: extra room beside the points — for cards docked down the map's left edge. */
+  fitTo: (points: Array<[number, number]>, opts?: { padding?: number; maxZoom?: number; left?: number }) => void;
   /** Track a moving object drawn by `layerId`; `null` stops. */
   follow: (layerId: string | null, id?: string) => void;
   /** Track it AND ride with it: tilt in behind and turn with its heading. */
@@ -34,7 +35,7 @@ export function useMapFocus(handle: RefObject<MapCanvasHandle | null>): MapFocus
     else map.flyTo({ ...opts, duration: 900, essential: true });
   }, [handle]);
 
-  const fitTo = useCallback((points: Array<[number, number]>, opts: { padding?: number; maxZoom?: number } = {}) => {
+  const fitTo = useCallback((points: Array<[number, number]>, opts: { padding?: number; maxZoom?: number; left?: number } = {}) => {
     const map = handle.current?.map();
     if (!map || !points.length) return;
     if (points.length === 1) {
@@ -43,7 +44,7 @@ export function useMapFocus(handle: RefObject<MapCanvasHandle | null>): MapFocus
     }
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
     map.fitBounds(bounds, {
-      padding: padded(occlusion(map), opts.padding ?? 64),
+      padding: (({ left, ...rest }) => ({ ...rest, left: left + (opts.left ?? 0) }))(padded(occlusion(map), opts.padding ?? 64)),
       maxZoom: opts.maxZoom ?? 16,
       duration: prefersReducedMotion() ? 0 : 700,
     });

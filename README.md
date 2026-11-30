@@ -48,7 +48,7 @@ npm run dev
 | URL | Surface |
 |---|---|
 | `http://localhost:3327/` | Command console |
-| `http://localhost:3327/app` | Mobile app — responder or citizen, by role |
+| `http://localhost:3327/app` | Mobile app — responder, citizen, hospital, or Civil Defence / Police, by role |
 | `http://localhost:4327/health` | Backend liveness + database state |
 
 ### Signing in
@@ -67,8 +67,12 @@ first of three demonstration incidents is raised by a camera, the map flies to i
 which ambulances and which ROADS it weighed (turns, roundabouts, main-road share, traffic),
 what it chose and why. The map rides with the crew to the scene and again to hospital.
 
-The three incidents (`server/sim/scripts/demoScenarios.js`) run **one at a time, end to
-end**: the next is raised only after the last is closed and the fleet is back on station.
+The incidents (`server/sim/scripts/demoScenarios.js`) run **one at a time, end to
+end**: the next is raised only after the last is closed and the fleet is back on station. The
+fourth is the deliberate exception: three incidents at once on one road, run as one major
+incident, with Civil Defence, the Police and the hospitals brought in. The **Major incident**
+button on the demo chip starts it on demand. See [`docs/15`](docs/15-UAE-PASS-AND-PARTNER-APPS.md),
+which also covers UAE PASS sign-in and the hospital and Civil Defence / Police apps.
 The live map's demo chip shows which one is running and, between them, a countdown and a
 **Start now** button. Every response's AI log — the console's reasoning and the crew app's
 co-pilot — is kept (`incident_ai_log`) and plays back beside the map in **Insights → Replay**,

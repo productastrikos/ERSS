@@ -5,6 +5,7 @@
  * as a PNG by all three outputs: the preview, the PDF and the Excel workbook.
  */
 
+import { t } from '../../lib/i18n';
 import type { VitalsPoint } from '../../lib/types';
 import { rgb, type DocPalette } from './brand';
 
@@ -97,9 +98,9 @@ export function vitalsChartPng(series: VitalsPoint[], pal: DocPalette, { width =
     g.fillStyle = colour; g.fillRect(x, 20, 34, 7);
     g.fillStyle = pal.ink; g.textAlign = 'left'; g.fillText(text, x + 44, 24);
   };
-  legend(pad.l, pal.chartHr, 'Heart rate (bpm) — left axis');
-  legend(pad.l + 470, pal.chartSpo2, 'SpO₂ (%) — right axis');
+  legend(pad.l, pal.chartHr, t('reports.chart.hrAxis'));
+  legend(pad.l + 470, pal.chartSpo2, t('reports.chart.spo2Axis'));
   g.font = '600 20px Lato, sans-serif'; g.fillStyle = pal.muted; g.textAlign = 'right';
-  g.fillText('minutes from first reading', pad.l + W, height - 16);
+  g.fillText(t('reports.chart.minutes'), pad.l + W, height - 16);
   return canvas.toDataURL('image/png');
 }

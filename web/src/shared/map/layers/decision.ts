@@ -25,6 +25,7 @@ import { PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { PathStyleExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
 import type { TrafficStretch } from '../../../lib/types';
+import { t } from '../../../lib/i18n';
 import { defineLayer, type LayerContext } from '../layerRegistry';
 import { rgba } from '../tokens';
 import { fontStack, pulsePhase } from './kit';
@@ -215,7 +216,9 @@ function candidates(data: DecisionOverlayData, ctx: LayerContext): Layer[] {
       data: placed,
       pickable: true,
       getPosition: (c) => c.position,
-      getText: (c) => `#${c.rank} ${c.callsign} · ${mmss(c.arrivalSec)} min${c.trafficDelaySec >= 20 ? ` (+${mmss(c.trafficDelaySec)} traffic)` : ''}`,
+      getText: (c) => (c.trafficDelaySec >= 20
+        ? t('map.decision.chipTraffic', { rank: c.rank, callsign: c.callsign, time: mmss(c.arrivalSec), delay: mmss(c.trafficDelaySec) })
+        : t('map.decision.chip', { rank: c.rank, callsign: c.callsign, time: mmss(c.arrivalSec) })),
       getSize: 11,
       sizeUnits: 'pixels',
       getPixelOffset: (c) => [0, -34 - (stack.get(c.unitRef) ?? 0) * 22],

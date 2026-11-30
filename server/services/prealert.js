@@ -15,12 +15,14 @@
  *                 what to have ready (resus bay, cath lab, stroke team, trauma team…).
  *   ACKNOWLEDGED  the department confirms and names the bay. There is no live hospital
  *                 integration in the trial, so the acknowledgement is SIMULATED and every
- *                 record of it says so.
+ *                 record of it says so. With the department's own app open (app/hospital),
+ *                 a person answers instead and names the bay; the simulated answer is only
+ *                 the fallback if nobody does.
  *
  * Written where every screen already reads: the incident timeline (the live feed, the
  * console's AI log, the crew's job, the report), the patient record (`prealert_sent_at`,
- * `prealert_ack_at`), the kept AI log for replay, and pushed to `hospital:<ref>` for the
- * hospital screen the trial does not have yet.
+ * `prealert_ack_at`), the kept AI log for replay, and the hospital app's board through
+ * services/partners.js, pushed to `hospital:<ref>`.
  */
 
 import { pool, one } from '../lib/db.js';
@@ -29,30 +31,12 @@ import { logger } from '../lib/logger.js';
 import { nowIso } from '../lib/clock.js';
 import * as incidents from '../repos/incidents.js';
 import * as fanout from '../realtime/fanout.js';
-import { emitTo, room } from '../realtime/index.js';
+import { emitTo, hospitalAppOnline, room } from '../realtime/index.js';
 import { TRIAL_CREWS } from '../data/reference/crews.js';
 import { kindLabel } from './alerts.js';
 import * as eta from './eta.js';
 import * as vitals from './vitals.js';
-
-/** What the department should have ready, by what the crew is bringing in. */
-const READY = {
-  cardiac_arrest: ['Resuscitation bay', 'Post-arrest (ROSC) team', 'Airway and ventilator'],
-  cardiac: ['12-lead ECG on arrival', 'Cath-lab alert if STEMI is confirmed', 'Cardiology on call'],
-  stroke: ['Stroke team', 'CT scanner on arrival', 'Thrombolysis pathway'],
-  respiratory: ['Resuscitation bay', 'Oxygen and airway support', 'Nebuliser / NIV'],
-  rta: ['Trauma team', 'Resuscitation bay', 'CT / FAST scan'],
-  trauma_fall: ['Trauma team', 'Spinal precautions', 'X-ray / CT'],
-  workplace_injury: ['Trauma assessment', 'X-ray'],
-  heat_illness: ['Active cooling', 'Electrolytes and IV fluids'],
-  obstetric: ['Obstetric team', 'Labour ward notified', 'Neonatal team on standby'],
-  paediatric: ['Paediatric emergency team', 'Paediatric resus trolley'],
-  drowning: ['Resuscitation bay', 'Airway and ventilator'],
-  burns: ['Burns dressing and fluids', 'Plastic surgery on call'],
-  fire_related: ['Smoke-inhalation airway assessment', 'Burns dressing and fluids'],
-  mass_casualty: ['Major incident plan', 'Trauma teams', 'Surge capacity'],
-};
-const BY_PRIORITY = { P1: ['Resuscitation bay'], P2: ['Majors cubicle'], P3: ['ED triage'], P4: ['ED triage'] };
+import * as partners from './partners.js';
 
 const PREALERT = Object.freeze({ kind: 'system', ref: 'AI-PREALERT' });
 
@@ -63,6 +47,9 @@ const ackTimers = new Set();
 const mins = (sec) => Math.max(1, Math.round((sec ?? 0) / 60));
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
 const rand = (a, b) => a + Math.random() * (b - a);
+
+/** With the department's app open, how long a person has before the simulated answer stands in. */
+const HUMAN_ACK_WINDOW_MS = 75_000;
 
 export function wirePrealerts() {
   bus.on('assignment:update', (p) => {
@@ -113,7 +100,7 @@ async function send(asgRef) {
   const trend = v?.analysis?.value ?? null;
 
   const ready = [...new Set([
-    ...(READY[r.kind] ?? BY_PRIORITY[r.priority] ?? ['ED triage']),
+    ...partners.readyFor(r.kind, r.priority),
     ...(trend?.prepare ?? []),
   ])].slice(0, 5);
   const lead = TRIAL_CREWS[r.unit_ref]?.crew?.find((c) => c.role === 'lead') ?? null;
@@ -145,7 +132,8 @@ async function send(asgRef) {
     ready,
     crewLead: lead ? `${lead.name}, ${lead.title}` : null,
     edLoadPct: occ,
-    channel: 'Simulated hospital link — no live ED integration in the trial',
+    channel: hospitalAppOnline(r.h_ref) ? 'ERSS hospital app' : 'Simulated hospital link — no live ED integration in the trial',
+    crewPhoneUnit: r.unit_ref,
   };
 
   const label = `Pre-alert sent to ${r.h_name} ED — ${r.priority} ${kindLabel(r.kind).toLowerCase()}, ETA ${mins(etaSec)} min (${clock(etaAt)}) · ${ready[0]}`;
@@ -169,6 +157,7 @@ async function send(asgRef) {
     meta: message,
   });
 
+  await partners.hospitalPrealerted({ incidentId: r.inc_id, hospitalId: r.h_id, hospitalName: r.h_name, assignmentRef: asgRef, message });
   emitTo(room.hospital(r.h_ref), 'hospital:prealert', message);
   fanout.notify([room.consoleFleet, room.unit(r.unit_ref)], {
     level: 'info',
@@ -177,30 +166,56 @@ async function send(asgRef) {
   });
   logger.info({ incident: r.inc_ref, hospital: r.h_ref, etaSec }, '[prealert] sent');
 
-  // The department's answer — SIMULATED: there is no hospital system on the other end.
+  // The department's answer. A person with the app open has time to give it. Otherwise it is
+  // SIMULATED: there is no hospital system on the other end, and the record says so.
   const bay = ready[0].toLowerCase().includes('resus') ? `Resus bay ${Math.ceil(rand(0, 4))}` : `${ready[0]} — cubicle ${Math.ceil(rand(0, 12))}`;
+  const wait = hospitalAppOnline(r.h_ref) ? HUMAN_ACK_WINDOW_MS : rand(6, 11) * 1000;
   const timer = setTimeout(() => {
     ackTimers.delete(timer);
     void acknowledge(r, asgRef, patientId, bay).catch((err) => logger.warn({ err: err.message }, '[prealert] ack failed'));
-  }, rand(6, 11) * 1000);
+  }, wait);
   timer.unref?.();
   ackTimers.add(timer);
 }
 
-async function acknowledge(r, asgRef, patientId, bay) {
+async function acknowledge(r, asgRef, patientId, bay, { actorRef = null } = {}) {
   const still = await one(`SELECT state FROM incidents WHERE id = $1`, [r.inc_id]);
   if (!still) return;
+  const alert = await partners.hospitalAlertForAssignment(asgRef);
+  if (alert?.acknowledged_at) return;   // a person got there first
+  const simulated = !actorRef;
   await pool.query('UPDATE patients SET prealert_ack_at = now() WHERE id = $1', [patientId]);
-  const label = `${r.h_name} ED acknowledged the pre-alert — ${bay} ready (simulated hospital response)`;
+  const label = `${r.h_name} ED acknowledged the pre-alert — ${bay} ready${simulated ? ' (simulated hospital response)' : ' · hospital app'}`;
   const row = await incidents.insertTimeline(pool, r.inc_id, {
-    ts: nowIso(), stage: 'prealert_ack', label, actorKind: 'system', actorId: `${r.h_ref}-ED`, agencyCode: 'DCAS',
-    detail: { hospitalRef: r.h_ref, assignmentRef: asgRef, bay, simulated: true },
+    ts: nowIso(), stage: 'prealert_ack', label, actorKind: simulated ? 'system' : 'agency', actorId: actorRef ?? `${r.h_ref}-ED`, agencyCode: 'DCAS',
+    detail: { hospitalRef: r.h_ref, assignmentRef: asgRef, bay, simulated },
   });
   fanout.incidentTimeline(r.inc_ref, row);
   await keep(r.inc_id, `prealert-ack:${asgRef}`, {
-    title: `${r.h_name} ED acknowledged · ${bay}`, detail: 'Simulated hospital response — the trial has no live ED link.', tone: 'good', items: [], meta: { bay, simulated: true },
+    title: `${r.h_name} ED acknowledged · ${bay}`,
+    detail: simulated ? 'Simulated hospital response — the trial has no live ED link.' : 'Answered in the hospital app.',
+    tone: 'good', items: [], meta: { bay, simulated },
   });
-  fanout.notify([room.consoleFleet, room.unit(r.unit_ref)], { level: 'success', title: `${r.h_name} ED is ready`, body: `${bay} — pre-alert acknowledged (simulated)` });
+  if (alert) await partners.hospitalAcknowledged(alert.ref, { bay, actorRef: actorRef ?? `${r.h_ref}-ED`, simulated });
+  fanout.notify([room.consoleFleet, room.unit(r.unit_ref)], { level: 'success', title: `${r.h_name} ED is ready`, body: `${bay} — pre-alert acknowledged${simulated ? ' (simulated)' : ''}` });
+}
+
+/**
+ * The department answers in its own app. A heads-up is only noted: nobody is on the way yet.
+ * A pre-alert is the real thing: the patient record, the timeline and the crew all hear of it.
+ */
+export async function acknowledgeFromHospital(alert, { bay, actor }) {
+  if (alert.state === 'heads_up' || !alert.assignmentRef) {
+    return partners.hospitalAcknowledged(alert.ref, { bay: null, actorRef: actor.ref, simulated: false });
+  }
+  const r = await one(
+    `SELECT a.ref AS asg_ref, u.ref AS unit_ref, i.id AS inc_id, i.ref AS inc_ref, i.chief_complaint, i.run_id, h.ref AS h_ref, h.name AS h_name
+       FROM assignments a JOIN units u ON u.id = a.unit_id JOIN incidents i ON i.id = a.incident_id JOIN hospitals h ON h.id = a.hospital_id
+      WHERE a.ref = $1`, [alert.assignmentRef]);
+  if (!r) return alert;
+  const patientId = await vitals.ensurePatient(r.inc_id, { chiefComplaint: r.chief_complaint, runId: r.run_id });
+  await acknowledge(r, r.asg_ref, patientId, bay ?? 'ED team ready', { actorRef: actor.ref });
+  return partners.byRef(alert.ref);
 }
 
 /** Into the kept AI log, beside the dispatch reasoning (services/aiLog.js reads it back). */

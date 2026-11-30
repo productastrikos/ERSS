@@ -13,6 +13,7 @@ import { responsesLayer } from './responses';
 import { unitsLayer } from './units';
 import { incidentsLayer } from './incidents';
 import { liveResponseLayer } from './liveResponse';
+import { partnersLayer } from './partners';
 import { decisionLayer } from './decision';
 import { buildingsLayer } from './buildings';
 import { coverageLayer } from './coverage';
@@ -37,6 +38,7 @@ export { incidentsLayer } from './incidents';
 export { decisionLayer, EMPTY_DECISION, type DecisionOverlayData, type DecisionCandidateMark } from './decision';
 export { unitsLayer } from './units';
 export { liveResponseLayer } from './liveResponse';
+export { partnersLayer, EMPTY_PARTNERS, type PartnersLayerData } from './partners';
 export type { LiveResponseData, LiveResponse, LiveAlert } from './liveResponse';
 export { buildingsLayer } from './buildings';
 export { zonesLayer } from './zones';
@@ -71,7 +73,7 @@ export const OPERATIONAL_LAYERS: LayerDescriptor[] = [liveResponseLayer, inciden
  * risk surface underneath a live call is noise at the moment it matters.
  */
 export const LIVE_OPS_LAYERS: LayerDescriptor[] = [
-  liveResponseLayer, decisionLayer, unitsLayer, incidentsLayer, hospitalsLayer, stationsLayer, zonesLayer, buildingsLayer,
+  liveResponseLayer, partnersLayer, decisionLayer, unitsLayer, incidentsLayer, hospitalsLayer, stationsLayer, zonesLayer, buildingsLayer,
   // Road watch is not a second map. The junction signals, the corridor congestion and the
   // camera estate are LAYERS on the one operations map — the same picture the Dashboard
   // and the wall view already show. A separate page would mean two answers to "what is

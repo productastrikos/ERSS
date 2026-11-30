@@ -27,7 +27,7 @@ import type { FilterOptions } from '../../lib/types';
 import { SOURCE_LABEL, UNIT_KIND_LABEL, count as fmtCount } from '../../lib/format';
 import {
   type ChartFilters, type Tri, type Interval,
-  DOW_LABELS, HOUR_BANDS, WINDOW_PRESETS,
+  DOW_KEYS, HOUR_BANDS, WINDOW_PRESETS,
   activeChips, clearKey, resetFilters, setFilters, useFilters, windowDays,
 } from '../../lib/filters';
 import { kindLabel, labelFor, titleCase, useFilterOptions } from './actions';
@@ -229,10 +229,10 @@ function AllFilters({ f, opts, hidden, onClose }: {
           <div className="ffield">
             <span className="ffield__label">{t('filter.dow')}</span>
             <div className="ffield__toggles">
-              {DOW_LABELS.map((label, d) => (
-                <button type="button" key={label} aria-pressed={f.dow.includes(d)}
+              {DOW_KEYS.map((key, d) => (
+                <button type="button" key={key} aria-pressed={f.dow.includes(d)}
                         onClick={() => setFilters({ dow: f.dow.includes(d) ? f.dow.filter((x) => x !== d) : [...f.dow, d].sort() })}>
-                  {label}
+                  {t(key)}
                 </button>
               ))}
             </div>
@@ -257,7 +257,7 @@ function AllFilters({ f, opts, hidden, onClose }: {
                         onClick={() => setFilters(f.hourFrom === b.from && f.hourTo === b.to
                           ? { hourFrom: null, hourTo: null }
                           : { hourFrom: b.from, hourTo: b.to })}>
-                  {b.label}
+                  {t(b.label)}
                 </button>
               ))}
             </div>
@@ -437,10 +437,10 @@ function BandField({ label, min, max, lo, hi, step = 1, help, onChange }: {
       <span className="ffield__label">{label}</span>
       <div className="ffield__band">
         <input type="number" min={lo} max={hi} step={step} value={min ?? ''} placeholder={String(lo)}
-               aria-label={`${label} minimum`} onChange={(e) => onChange(num(e.target.value), max)} />
+               aria-label={t('filter.minLabel', { label })} onChange={(e) => onChange(num(e.target.value), max)} />
         <span aria-hidden>–</span>
         <input type="number" min={lo} max={hi} step={step} value={max ?? ''} placeholder={String(hi)}
-               aria-label={`${label} maximum`} onChange={(e) => onChange(min, num(e.target.value))} />
+               aria-label={t('filter.maxLabel', { label })} onChange={(e) => onChange(min, num(e.target.value))} />
         {(min != null || max != null) && (
           <button type="button" className="ffield__clear" title={t('filter.clear')} onClick={() => onChange(null, null)}>
             <X aria-hidden />

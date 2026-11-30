@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, BrainCircuit, CheckCircle2, Clapperboard, Locate, Maximize2, Minimize2, Mountain, Navigation, Play, Radio, Satellite, SkipForward, Smartphone, Square, TrafficCone } from 'lucide-react';
+import { Box, BrainCircuit, CheckCircle2, Clapperboard, Locate, Maximize2, Minimize2, Mountain, Navigation, Play, Radio, Satellite, SkipForward, Siren, Smartphone, Square, TrafficCone } from 'lucide-react';
 import { t } from '../../../lib/i18n';
 import { setBasemap, useBasemap } from '../../../lib/stores/basemap';
 import { availableBasemaps } from '../basemaps';
@@ -39,6 +39,7 @@ import { useMapFocus } from '../useMapFocus';
 import { setFollow, setLayerData, setVisible, useMapView, type MapSelection } from '../layerRegistry';
 import { EMPTY_DECISION, unitPoints, type DecisionOverlayData } from '../layers';
 import type { LiveResponse } from '../layers/liveResponse';
+import type { MajorIncident } from '../../../lib/types';
 import { openDetail } from '../../../lib/stores/detail';
 import { useDecisionTrace, usePreview, wireDecisionFeed } from '../../../lib/stores/decisions';
 import { pauseDirector, resumeDirector } from '../../../lib/stores/director';
@@ -49,11 +50,14 @@ import { useBoot } from '../../../lib/stores/session';
 import { useFleet } from '../../../lib/stores/fleet';
 import { useQueue } from '../../../lib/stores/incidents';
 import { useCameras, useDetections, useSim } from '../../../lib/stores/live';
+import { useClusters, usePartnerVehicles } from '../../../lib/stores/partners';
 import { useCan } from '../../../lib/stores/session';
 import { useNow } from '../../../lib/stores/now';
 import { api } from '../../../lib/api';
 import { toast } from '../../../lib/stores/toast';
-import { IncidentCctvPopup } from '../popups/IncidentCctvPopup';
+import { CctvFeedWall, IncidentCctvPopup } from '../popups/IncidentCctvPopup';
+import { LiveCallCard } from './LiveCallCard';
+import { LiveDock } from './LiveDock';
 import { roadWatch } from './roadWatch';
 import { useLiveOps, type LiveOpsModel } from './useLiveOps';
 import { liveMotion, wireLiveMotion } from './liveMotion';
@@ -71,6 +75,9 @@ export interface LiveOpsMapProps {
   className?: string;
 }
 
+/** A person-down feed nobody dispatched to is still not kept up past this. */
+const FEED_MAX_MS = 3 * 60_000;
+
 export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRail = false, className = '' }: LiveOpsMapProps) {
   // The same live picture every other panel shows, from the first frame. A clean start is
   // "Restart PoC", which resets every screen at once — the map never hides what the
@@ -81,6 +88,8 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
   const boot = useBoot();
   const cameras = useCameras();
   const detections = useDetections().items;
+  const clusters = useClusters();
+  const partnerVehicles = usePartnerVehicles();
   const mapRef = useRef<MapCanvasHandle>(null);
   const focus = useMapFocus(mapRef);
   const view = useMapView(liveOpsMap);
@@ -92,6 +101,9 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
 
   // ── Feed the layers ────────────────────────────────────────────────────────
   useEffect(() => { setLayerData(liveOpsMap, 'live', live); }, [live]);
+
+  // Fire engines, patrols and the ring around a major incident.
+  useEffect(() => { setLayerData(liveOpsMap, 'partners', { vehicles: partnerVehicles, clusters }); }, [partnerVehicles, clusters]);
 
   // Where each ambulance is BETWEEN fixes: dead-reckoned along its road at its reported
   // speed, so it drives rather than hops, and a camera riding with it moves at its pace.
@@ -190,7 +202,11 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
   }, [chasing, startChase]);
 
   // ── The director: the map follows each new incident by itself ──────────────
-  const director = useIncidentDirector({ live, focus, mapRef, is3D, startChase, releaseChase, frameAll, chasing });
+  // On the dashboard the map is a card a few hundred pixels tall: a feed or the call card
+  // inside it is cut off by its edges. There they float in a dock over the page instead
+  // (LiveDock), and the map needs no room kept for them.
+  const docked = variant === 'embedded';
+  const director = useIncidentDirector({ live, focus, mapRef, is3D, startChase, releaseChase, frameAll, chasing, feedInset: docked ? 0 : undefined });
   const preview = usePreview(director.ref);
 
   // The AI log's steps, read here purely to mirror the CURRENTLY ACTIVE one on the map —
@@ -223,13 +239,25 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
 
   // The CCTV feed that raised this incident, shown on the map itself while the AI is
   // deciding — gone the moment a job is sent, so it never lingers through the response.
-  // A person can also dismiss it early; that only holds until the NEXT incident (keyed by
-  // detection id), so the next camera alert still shows its own feed.
-  const activeDetection = director.phase === 'deciding'
-    ? detections.find((d) => d.incidentRef === director.ref && d.cameras.length > 0) ?? null
-    : null;
-  const [dismissedCctv, setDismissedCctv] = useState<string | null>(null);
-  const showCctv = activeDetection && activeDetection.id !== dismissedCctv;
+  // A person can also dismiss it early; that only holds for that detection (keyed by id),
+  // so the next camera alert still shows its own feed.
+  //
+  // A person down is shown from the detection's FIRST second, not once the incident exists:
+  // the room watches the fall and the stillness being counted. Every one of them at once —
+  // two emergencies in two places are two feeds, each at its own camera.
+  const [dismissedCctv, setDismissedCctv] = useState<ReadonlySet<string>>(new Set());
+  const sentFor = useMemo(() => new Set(live.responses.map((r) => r.incidentRef)), [live.responses]);
+  const now = useNow();
+  // Oldest first, so two feeds keep their places as their stages update.
+  const feeds = detections.slice().sort((a, b) => a.detectedAt.localeCompare(b.detectedAt)).filter((d) => {
+    if (!d.cameras.length || dismissedCctv.has(d.id)) return false;
+    if (d.hold) {
+      return !(d.incidentRef && sentFor.has(d.incidentRef))
+        && now - Date.parse(d.detectedAt) < FEED_MAX_MS;
+    }
+    return director.phase === 'deciding' && d.incidentRef === director.ref;
+  });
+  const dismissFeed = useCallback((id: string) => setDismissedCctv((s) => new Set(s).add(id)), []);
 
   /** A click on the map opens what was clicked in the detail panel — no popup bubble. */
   const onSelect = useCallback((sel: MapSelection | null) => {
@@ -255,13 +283,15 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
 
   return (
     <div className={`liveops liveops--${variant} ${className}`}>
-      <MapCanvas view={liveOpsMap} ref={mapRef} camera={is3D ? CAMERA_3D : CAMERA_2D} onSelect={onSelect} popups={false}>
+      <MapCanvas view={liveOpsMap} ref={mapRef} camera={is3D ? CAMERA_3D : CAMERA_2D} onSelect={onSelect} popups={false} basemapToggle={false}>
         {/* Top left: what is happening, in four numbers — and what the AI is doing now. */}
         <div className="map-control map-control--top-left liveops__top-left">
           <LiveTicker live={live} onShowAll={frameAll} />
-          <DirectorChip phase={director.phase} paused={director.paused} live={live} incidentRef={director.ref}
-                        weighing={preview?.status === 'thinking'} candidates={preview?.candidates.length ?? 0} />
+          <DirectorChip phase={director.phase} paused={director.paused} live={live} incidentRef={director.ref} concurrent={director.concurrent}
+                        weighing={preview?.status === 'thinking'} candidates={preview?.candidates.length ?? 0}
+                        cluster={director.cluster} />
           <DemoChip />
+          {!docked && <LiveCallCard />}
         </div>
 
         {/* Top right: the view controls. */}
@@ -309,10 +339,11 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
           <RideAlong response={ridden} kmh={riddenKmh != null ? riddenKmh * 3.6 : null} onRelease={() => { pauseDirector(); setFollow(liveOpsMap, null); }} />
         )}
 
-        {activeDetection && showCctv && (
-          <IncidentCctvPopup mapRef={mapRef} detection={activeDetection}
-                              onClose={() => setDismissedCctv(activeDetection.id)} />
+        {docked && <LiveDock feeds={feeds} onClose={dismissFeed} />}
+        {!docked && feeds.length === 1 && (
+          <IncidentCctvPopup key={feeds[0].id} mapRef={mapRef} detection={feeds[0]} onClose={() => dismissFeed(feeds[0].id)} />
         )}
+        {!docked && feeds.length > 1 && <CctvFeedWall detections={feeds} onClose={dismissFeed} />}
 
         <div className="map-control map-control--bottom-left">
           <Legend view={liveOpsMap} defaultOpen={false} />
@@ -354,23 +385,29 @@ const km = (m: number | null | undefined) => (m == null ? '—' : `${(Math.max(0
  * The director's state, always in the same place: which step of which incident the map is
  * showing, and — when a person has taken the camera — the one button that hands it back.
  */
-function DirectorChip({ phase, paused, live, incidentRef, weighing, candidates }: {
+function DirectorChip({ phase, paused, live, incidentRef, weighing, candidates, cluster, concurrent }: {
   phase: DirectorPhase; paused: boolean; live: LiveOpsModel; incidentRef: string | null; weighing: boolean; candidates: number;
+  cluster: MajorIncident | null; concurrent: number;
 }) {
   if (!incidentRef || phase === 'idle' || phase === 'gone') return null;
   const r = live.responses.find((x) => x.incidentRef === incidentRef);
   const hospital = r?.hospital?.name ?? 'hospital';
-  const text = phase === 'deciding'
+  const text = phase === 'cluster' && cluster
+    ? t(cluster.closedAt ? 'liveops.director.clusterClosed' : 'liveops.director.cluster', { n: cluster.incidentCount, units: cluster.ambulancesActive, patients: cluster.patients })
+    : phase === 'deciding'
     ? (weighing || !candidates ? t('liveops.director.thinking') : t('liveops.director.weighing', { n: candidates }))
     : phase === 'dispatched' ? t('liveops.director.dispatched', { unit: r?.callsign ?? '' })
       : phase === 'following' ? t('liveops.director.following', { unit: r?.callsign ?? '' })
         : phase === 'transporting' ? t('liveops.director.transporting', { unit: r?.callsign ?? '', hospital })
           : phase === 'handover' ? t('liveops.director.handover', { unit: r?.callsign ?? '', hospital })
             : t('liveops.director.arrived', { unit: r?.callsign ?? '' });
+  // Two at once: the camera holds both, and says how many crews are already rolling.
+  const sent = live.responses.filter((x) => x.leg === 'scene').length;
+  const shown = concurrent >= 2 ? t('liveops.director.concurrent', { n: concurrent, sent }) : text;
   return (
     <div className={`liveops__director is-${phase}${paused ? ' is-paused' : ''}`} role="status" aria-live="polite">
       <BrainCircuit aria-hidden />
-      <span className="liveops__director-text">{text}</span>
+      <span className="liveops__director-text">{shown}</span>
       {paused && (
         <button type="button" className="liveops__director-resume" onClick={resumeDirector} title={t('liveops.director.resumeHelp')}>
           <Play aria-hidden /> {t('liveops.director.resume')}
@@ -402,26 +439,30 @@ function DemoChip() {
   const phoneDemo = waiting && !!s.heldForPhones;
   const left = s.nextAt && !blocked ? Math.max(0, Math.ceil((Date.parse(s.nextAt) - now) / 1000)) : null;
   const clockText = left == null ? '' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  const go = () => {
+  // The major-incident scenario, on demand: the one thing a room usually asks to see next.
+  const major = s.scenarios.find((x) => x.group) ?? null;
+  const go = (scenario?: string) => {
     setBusy(true);
-    api.sim.next()
+    api.sim.next(scenario)
       .catch((err: Error) => toast({ level: 'warning', title: err.message }))
       .finally(() => setBusy(false));
   };
   return (
     <div className={`demochip${s.phase === 'finished' && !phoneDemo ? ' is-finished' : ''}${phoneDemo ? ' is-phones' : ''}`} role="status"
          title={phoneDemo ? t('liveops.demo.phonesHint') : waiting ? undefined : t('liveops.demo.running')}>
-      {phoneDemo ? <Smartphone aria-hidden /> : s.phase === 'finished' ? <CheckCircle2 aria-hidden /> : <Clapperboard aria-hidden />}
+      {s.group && !waiting ? <Siren aria-hidden /> : phoneDemo ? <Smartphone aria-hidden /> : s.phase === 'finished' ? <CheckCircle2 aria-hidden /> : <Clapperboard aria-hidden />}
+      {/* Picked from the menu, the sequence's position means nothing to the room — and would
+          not match the menu's own numbering. */}
       {s.index >= 0 && !waiting && (
-        <span className="demochip__step">{t('liveops.demo.label', { n: s.index + 1, total: s.total })}</span>
+        <span className="demochip__step">{s.manual ? t('liveops.demo.labelManual') : t('liveops.demo.label', { n: s.index + 1, total: s.total })}</span>
       )}
-      {!waiting && <span className="demochip__text">{s.short}</span>}
+      {!waiting && <span className="demochip__text">{s.id && t(`demo.short.${s.id}`) !== `demo.short.${s.id}` ? t(`demo.short.${s.id}`) : s.short}</span>}
       {phoneDemo && (
         <>
           <span className="demochip__text">{t(s.phones?.citizens ? 'liveops.demo.phones' : 'liveops.demo.phonesCrew')}</span>
           {blocked && <span className="demochip__sub">{t('liveops.demo.blocked')}</span>}
           {canControl && !blocked && (
-            <button type="button" className="demochip__go" onClick={go} disabled={busy} title={t('liveops.demo.nextReady', { title: s.next.short })}>
+            <button type="button" className="demochip__go" onClick={() => go()} disabled={busy} title={t('liveops.demo.nextReady', { title: s.next.short })}>
               <SkipForward aria-hidden /> {t('liveops.demo.startNow')}
             </button>
           )}
@@ -434,8 +475,13 @@ function DemoChip() {
           {left != null && <span className="demochip__sub">{clockText}</span>}
           {blocked && <span className="demochip__sub">{t('liveops.demo.blocked')}</span>}
           {canControl && !blocked && (
-            <button type="button" className="demochip__go" onClick={go} disabled={busy}>
+            <button type="button" className="demochip__go" onClick={() => go()} disabled={busy}>
               <SkipForward aria-hidden /> {t('liveops.demo.startNow')}
+            </button>
+          )}
+          {canControl && !blocked && major && (
+            <button type="button" className="demochip__go demochip__go--major" onClick={() => go(major.id)} disabled={busy} title={major.title}>
+              <Siren aria-hidden /> {t('liveops.demo.major')}
             </button>
           )}
         </>
@@ -484,7 +530,7 @@ function RideAlong({ response: r, kmh, onRelease }: { response: LiveResponse; km
         <div>
           <span>{toHospital ? t('liveops.ride.toHospital') : t('liveops.ride.eta')}</span>
           <strong className={r.etaSec != null && r.etaSec < 0 ? 'is-bad' : ''}>
-            {toHospital ? (r.hospital?.name ?? '—') : r.etaSec == null ? '—' : <>{clock(r.etaSec)}<small> min</small></>}
+            {toHospital ? (r.hospital?.name ?? '—') : r.etaSec == null ? '—' : <>{clock(r.etaSec)}<small> {t('unit.min')}</small></>}
           </strong>
         </div>
         <div><span>{t('liveops.ride.toGo')}</span><strong>{km(r.remainingM)}</strong></div>

@@ -6,6 +6,8 @@
  * Every number rendered by this module carries a unit. Every timestamp carries GST.
  */
 
+import { t, dateLocale } from './i18n';
+
 const TZ = 'Asia/Dubai';
 
 // ── Durations ────────────────────────────────────────────────────────────────
@@ -30,7 +32,7 @@ export function duration(sec: number | null | undefined): string {
  */
 export function durationUnit(sec: number | null | undefined): string {
   if (sec == null || !Number.isFinite(sec)) return '';
-  return Math.max(0, Math.round(sec)) >= 3600 ? 'h' : 'min';
+  return Math.max(0, Math.round(sec)) >= 3600 ? t('unit.hour') : t('unit.min');
 }
 
 /** 252 → "4:12 min". `duration` with its unit, for anywhere a figure stands alone. */
@@ -43,12 +45,13 @@ export function durationWithUnit(sec: number | null | undefined): string {
 export function durationLong(sec: number | null | undefined): string {
   if (sec == null || !Number.isFinite(sec)) return '—';
   const s = Math.max(0, Math.round(sec));
-  if (s < 60) return `${s}s`;
+  const uh = t('unit.hShort'); const um = t('unit.mShort'); const us = t('unit.sShort');
+  if (s < 60) return `${s}${us}`;
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const r = s % 60;
-  if (h > 0) return r ? `${h}h ${m}m` : `${h}h ${m}m`;
-  return r ? `${m}m ${r}s` : `${m}m`;
+  if (h > 0) return `${h}${uh} ${m}${um}`;
+  return r ? `${m}${um} ${r}${us}` : `${m}${um}`;
 }
 
 /** Signed delta, for "12s faster than baseline". */
@@ -68,42 +71,43 @@ export function elapsedSec(fromIso: string | null | undefined, nowMs = Date.now(
 
 // ── Time ─────────────────────────────────────────────────────────────────────
 
-const timeFmt = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ,
-});
-const timeSecFmt = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: TZ,
-});
-const dateFmt = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ,
-});
-const dateTimeFmt = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ,
-});
+// Built on first use, not at import: this module loads before the language is set, and a
+// formatter made then would write English month names whatever the reader chose.
+const fmts = new Map<string, Intl.DateTimeFormat>();
+const fmt = (name: string, opts: Intl.DateTimeFormatOptions) => {
+  const k = `${dateLocale()}|${name}`;
+  let f = fmts.get(k);
+  if (!f) { f = new Intl.DateTimeFormat(dateLocale(), { ...opts, timeZone: TZ }); fmts.set(k, f); }
+  return f;
+};
+const timeFmt = () => fmt('time', { hour: '2-digit', minute: '2-digit', hour12: false });
+const timeSecFmt = () => fmt('timeSec', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const dateFmt = () => fmt('date', { day: '2-digit', month: 'short', year: 'numeric' });
+const dateTimeFmt = () => fmt('dateTime', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
-export const time = (iso: string | null | undefined) => (iso ? timeFmt.format(new Date(iso)) : '—');
-export const timeSec = (iso: string | null | undefined) => (iso ? timeSecFmt.format(new Date(iso)) : '—');
-export const date = (iso: string | null | undefined) => (iso ? dateFmt.format(new Date(iso)) : '—');
-export const dateTime = (iso: string | null | undefined) => (iso ? dateTimeFmt.format(new Date(iso)) : '—');
+export const time = (iso: string | null | undefined) => (iso ? timeFmt().format(new Date(iso)) : '—');
+export const timeSec = (iso: string | null | undefined) => (iso ? timeSecFmt().format(new Date(iso)) : '—');
+export const date = (iso: string | null | undefined) => (iso ? dateFmt().format(new Date(iso)) : '—');
+export const dateTime = (iso: string | null | undefined) => (iso ? dateTimeFmt().format(new Date(iso)) : '—');
 
 /** Always says GST — a control room reading a timestamp must never have to guess. */
-export const timeGst = (iso: string | null | undefined) => (iso ? `${timeSecFmt.format(new Date(iso))} GST` : '—');
+export const timeGst = (iso: string | null | undefined) => (iso ? `${timeSecFmt().format(new Date(iso))} GST` : '—');
 
 export function relative(iso: string | null | undefined, nowMs = Date.now()): string {
   if (!iso) return '—';
   const diff = Math.round((Date.parse(iso) - nowMs) / 1000);
   const abs = Math.abs(diff);
-  if (abs < 45) return diff < 0 ? 'just now' : 'in a moment';
-  if (abs < 3600) return diff < 0 ? `${Math.round(abs / 60)}m ago` : `in ${Math.round(abs / 60)}m`;
-  if (abs < 86400) return diff < 0 ? `${Math.round(abs / 3600)}h ago` : `in ${Math.round(abs / 3600)}h`;
+  if (abs < 45) return diff < 0 ? t('time.justNow') : t('time.inAMoment');
+  if (abs < 3600) return t(diff < 0 ? 'time.minAgo' : 'time.inMin', { n: Math.round(abs / 60) });
+  if (abs < 86400) return t(diff < 0 ? 'time.hAgo' : 'time.inH', { n: Math.round(abs / 3600) });
   return dateTime(iso);
 }
 
 // ── Numbers ──────────────────────────────────────────────────────────────────
 
-const int0 = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
-const dec1 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dec2 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const int0 = new Intl.NumberFormat(dateLocale(), { maximumFractionDigits: 0 });
+const dec1 = new Intl.NumberFormat(dateLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dec2 = new Intl.NumberFormat(dateLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const count = (n: number | null | undefined) => (n == null ? '—' : int0.format(n));
 
@@ -140,7 +144,7 @@ export function distance(metres: number | null | undefined): string {
 
 export function compact(n: number | null | undefined): string {
   if (n == null) return '—';
-  return new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  return new Intl.NumberFormat(dateLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
 
 // ── Domain-specific ──────────────────────────────────────────────────────────
@@ -156,14 +160,14 @@ export function makani(code: string | null | undefined): string {
 /** Floor, spoken the way a crew would. */
 export function floorLabel(floor: number | null | undefined): string {
   if (floor == null) return '';
-  if (floor === 0) return 'Ground';
+  if (floor === 0) return t('floor.ground');
   if (floor < 0) return `B${Math.abs(floor)}`;
-  return `Floor ${floor}`;
+  return t('floor.n', { n: floor });
 }
 
 export function confidence(c: number | null | undefined): string {
-  if (c == null) return 'not enough data';
-  return `${Math.round(c * 100)}% confidence`;
+  if (c == null) return t('collab.notEnough');
+  return t('format.confidencePct', { pct: Math.round(c * 100) });
 }
 
 /** Coordinates, for a field crew reading them aloud over the radio. */
@@ -172,28 +176,39 @@ export function coords(lng: number | null | undefined, lat: number | null | unde
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
-export const UNIT_KIND_LABEL: Record<string, string> = {
-  ALS: 'Advanced Life Support', BLS: 'Basic Life Support', MICU: 'Mobile ICU',
-  MRU: 'Rapid Response Motorcycle', MCU: 'Mass Casualty Unit', SUPERCAR: 'First Responder Supercar',
-  PRV: 'Police Response Vehicle', FIRE: 'Fire Appliance', RESCUE: 'Rescue Unit',
-  MARINE: 'Marine Unit', SUPERVISOR: 'Supervisor', AIR: 'Air Ambulance',
-};
+/**
+ * A label map that reads as plain text but resolves through t() at the moment of lookup.
+ * The table holds i18n KEYS; module-level code never calls t() (the language is not set
+ * yet when this module loads), and every `MAP[code] ?? fallback` call site keeps working.
+ */
+function translated(keyOf: Record<string, string>): Record<string, string> {
+  return new Proxy(keyOf, {
+    get: (target, prop) => (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(target, prop) ? t(target[prop]) : undefined),
+  });
+}
 
-export const UNIT_STATUS_LABEL: Record<string, string> = {
-  off_duty: 'Off duty', available: 'Available', standby: 'Standby', relocating: 'Relocating',
-  assigned: 'Assigned', responding: 'Responding', on_scene: 'On scene',
-  transporting: 'Transporting', at_hospital: 'At hospital', out_of_service: 'Out of service',
-};
+export const UNIT_KIND_LABEL: Record<string, string> = translated({
+  ALS: 'unitkind.ALS', BLS: 'unitkind.BLS', MICU: 'unitkind.MICU',
+  MRU: 'unitkind.MRU', MCU: 'unitkind.MCU', SUPERCAR: 'unitkind.SUPERCAR',
+  PRV: 'unitkind.PRV', FIRE: 'unitkind.FIRE', RESCUE: 'unitkind.RESCUE',
+  MARINE: 'unitkind.MARINE', SUPERVISOR: 'unitkind.SUPERVISOR', AIR: 'unitkind.AIR',
+});
 
-export const INCIDENT_STATE_LABEL: Record<string, string> = {
-  reported: 'Reported', triaged: 'Triaged', dispatched: 'Dispatched', responding: 'Responding',
-  on_scene: 'On scene', transporting: 'Transporting', at_hospital: 'At hospital',
-  resolved_on_scene: 'Resolved on scene', cancelled: 'Cancelled',
-  non_emergency: 'Non-emergency', closed: 'Closed',
-};
+export const UNIT_STATUS_LABEL: Record<string, string> = translated({
+  off_duty: 'fleet.offDuty', available: 'fleet.available', standby: 'fleet.standby', relocating: 'map.legend.unitRelocating',
+  assigned: 'unitstatus.assigned', responding: 'fleet.responding', on_scene: 'fleet.onScene',
+  transporting: 'fleet.transporting', at_hospital: 'responder.atHospital', out_of_service: 'fleet.outOfService',
+});
 
-export const SOURCE_LABEL: Record<string, string> = {
-  call_998: '998 Ambulance', call_999: '999 Police', call_997: '997 Civil Defence',
-  call_996: '996 Coastguard', app_sos: 'App SOS', aed_activation: 'AED activation',
-  cad_feed: 'CAD feed', sensor: 'Sensor', field_unit: 'Field unit', transfer: 'Transfer',
-};
+export const INCIDENT_STATE_LABEL: Record<string, string> = translated({
+  reported: 'incident.reported', triaged: 'incstate.triaged', dispatched: 'incstate.dispatched', responding: 'fleet.responding',
+  on_scene: 'fleet.onScene', transporting: 'fleet.transporting', at_hospital: 'responder.atHospital',
+  resolved_on_scene: 'incstate.resolved_on_scene', cancelled: 'incstate.cancelled',
+  non_emergency: 'kind.non_emergency', closed: 'detail.phase.closed',
+});
+
+export const SOURCE_LABEL: Record<string, string> = translated({
+  call_998: 'source.call_998', call_999: 'source.call_999', call_997: 'source.call_997',
+  call_996: 'source.call_996', app_sos: 'source.app_sos', aed_activation: 'source.aed_activation',
+  cad_feed: 'source.cad_feed', sensor: 'source.sensor', field_unit: 'source.field_unit', transfer: 'source.transfer',
+});

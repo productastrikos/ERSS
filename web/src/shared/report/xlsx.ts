@@ -14,6 +14,7 @@
  */
 
 import type { Workbook, Worksheet, Fill, Font, Borders } from 'exceljs';
+import { t, dateLocale } from '../../lib/i18n';
 import { docPalette, logoImage, mix, type DocPalette } from './brand';
 import { vitalsChartPng } from './chart';
 import type { DocColumn, DocSection, ReportDoc, Tone } from './doc';
@@ -32,11 +33,11 @@ export async function renderXlsx(doc: ReportDoc): Promise<Blob> {
   wb.subject = doc.eyebrow;
   wb.created = new Date(doc.generatedAt);
 
-  const ws = wb.addWorksheet('Report', {
+  const ws = wb.addWorksheet(t('reports.file.sheetReport'), {
     views: [{ showGridLines: false }],
     pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.25 } },
     headerFooter: {
-      oddFooter: `&L&8&"Lato,Bold"Dubai Corporation for Ambulance Services&"Lato,Regular" · ERSS${doc.confidential ? ' · CONFIDENTIAL — patient information' : ''}&R&8Page &P of &N`,
+      oddFooter: `&L&8&"Lato,Bold"${t('reports.file.org')}&"Lato,Regular" · ERSS${doc.confidential ? ` · ${t('reports.file.confidentialXlsx')}` : ''}&R&8${t('reports.file.pageOfCodes')}`,
     },
   });
   ws.columns = WIDTHS.map((width) => ({ width }));
@@ -66,8 +67,8 @@ export async function renderXlsx(doc: ReportDoc): Promise<Blob> {
   r++;
   line(ws, r, doc.subtitle, { name: 'Lato', size: 10, color: { argb: argb(pal.muted) } }, 17);
   r++;
-  const generated = new Date(doc.generatedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
-  line(ws, r, `${doc.ref ? `${doc.ref} · ` : ''}Generated ${generated} GST${doc.generatedBy ? ` by ${doc.generatedBy}` : ''}`, { name: 'Lato', size: 9, italic: true, color: { argb: argb(pal.faint) } }, 15);
+  const generated = new Date(doc.generatedAt).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
+  line(ws, r, `${doc.ref ? `${doc.ref} · ` : ''}${doc.generatedBy ? t('reports.file.generatedBy', { time: generated, name: doc.generatedBy }) : t('reports.file.generated', { time: generated })}`, { name: 'Lato', size: 9, italic: true, color: { argb: argb(pal.faint) } }, 15);
   r += 2;
 
   // ── Sections ──────────────────────────────────────────────────────────────
@@ -123,30 +124,30 @@ export async function renderXlsx(doc: ReportDoc): Promise<Blob> {
       }
     },
     table: (s) => {
-      const t = s as Extract<DocSection, { kind: 'table' }>;
-      sectionBar(t.title);
-      if (!t.rows.length) { textRow('No rows.', S.faint); return; }
-      const spans = spread(t.columns);
+      const tb = s as Extract<DocSection, { kind: 'table' }>;
+      sectionBar(tb.title);
+      if (!tb.rows.length) { textRow(t('reports.file.noRows'), S.faint); return; }
+      const spans = spread(tb.columns);
       spans.forEach(([from, to], i) => {
         if (to > from) ws.mergeCells(r, from, r, to);
         const c = ws.getCell(r, from);
-        c.value = t.columns[i].label;
+        c.value = tb.columns[i].label;
         c.font = S.head;
         c.fill = solid(pal.blueTint);
-        c.alignment = { vertical: 'middle', horizontal: t.columns[i].align ?? 'left', wrapText: true };
+        c.alignment = { vertical: 'middle', horizontal: tb.columns[i].align ?? 'left', wrapText: true };
         c.border = S.border;
       });
       ws.getRow(r).height = 19;
       r++;
-      t.rows.forEach((row, k) => {
+      tb.rows.forEach((row, k) => {
         let h = 15;
         spans.forEach(([from, to], i) => {
           if (to > from) ws.mergeCells(r, from, r, to);
           const c = ws.getCell(r, from);
-          const value = row[t.columns[i].key];
+          const value = row[tb.columns[i].key];
           c.value = value ?? '';
-          c.font = i === 0 && t.tones?.[k] ? { ...S.body, bold: true, color: { argb: argb(toneHex(t.tones[k])) } } : S.body;
-          c.alignment = { vertical: 'top', wrapText: true, horizontal: t.columns[i].align ?? 'left' };
+          c.font = i === 0 && tb.tones?.[k] ? { ...S.body, bold: true, color: { argb: argb(toneHex(tb.tones[k])) } } : S.body;
+          c.alignment = { vertical: 'top', wrapText: true, horizontal: tb.columns[i].align ?? 'left' };
           c.border = S.border;
           if (k % 2) c.fill = solid(pal.zebra);
           const chars = WIDTHS.slice(from - 1, to).reduce((a, b) => a + b, 0) * 1.15;
@@ -155,7 +156,7 @@ export async function renderXlsx(doc: ReportDoc): Promise<Blob> {
         ws.getRow(r).height = h;
         r++;
       });
-      if (t.note) textRow(t.note, S.faint);
+      if (tb.note) textRow(tb.note, S.faint);
     },
     findings: (s) => {
       const f = s as Extract<DocSection, { kind: 'findings' }>;
@@ -202,7 +203,7 @@ export async function renderXlsx(doc: ReportDoc): Promise<Blob> {
   // ── Data sheets ───────────────────────────────────────────────────────────
   const tables = doc.sections.filter((s): s is Extract<DocSection, { kind: 'table' }> => s.kind === 'table');
   const sheets = doc.kind === 'table' && tables[0]
-    ? [{ name: 'Data', columns: tables[0].columns, rows: tables[0].rows }, ...doc.sheets]
+    ? [{ name: t('reports.file.sheetData'), columns: tables[0].columns, rows: tables[0].rows }, ...doc.sheets]
     : doc.sheets;
   for (const sheet of sheets) dataSheet(wb, sheet.name, sheet.columns, sheet.rows, pal, S);
 
@@ -260,11 +261,11 @@ function dataSheet(wb: Workbook, name: string, columns: DocColumn[], rows: Array
   const ws = wb.addWorksheet(name.slice(0, 31), { views: [{ state: 'frozen', ySplit: 2 }] });
   ws.columns = columns.map((c) => ({ key: c.key, width: Math.min(70, Math.max(12, c.label.length + 4, ...rows.slice(0, 200).map((r) => String(r[c.key] ?? '').length + 2))) }));
   ws.mergeCells(1, 1, 1, Math.max(1, columns.length));
-  const t = ws.getCell(1, 1);
-  t.value = `${name} — Dubai Corporation for Ambulance Services · ERSS`;
-  t.font = { name: 'Lexend Deca', size: 11, bold: true, color: { argb: argb(pal.paper) } };
-  t.fill = solid(pal.blue);
-  t.alignment = { vertical: 'middle', indent: 1 };
+  const title = ws.getCell(1, 1);
+  title.value = `${name} — ${t('reports.file.org')} · ERSS`;
+  title.font = { name: 'Lexend Deca', size: 11, bold: true, color: { argb: argb(pal.paper) } };
+  title.fill = solid(pal.blue);
+  title.alignment = { vertical: 'middle', indent: 1 };
   ws.getRow(1).height = 22;
   const head = ws.getRow(2);
   columns.forEach((c, i) => {

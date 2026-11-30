@@ -10,10 +10,12 @@
 
 import { useEffect } from 'react';
 import { createStore, useStore } from './createStore';
+import { wirePartnerFeeds } from './partners';
 import { api, ApiError } from '../api';
 import { onResync, onSocket } from '../socket';
 import { speak, tone } from '../sound';
 import { routerStore } from '../router';
+import { openDetailAuto } from './detail';
 import type { AlertItem, Camera, Detection, FeedItem, LiveAssignments, LiveSummary, SimState } from '../types';
 
 // ── Simulation ───────────────────────────────────────────────────────────────
@@ -196,10 +198,17 @@ const QUEUE_MAX = 3;
  * still listed in the bell and still sounds; the camera evidence is one click away.
  */
 const FOLLOWING_PAGES = new Set(['/dashboard', '/live']);
-const FOLLOWED_CATEGORIES = new Set(['p1', 'detection']);
+const FOLLOWED_CATEGORIES = new Set(['p1', 'detection', 'major incident']);
 const followedHere = () => FOLLOWING_PAGES.has(routerStore.get().path);
 
 function receiveAlert(alert: AlertItem) {
+  // A call the AI call-taker is answering has no incident yet for the director to follow, so
+  // its log opens by itself — and the director's own panel replaces it the moment the AI
+  // opens the incident (openDetailAuto never replaces something a person opened).
+  if (alert.category === 'call') {
+    const id = alert.actions.find((a) => a.kind === 'open_call')?.payload?.callId;
+    if (id) openDetailAuto({ kind: 'call', ref: String(id) });
+  }
   alertStore.update((s) => {
     if (s.items.some((a) => a.id === alert.id)) return {};
     const items = [alert, ...s.items].slice(0, 150);
@@ -306,6 +315,7 @@ export function wireLiveFeeds(): void {
     onSocket('detection:stage', receiveDetection);
     onResync(() => { void loadAlerts(); void loadSim(); void loadDetections(); });
   }
+  wirePartnerFeeds();
   // Loaded on every sign-in: a second user in the same tab must not inherit the first's bell.
   alertStore.set({ unread: 0, popup: null, queue: [] });
   void loadAlerts();

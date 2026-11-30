@@ -38,6 +38,11 @@ module.exports = {
       name: `erss_be_${BACKEND_PORT}`,
       script: 'index.js',
       cwd: join(ROOT, 'server'),
+      // pm2 runs plain `node index.js` — only `npm start` passes the env file — so without
+      // this the production secrets, CORS_ORIGINS and DB_PASSWORD are never read and the
+      // backend quietly runs on its development defaults. --env-file, not -if-exists: a
+      // missing .env must stop the process, not start it wrong.
+      node_args: `--env-file=${join(ROOT, 'server', '.env')}`,
       // config/env.js reads PORT; a real environment variable beats server/.env, so this
       // is the authority on which port the backend listens on.
       env: { PORT: String(BACKEND_PORT), NODE_ENV: 'production' },

@@ -20,16 +20,21 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Building2, Check, ChevronRight, Radio, ShieldCheck, Video, X } from 'lucide-react';
+import { AlertTriangle, Building2, Check, ChevronRight, Hourglass, Radio, ShieldCheck, Video, X } from 'lucide-react';
 
 import { t } from '../../lib/i18n';
 import { timeSec } from '../../lib/format';
 import { openIncident } from '../../lib/router';
 import { openDetection, useOpenDetection } from '../../lib/stores/live';
+import { useNow } from '../../lib/stores/now';
 import { Button, CctvFeed, Chip, Dot, SimulatedChip } from '../../shared/ui';
+import { feedOnce } from '../../shared/ui/cctvOnce';
 import type { Detection, DetectionStage } from '../../lib/types';
 import { FloorStack } from './FloorStack';
 import './detection.scss';
+
+/** The server sends severity as a code (HIGH / MEDIUM / LOW); show it in the room's language. */
+const severityLabel = (s: string) => (['HIGH', 'MEDIUM', 'LOW'].includes(s) ? t(`detection.sev.${s.toLowerCase()}`) : s);
 
 const STAGE_ORDER: DetectionStage[] = ['sensor', 'validate', 'confirm', 'alert', 'incident'];
 
@@ -39,8 +44,16 @@ export function DetectionPanel() {
   return <Panel key={detection.id} detection={detection} />;
 }
 
+/** The stages this detection moves through: a person down has one more (`still`). */
+const stagesOf = (d: Detection): DetectionStage[] => d.stages ?? STAGE_ORDER;
+/** This stage has begun. */
+const reached = (d: Detection, s: DetectionStage) => d.stageIndex >= 0 && stagesOf(d).includes(s) && stagesOf(d).indexOf(s) <= d.stageIndex;
+/** …and finished. */
+const passed = (d: Detection, s: DetectionStage) => stagesOf(d).includes(s) && stagesOf(d).indexOf(s) < d.stageIndex;
+
 function Panel({ detection: d }: { detection: Detection }) {
   const index = d.stageIndex;
+  const stage = d.stage;
   const severity = d.verdict?.severity ?? 'HIGH';
   const tone = severity === 'HIGH' ? 'danger' : severity === 'MEDIUM' ? 'warning' : 'neutral';
 
@@ -56,7 +69,7 @@ function Panel({ detection: d }: { detection: Detection }) {
           </button>
         </div>
         <div className="detection__badges">
-          <Chip tone={tone}>{severity}</Chip>
+          <Chip tone={tone}>{severityLabel(severity)}</Chip>
           <Chip tone="neutral">{d.id}</Chip>
           {/* The whole claim, as a chip. Not a sentence in a paragraph somebody skims. */}
           <Chip tone={d.callsReceived === 0 ? 'accent' : 'neutral'}>
@@ -71,22 +84,26 @@ function Panel({ detection: d }: { detection: Detection }) {
         </div>
       </header>
 
-      <StageTimeline index={index} />
+      <StageTimeline stages={stagesOf(d)} index={index} />
 
       <div className="detection__scroll">
-        {index >= 0 && <Evidence d={d} live={index === 0} />}
-        {index >= 1 && <Corroboration d={d} live={index === 1} />}
-        {index >= 2 && d.verdict && <Verdict d={d} />}
+        {index >= 0 && <Evidence d={d} live={stage === 'sensor'} />}
+        {/* A person down: the feed from the first second — the room watches the stillness
+            being counted on the picture it is counted from. */}
+        {d.hold && <CctvWall d={d} />}
+        {d.hold && reached(d, 'still') && <Stillness d={d} />}
+        {reached(d, 'validate') && <Corroboration d={d} live={stage === 'validate'} />}
+        {reached(d, 'confirm') && d.verdict && <Verdict d={d} />}
         {/* An indoor detection is a place in a building, not a dot on a map — the stack
             goes above the cameras because it is what the approach is planned from. */}
-        {index >= 2 && d.place.building && d.place.floor != null && (
+        {reached(d, 'confirm') && d.place.building && d.place.floor != null && (
           <Section title={t('detection.section.floor')} icon={<Building2 aria-hidden />}>
             <FloorStack building={d.place.building} floor={d.place.floor} />
           </Section>
         )}
-        {index >= 1 && <CctvWall d={d} />}
-        {index >= 3 && <AlertBanner d={d} />}
-        {index >= 4 && <Sop d={d} />}
+        {!d.hold && reached(d, 'validate') && <CctvWall d={d} />}
+        {reached(d, 'alert') && <AlertBanner d={d} />}
+        {reached(d, 'incident') && <Sop d={d} />}
       </div>
     </aside>
   );
@@ -94,10 +111,10 @@ function Panel({ detection: d }: { detection: Detection }) {
 
 // ── The five stages ──────────────────────────────────────────────────────────
 
-function StageTimeline({ index }: { index: number }) {
+function StageTimeline({ stages, index }: { stages: DetectionStage[]; index: number }) {
   return (
     <ol className="detection__stages">
-      {STAGE_ORDER.map((stage, i) => {
+      {stages.map((stage, i) => {
         const state = index > i ? 'done' : index === i ? 'active' : 'todo';
         return (
           <li key={stage} className={`detection__stage is-${state}`}>
@@ -125,7 +142,7 @@ function Evidence({ d, live }: { d: Detection; live: boolean }) {
   return (
     <Section title={t('detection.section.evidence')} live={live}>
       <dl className="detection__grid">
-        {d.evidence.map((e) => (
+        {d.evidence.filter((e) => !e.stage || passed(d, e.stage)).map((e) => (
           <div key={e.label} className={e.anomalous ? 'is-anomalous' : ''}>
             <dt>{e.label}</dt>
             <dd>{e.value}</dd>
@@ -133,6 +150,22 @@ function Evidence({ d, live }: { d: Detection; live: boolean }) {
         ))}
       </dl>
       {live && <div className="detection__scanbar"><span /></div>}
+    </Section>
+  );
+}
+
+/** The seconds a person has stayed down and still, counted on the clock the engine uses. */
+function Stillness({ d }: { d: Detection }) {
+  const now = useNow();
+  const total = d.hold?.stillSec ?? 10;
+  const counting = d.stage === 'still';
+  const n = counting && d.stageAt ? Math.min(total, Math.max(0, Math.floor((now - Date.parse(d.stageAt)) / 1000))) : total;
+  return (
+    <Section title={t('detection.still.title')} icon={<Hourglass aria-hidden />} live={counting}>
+      <div className="detection__still">
+        <span className="numeric">{counting ? t('detection.still.counting', { n, total }) : t('detection.still.done', { total })}</span>
+        <div className="detection__meter"><span style={{ width: `${(100 * n) / total}%` }} /></div>
+      </div>
     </Section>
   );
 }
@@ -160,7 +193,7 @@ function Verdict({ d }: { d: Detection }) {
     <Section title={t('detection.section.verdict')}>
       <div className="detection__verdict">
         <span className="detection__verdict-label">{v.label}</span>
-        <Chip tone={v.severity === 'HIGH' ? 'danger' : 'warning'}>{v.severity}</Chip>
+        <Chip tone={v.severity === 'HIGH' ? 'danger' : 'warning'}>{severityLabel(v.severity)}</Chip>
       </div>
       <div className="detection__confidence">
         <span>{t('detection.confidence')}</span>
@@ -202,12 +235,12 @@ function AlertBanner({ d }: { d: Detection }) {
  */
 function CctvWall({ d }: { d: Detection }) {
   return (
-    <Section title={t('detection.section.cctv')} icon={<Video aria-hidden />}>
+    <Section title={t(d.cameras.length > 1 ? 'detection.section.cctv' : 'detection.section.cctvOne')} icon={<Video aria-hidden />}>
       <div className="detection__cctv">
         {d.cameras.map((c) => (
           <figure key={c.id} className={c.primary ? 'is-primary' : ''}>
-            <CctvFeed src={c.clipUrl} label={c.name} />
-            <span className="detection__rec"><Dot tone="danger" /> {t('detection.rec')}</span>
+            <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />
+            {!d.hold && <span className="detection__rec"><Dot tone="danger" /> {t('detection.rec')}</span>}
             <figcaption>
               {c.id}
               {c.floor != null && ` · F${c.floor}`}
@@ -256,10 +289,11 @@ function Sop({ d }: { d: Detection }) {
       <div className="detection__advisory">
         <p>{sop.advisory.headline}</p>
         <dl>
-          <div><dt>{t('detection.signalPlan')}</dt><dd>{sop.advisory.signalPlan}</dd></div>
-          <div><dt>{t('detection.diversion')}</dt><dd>{sop.advisory.diversion}</dd></div>
+          {sop.advisory.rows?.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
+          {sop.advisory.signalPlan && <div><dt>{t('detection.signalPlan')}</dt><dd>{sop.advisory.signalPlan}</dd></div>}
+          {sop.advisory.diversion && <div><dt>{t('detection.diversion')}</dt><dd>{sop.advisory.diversion}</dd></div>}
           {sop.advisory.clearTimeEstMin != null && (
-            <div><dt>{t('detection.clearEst')}</dt><dd>{sop.advisory.clearTimeEstMin} min</dd></div>
+            <div><dt>{t('detection.clearEst')}</dt><dd>{sop.advisory.clearTimeEstMin} {t('unit.min')}</dd></div>
           )}
         </dl>
       </div>

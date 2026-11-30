@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { t } from '../../../lib/i18n';
 
 interface Loaded<T> { request: string; data: T | null; error: string | null }
 
@@ -18,7 +19,7 @@ export function useInsight<T>(key: string, fetcher: () => Promise<T>): {
     let cancelled = false;
     fetcher()
       .then((data) => { if (!cancelled) setState({ request: key, data, error: null }); })
-      .catch((err: { message?: string }) => { if (!cancelled) setState({ request: key, data: null, error: err.message ?? 'Failed to load' }); });
+      .catch((err: { message?: string }) => { if (!cancelled) setState({ request: key, data: null, error: err.message ?? t('insights.common.loadFail') }); });
     return () => { cancelled = true; };
     // `fetcher` is a fresh closure every render; `key` is the caller's own summary of
     // everything that closure depends on, which is what actually decides whether to refetch.

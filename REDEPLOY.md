@@ -121,7 +121,7 @@ start-up (`HISTORY_CATCHUP=on`), so the dashboard is current the moment §5 fini
 Two exceptions, both deliberate:
 
 ```bash
-npm run seed:reference   # only to restore the demo-account passwords (DEPLOY.md §3)
+npm run seed:users       # new partner-app accounts, restored demo passwords (DEPLOY.md §3)
 npm run seed             # only when you WANT a fresh 24-month dataset
 ```
 
@@ -198,8 +198,8 @@ curl -k -X POST https://erss-api.astrikos.xyz:8443/api/auth/login \
      -H 'Content-Type: application/json' \
      -d '{"identifier":"admin","password":"Astrikos2026"}'
 
-curl -k -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" \
-     -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGVzdA==" \
+curl -k -i -N --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
+     -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
      "https://erss-api.astrikos.xyz:8443/socket.io/?EIO=4&transport=websocket"   # expect 101
 ```
 

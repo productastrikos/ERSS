@@ -16,7 +16,7 @@ import {
   Activity, Ambulance, BadgeCheck, Camera, Cctv, Clock, Compass, EyeOff, Gauge, MapPin, Navigation, Package, Route, Siren, TrafficCone, Users,
 } from 'lucide-react';
 import type { UnitDetail } from '../../lib/types';
-import { t } from '../../lib/i18n';
+import { t, dateLocale } from '../../lib/i18n';
 import { duration, durationUnit, UNIT_KIND_LABEL, UNIT_STATUS_LABEL } from '../../lib/format';
 import { useNow } from '../../lib/stores/now';
 import { useUnitDetail } from '../../lib/stores/unitDetail';
@@ -132,7 +132,7 @@ function Loaded({ d }: { d: UnitDetail }) {
             ))}
           </ul>
           <div className="dtl-kv">
-            <div><span>{t('detail.unit.onShift')}</span><strong>{u.shiftStart ? `${new Date(u.shiftStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })} · ${hours(d.today.onShiftSec)}` : '—'}</strong></div>
+            <div><span>{t('detail.unit.onShift')}</span><strong>{u.shiftStart ? `${new Date(u.shiftStart).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })} · ${hours(d.today.onShiftSec)}` : '—'}</strong></div>
             <div><span>{t('detail.unit.busy')}</span><strong>{d.today.busyPct == null ? '—' : `${d.today.busyPct}%`}</strong></div>
           </div>
         </section>

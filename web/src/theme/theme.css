@@ -128,6 +128,19 @@
   --app-brand-item-active:  rgba(255, 255, 255, 0.22);
   --app-brand-divider:      rgba(255, 255, 255, 0.24);
 
+  /* UAE PASS — the appearance is theirs, not ours (button guidelines: white, white with an
+     outline, or black; title black or white, never a custom colour). White on the dark
+     theme, black on the light one, so the button is always the strongest thing on the card. */
+  --app-uaepass-bg:       #FFFFFF;
+  --app-uaepass-bg-hover: #E6E6E6;
+  --app-uaepass-ink:      #000000;
+  --app-uaepass-border:   #FFFFFF;
+
+  /* Partner vehicles on the map and in their apps. Distinct from every status colour: a fire
+     engine must never be mistaken for a P1, nor a patrol for a dispatch-blue selection. */
+  --app-partner-fire:   #F0712C;
+  --app-partner-police: #7C8CF8;
+
   --app-info:           #5E9BD1;
   --app-info-soft:      #7FB2DF;
   --app-info-strong:    #4179AE;
@@ -279,6 +292,12 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root[data-theme='light'] {
+  --app-uaepass-bg:       #000000;
+  --app-uaepass-bg-hover: #2A2A2A;
+  --app-uaepass-ink:      #FFFFFF;
+  --app-uaepass-border:   #000000;
+  --app-partner-fire:   #D4530F;
+  --app-partner-police: #3F51C8;
   color-scheme: light;
 
   --app-bg:             #F5F4F2;

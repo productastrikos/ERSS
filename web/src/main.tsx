@@ -17,10 +17,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { ConsoleApp } from './console/ConsoleApp';
 import { MobileApp } from './app/MobileApp';
-import { setLocale } from './lib/i18n';
+import { readInitialLocale, setLocale } from './lib/i18n';
+import { ensureServerText } from './lib/serverText';
+import { LanguageSwitcher } from './shared/LanguageSwitcher';
 import './lib/stores/theme';   // applies the restored theme before first render
 
-setLocale('en');
+setLocale(readInitialLocale());
+// Server text (AI log, forecasts, names) arrives in English; load its translations up front.
+void ensureServerText();
 
 const isMobileSurface = window.location.pathname.startsWith('/app');
 
@@ -39,5 +43,7 @@ const MapLab = import.meta.env.DEV && new URLSearchParams(window.location.search
 createRoot(root).render(
   <StrictMode>
     {MapLab ? <Suspense><MapLab /></Suspense> : isMobileSurface ? <MobileApp /> : <ConsoleApp />}
+    {/* The console carries its picker in the header (ConsoleApp); the phone apps have no header row. */}
+    {isMobileSurface && <LanguageSwitcher />}
   </StrictMode>,
 );

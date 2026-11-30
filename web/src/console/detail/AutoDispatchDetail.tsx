@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { AutoDispatchReport, DispatchRules, Priority } from '../../lib/types';
 import { api } from '../../lib/api';
-import { t } from '../../lib/i18n';
+import { t, dateLocale } from '../../lib/i18n';
 import { duration, durationUnit } from '../../lib/format';
 import { onSocket } from '../../lib/socket';
 import { useCan } from '../../lib/stores/session';
@@ -72,7 +72,7 @@ function Loaded({ r, reload }: { r: AutoDispatchReport; reload: () => void }) {
           <h3>{t('auto.title')}</h3>
           <span>{rules.mode === 'ai'
             ? t('detail.auto.modeAi')
-            : t('detail.auto.modeCustom', { who: rules.updatedBy ?? '—', at: rules.updatedAt ? new Date(rules.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }) : '—' })}</span>
+            : t('detail.auto.modeCustom', { who: rules.updatedBy ?? '—', at: rules.updatedAt ? new Date(rules.updatedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }) : '—' })}</span>
         </div>
         <Chip tone={sim?.running ? 'success' : 'neutral'}><CircleDot aria-hidden /> {sim?.running ? t('detail.auto.on') : t('auto.starting')}</Chip>
       </header>
@@ -298,7 +298,7 @@ function RulesSection({ r, reload }: { r: AutoDispatchReport; reload: () => void
           <span><Clock aria-hidden /> {t('detail.rules.escalate')}</span>
           <input type="range" min={state.limits.escalateArrivalSec[0]} max={state.limits.escalateArrivalSec[1]} step={60} value={shown.escalateArrivalSec}
                  aria-label={t('detail.rules.escalate')} onChange={(e) => patch((d) => { d.escalateArrivalSec = Number(e.target.value); })} />
-          <span className="mono dtl-rules__val">{Math.round(shown.escalateArrivalSec / 60)} min</span>
+          <span className="mono dtl-rules__val">{Math.round(shown.escalateArrivalSec / 60)} {t('unit.min')}</span>
         </div>
       </fieldset>
 

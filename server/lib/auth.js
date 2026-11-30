@@ -31,6 +31,11 @@ export const ROLES = {
   analyst:        { surface: 'console', label: 'Analyst' },
   responder:      { surface: 'mobile',  label: 'Responder' },
   citizen:        { surface: 'mobile',  label: 'Citizen' },
+  // The partner apps (app/hospital, app/agency). `partner` is what they share: they are told
+  // about incidents and answer for their own part, and nothing else on the platform is theirs.
+  hospital_ed:    { surface: 'mobile',  label: 'Hospital Emergency Department', partner: true },
+  civil_defence:  { surface: 'mobile',  label: 'Civil Defence', partner: true },
+  police_field:   { surface: 'mobile',  label: 'Police', partner: true },
 };
 
 /** capability → roles that hold it. The nav is generated from this, so a role without
@@ -60,6 +65,11 @@ export const PERMISSIONS = {
   // mobile
   'assignment.act':     ['responder'],
   'sos.create':         ['citizen', 'admin'],
+  // partner apps — each role reads and answers only its own alerts (services/partners.js)
+  'partner.hospital':   ['hospital_ed'],
+  'partner.agency':     ['civil_defence', 'police_field'],
+  // who may read what the partners have been told and done, on the console
+  'partner.view':       ['admin', 'dispatcher', 'duty_officer', 'service_lead', 'crisis_centre', 'police_command', 'hospital_coord'],
 };
 
 export function can(role, capability) {
@@ -88,12 +98,12 @@ export function hashEmiratesId(eid) {
 // Opaque random token in an HTTP-only cookie; only its hash is stored, so a database
 // read does not yield a usable session.
 
-function signToken(raw) {
+export function signToken(raw) {
   const sig = createHmac('sha256', env.auth.sessionSecret).update(raw).digest('base64url');
   return `${raw}.${sig}`;
 }
 
-function verifyToken(signed) {
+export function verifyToken(signed) {
   if (typeof signed !== 'string' || !signed.includes('.')) return null;
   const idx = signed.lastIndexOf('.');
   const raw = signed.slice(0, idx);
@@ -107,12 +117,12 @@ function verifyToken(signed) {
 
 const tokenHash = (raw) => createHash('sha256').update(raw).digest('hex');
 
-export async function createSession(userId, { ua, ip } = {}) {
+export async function createSession(userId, { ua, ip, method = 'password' } = {}) {
   const raw = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + env.auth.sessionHours * 3600_000).toISOString();
   await query(
-    `INSERT INTO sessions (user_id, token_hash, expires_at, ua, ip) VALUES ($1,$2,$3,$4,$5)`,
-    [userId, tokenHash(raw), expiresAt, ua ?? null, ip ?? null],
+    `INSERT INTO sessions (user_id, token_hash, expires_at, ua, ip, auth_method) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [userId, tokenHash(raw), expiresAt, ua ?? null, ip ?? null, method],
   );
   await query('UPDATE users SET last_login_at = $2 WHERE id = $1', [userId, nowIso()]);
   return { cookie: signToken(raw), expiresAt };
@@ -129,16 +139,39 @@ export async function resolveSession(signed) {
   if (!raw) return null;
   return one(
     `SELECT u.id, u.ref, u.name, u.role, u.agency_id, u.zone_scope, u.unit_id, u.locale,
+            u.hospital_id, h.ref AS hospital_ref, h.name AS hospital_name, s.auth_method,
             a.code AS agency_code
        FROM sessions s
        JOIN users u   ON u.id = s.user_id
        LEFT JOIN agencies a ON a.id = u.agency_id
+       LEFT JOIN hospitals h ON h.id = u.hospital_id
       WHERE s.token_hash = $1
         AND s.revoked_at IS NULL
         AND s.expires_at > now()
         AND u.archived_at IS NULL`,
     [tokenHash(raw)],
   );
+}
+
+/** A signed-in person as every surface receives them. One shape, wherever they came from. */
+export function publicUser(u) {
+  return {
+    id: u.id,
+    ref: u.ref,
+    name: u.name,
+    role: u.role,
+    roleLabel: ROLES[u.role]?.label ?? u.role,
+    surface: ROLES[u.role]?.surface ?? 'console',
+    agencyId: u.agency_id ?? null,
+    agencyCode: u.agency_code ?? null,
+    zoneScope: u.zone_scope ?? [],
+    unitId: u.unit_id ?? null,
+    hospitalRef: u.hospital_ref ?? null,
+    hospitalName: u.hospital_name ?? null,
+    locale: u.locale ?? 'en',
+    authMethod: u.auth_method ?? 'password',
+    capabilities: capabilitiesFor(u.role),
+  };
 }
 
 export function cookieOptions() {

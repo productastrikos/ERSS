@@ -15,6 +15,7 @@ import { createStore, useStore } from './stores/createStore';
 import { config } from './config';
 import { getToken } from './authToken';
 import type { ServerEvents } from './types';
+import { localizeServerText } from './serverText';
 
 export type SocketStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -51,7 +52,8 @@ export function connectSocket(): void {
   socket.on('disconnect', () => socketStore.set({ status: 'reconnecting', since: Date.now() }));
   socket.on('connect_error', () => socketStore.set({ status: everConnected ? 'reconnecting' : 'offline', since: Date.now() }));
 
-  socket.onAny((event: string, payload: unknown) => {
+  socket.onAny((event: string, raw: unknown) => {
+    const payload = localizeServerText(raw);
     for (const h of handlers.get(event) ?? []) {
       try { (h as (p: unknown) => void)(payload); } catch (err) { console.error(`[socket] ${event} handler failed`, err); }
     }

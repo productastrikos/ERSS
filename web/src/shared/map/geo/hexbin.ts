@@ -1,3 +1,4 @@
+import { dateLocale } from '../../../lib/i18n';
 /**
  * The demand surface, aggregated in the browser.
  *
@@ -249,7 +250,7 @@ export function formatMeasure(measure: GeoMeasure, value: number): string {
       return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
     default:
-      return Math.round(value).toLocaleString('en-GB');
+      return Math.round(value).toLocaleString(dateLocale());
   }
 }
 

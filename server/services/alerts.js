@@ -47,6 +47,7 @@ const LABEL = {
   rta: 'Road traffic collision', trauma_fall: 'Fall', medical_general: 'Medical', heat_illness: 'Heat illness',
   obstetric: 'Maternity', paediatric: 'Child emergency', overdose_poisoning: 'Poisoning', burns: 'Burns',
   psychiatric: 'Mental health', workplace_injury: 'Workplace injury', drowning: 'Drowning', assault: 'Assault',
+  fire_related: 'Vehicle fire',
 };
 export const kindLabel = (k) => LABEL[k] ?? String(k ?? '').replace(/_/g, ' ');
 const mmss = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.round(Math.max(0, sec)) % 60).padStart(2, '0')}`;

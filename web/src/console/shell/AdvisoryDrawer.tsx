@@ -19,11 +19,12 @@ import { navigate } from '../../lib/router';
 import { t } from '../../lib/i18n';
 import type { Advisory } from '../../lib/types';
 
+/** `label` is an i18n key, resolved with t() at render time. */
 const PRIORITY: Record<string, { label: string; className: string }> = {
-  emergency: { label: 'CRITICAL', className: 'is-critical' },
-  alert: { label: 'HIGH', className: 'is-high' },
-  warning: { label: 'MEDIUM', className: 'is-medium' },
-  info: { label: 'INFO', className: 'is-info' },
+  emergency: { label: 'advisory.sev.critical', className: 'is-critical' },
+  alert: { label: 'advisory.sev.high', className: 'is-high' },
+  warning: { label: 'advisory.sev.medium', className: 'is-medium' },
+  info: { label: 'advisory.sev.info', className: 'is-info' },
 };
 
 const titleCase = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -86,7 +87,7 @@ export function AdvisoryDrawer({ open, onClose }: { open: boolean; onClose: () =
                         onClick={() => setExpanded(isOpen ? null : a.ref)}
                         aria-expanded={isOpen}>
                   <span className="advisory-card__top">
-                    <span className={`advisory-card__badge ${meta.className}`}>{meta.label}</span>
+                    <span className={`advisory-card__badge ${meta.className}`}>{t(meta.label)}</span>
                     <span className="advisory-card__template">{titleCase(a.category ?? '')}</span>
                     <ChevronDown aria-hidden className={isOpen ? 'is-open' : ''} />
                   </span>

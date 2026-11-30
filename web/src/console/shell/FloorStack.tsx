@@ -41,7 +41,7 @@ export function FloorStack({ building, floor }: FloorStackProps) {
             <g key={f} className={here ? 'is-here' : undefined}>
               <rect x={22} y={y} width={W - 22} height={FLOOR_H} rx={3}
                     className={here ? 'floorstack__slab floorstack__slab--here' : 'floorstack__slab'} />
-              <text x={12} y={y + FLOOR_H / 2 + 3.5} className="floorstack__num" textAnchor="middle">F{f}</text>
+              <text x={12} y={y + FLOOR_H / 2 + 3.5} className="floorstack__num" textAnchor="middle">{building.floorLabels?.[f - 1] ?? `F${f}`}</text>
               <text x={30} y={y + FLOOR_H / 2 + 3.5}
                     className={here ? 'floorstack__rooms floorstack__rooms--here' : 'floorstack__rooms'}>
                 {here && room ? room.name : rooms.map((r) => r.name).join(' · ')}
@@ -52,7 +52,7 @@ export function FloorStack({ building, floor }: FloorStackProps) {
         })}
       </svg>
       <figcaption>
-        {building.name} · {t('detection.floorOf', { floor, total: building.floors })}
+        {building.name} · {building.floorLabels?.[floor - 1] ?? t('detection.floorOf', { floor, total: building.floors })}
       </figcaption>
     </figure>
   );

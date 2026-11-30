@@ -70,6 +70,8 @@ try {
     '--exclude=./node_modules'
     '--exclude=*/node_modules'
     '--exclude=./server/.env'
+    '--exclude=ENV TEMP'
+    '--exclude=./.git'
     '--exclude=./web/dist'
     '--exclude=./ops/release'
     '--exclude=./_archive'
@@ -84,9 +86,14 @@ try {
   & tar.exe -czf $archive @excludes -C $root .
   if ($LASTEXITCODE -ne 0) { Write-Host "FAIL  tar returned $LASTEXITCODE" -ForegroundColor Red; exit 1 }
 
-  # --- Prove the two dangerous paths are absent --------------------------------
+  # --- Prove the dangerous paths are absent ------------------------------------
+  # Any .env but web/.env (public VITE_* values only) is a secrets file wherever it sits —
+  # a stray copy in a scratch folder leaks as surely as server/.env itself.
   $listing = & tar.exe -tzf $archive
-  $leaked = $listing | Where-Object { $_ -match 'node_modules/' -or $_ -match '^\./server/\.env$' -or $_ -match '^\./web/dist/' }
+  $leaked = $listing | Where-Object {
+    $_ -match 'node_modules/' -or $_ -match '^\./web/dist/' -or $_ -match '^\./\.git/' -or
+    ($_ -match '(^|/)\.env$' -and $_ -ne './web/.env')
+  }
   if ($leaked) {
     Write-Host "FAIL  the bundle contains paths it must not:" -ForegroundColor Red
     $leaked | Select-Object -First 10 | ForEach-Object { Write-Host "        $_" -ForegroundColor Red }
@@ -97,7 +104,7 @@ try {
   $sha    = (Get-FileHash $archive -Algorithm SHA256).Hash.Substring(0, 16)
 
   Write-Host ""
-  Write-Host "  PASS  no node_modules, no server/.env, no web/dist" -ForegroundColor Green
+  Write-Host "  PASS  no node_modules, no secret .env, no .git, no web/dist" -ForegroundColor Green
   Write-Host "  $($listing.Count) entries, $sizeMb MB, sha256 $sha..." -ForegroundColor Gray
   Write-Host ""
   Write-Host "  Next (REDEPLOY.md section 2):" -ForegroundColor Yellow

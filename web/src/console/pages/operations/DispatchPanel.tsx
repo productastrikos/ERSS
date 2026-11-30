@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, RefreshCw, Send } from 'lucide-react';
 import type { Incident, Recommendation, DispatchRecommendation } from '../../../lib/types';
 import { api, ApiError, idempotencyKey } from '../../../lib/api';
-import { t } from '../../../lib/i18n';
+import { t, dateLocale } from '../../../lib/i18n';
 import { confidence, date, distance, duration } from '../../../lib/format';
 import { useFleet } from '../../../lib/stores/fleet';
 import { refreshDetail } from '../../../lib/stores/incidents';
@@ -196,11 +196,11 @@ function RecommendationRow({ r, name, selected, expanded, onSelect, onToggle }: 
         <span className="rec__rank numeric">{r.rank}</span>
         <span className="rec__unit">
           <span className="rec__callsign">{r.callsign}</span>
-          <span className="rec__ref">{r.unitRef} · {r.kind}{r.status === 'standby' ? ' · standby' : ''}</span>
+          <span className="rec__ref">{r.unitRef} · {r.kind}{r.status === 'standby' ? ` · ${t('fleet.standby').toLowerCase()}` : ''}</span>
         </span>
         <span className="rec__eta">
           <Predicted method={r.etaMethod} confidence={r.etaConfidence}
-                     title={`${r.etaMethod} · ${confidence(r.etaConfidence)} · middle half ${duration(r.etaInterval.p25)}–${duration(r.etaInterval.p75)} driving`}>
+                     title={t('ops.etaTitle', { method: r.etaMethod, conf: confidence(r.etaConfidence), lo: duration(r.etaInterval.p25), hi: duration(r.etaInterval.p75) })}>
             <span className="numeric">{duration(r.arrivalSec)}</span>
           </Predicted>
           <span className="rec__sub">{distance(r.distanceM)}</span>
@@ -252,7 +252,7 @@ export function Evidence({ rec }: { rec: Recommendation }) {
       <dl>
         <div><dt>{t('dispatch.method')}</dt><dd className="mono">{rec.method}</dd></div>
         <div><dt>{t('dispatch.window')}</dt><dd>{rec.window.from ? `${date(rec.window.from)} – ${date(rec.window.to)}` : '—'}</dd></div>
-        <div><dt>{t('dispatch.inputs')}</dt><dd>{rec.inputs.map((i) => `${i.source} (${i.rows.toLocaleString('en-GB')})`).join(' · ')}</dd></div>
+        <div><dt>{t('dispatch.inputs')}</dt><dd>{rec.inputs.map((i) => `${i.source} (${i.rows.toLocaleString(dateLocale())})`).join(' · ')}</dd></div>
         <div><dt>{t('dispatch.confidence')}</dt><dd>{confidence(rec.confidence)}</dd></div>
         {rec.caveats.length > 0 && (
           <div><dt>{t('dispatch.caveats')}</dt><dd><ul>{rec.caveats.map((c) => <li key={c}>{c}</li>)}</ul></dd></div>

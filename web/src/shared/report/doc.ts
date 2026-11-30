@@ -6,6 +6,7 @@
  * person's edits over it.
  */
 
+import { t, dateLocale } from '../../lib/i18n';
 import type { IncidentReport, ReportDraft, VitalsAnalysis, VitalsPoint } from '../../lib/types';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'ai';
@@ -46,18 +47,18 @@ export interface ReportDoc {
 }
 
 export const EDIT_LABEL: Record<EditKey, string> = {
-  summary: 'Summary', clinicalNotes: 'Clinical notes', recommendations: 'Recommendations', notes: 'Notes',
+  summary: 'reports.doc.edit.summary', clinicalNotes: 'reports.doc.edit.clinicalNotes', recommendations: 'reports.doc.edit.recommendations', notes: 'reports.doc.edit.notes',
 };
 
 // ── Formatting, in Dubai time ────────────────────────────────────────────────
 
 const TZ = 'Asia/Dubai';
 export const gstTime = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: TZ }) : '—';
+  iso ? new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: TZ }) : '—';
 export const gstDateTime = (iso: string | null | undefined) =>
-  iso ? `${new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ })}, ${gstTime(iso)} GST` : '—';
+  iso ? `${new Date(iso).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ })}, ${gstTime(iso)} GST` : '—';
 export const gstDate = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ }) : '—';
+  iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ }) : '—';
 export const mmss = (sec: number | null | undefined) => {
   if (sec == null || !Number.isFinite(sec)) return '—';
   const s = Math.max(0, Math.round(sec));
@@ -80,7 +81,7 @@ export function applyEdits(doc: ReportDoc, edits: ReportDraft | null | undefined
     .filter((s) => !hidden.has(s.id))
     .map((s) => (s.kind === 'text' && s.edit && edits[s.edit] != null ? { ...s, text: edits[s.edit] as string } : s));
   if (doc.edits.includes('notes') && edits.notes?.trim() && !sections.some((s) => s.kind === 'text' && s.edit === 'notes')) {
-    sections = [...sections, { id: 'notes', kind: 'text', title: 'Notes', text: edits.notes, edit: 'notes' }];
+    sections = [...sections, { id: 'notes', kind: 'text', title: t('reports.doc.edit.notes'), text: edits.notes, edit: 'notes' }];
   }
   return { ...doc, title: edits.title?.trim() || doc.title, sections };
 }
@@ -101,9 +102,9 @@ export const fileName = (doc: ReportDoc, ext: 'pdf' | 'xlsx') =>
 // ── Incident report ──────────────────────────────────────────────────────────
 
 const AUDIENCE = {
-  full: { eyebrow: 'Incident report', title: (r: IncidentReport) => `${r.incident.priority} ${r.incident.kindLabel} — ${r.incident.ref}`, suffix: 'incident-report' },
-  crew: { eyebrow: 'Patient care & hand-over report', title: (r: IncidentReport) => `${r.incident.kindLabel} — ${r.incident.ref}`, suffix: 'handover-report' },
-  citizen: { eyebrow: 'Your emergency — summary', title: (r: IncidentReport) => `${r.incident.kindLabel} on ${gstDate(r.incident.reportedAt)}`, suffix: 'my-emergency' },
+  full: { eyebrow: 'reports.doc.aud.full', title: (r: IncidentReport) => `${r.incident.priority} ${r.incident.kindLabel} — ${r.incident.ref}`, suffix: 'incident-report' },
+  crew: { eyebrow: 'reports.doc.aud.crew', title: (r: IncidentReport) => `${r.incident.kindLabel} — ${r.incident.ref}`, suffix: 'handover-report' },
+  citizen: { eyebrow: 'reports.doc.aud.citizen', title: (r: IncidentReport) => t('reports.doc.citizenTitle', { kind: r.incident.kindLabel, date: gstDate(r.incident.reportedAt) }), suffix: 'my-emergency' },
 } as const;
 
 const toneOf = (t: string | null | undefined): Tone =>
@@ -114,41 +115,41 @@ function vitalsSections(r: IncidentReport, citizen: boolean): DocSection[] {
   if (!v?.series.length) return [];
   const a = v.analysis?.value as VitalsAnalysis | null;
   const out: DocSection[] = [{
-    id: 'vitals-chart', kind: 'chart', title: 'Wearable vitals — heart rate and SpO₂',
+    id: 'vitals-chart', kind: 'chart', title: t('reports.doc.wearableTitle'),
     series: v.series,
-    caption: `${v.device ? `${v.device} · ` : ''}${v.series.length} readings from ${gstTime(v.series[0].ts)} to ${gstTime(v.series[v.series.length - 1].ts)} GST. Shaded bands: SpO₂ below 90% and heart rate above 120 bpm.`,
+    caption: t('reports.doc.wearableCaption', { device: v.device ? `${v.device} · ` : '', n: v.series.length, from: gstTime(v.series[0].ts), to: gstTime(v.series[v.series.length - 1].ts) }),
   }];
   if (a) {
     out.push({
-      id: 'vitals-facts', kind: 'facts', title: 'Vitals at a glance',
+      id: 'vitals-facts', kind: 'facts', title: t('reports.doc.vitalsGlance'),
       facts: [
-        { label: 'Pattern', value: a.headline, tone: a.severity === 'bad' ? 'bad' : a.severity === 'warn' ? 'warn' : 'good' },
+        { label: t('reports.doc.tag.pattern'), value: a.headline, tone: a.severity === 'bad' ? 'bad' : a.severity === 'warn' ? 'warn' : 'good' },
         ...(a.spo2 ? [
-          { label: 'SpO₂ baseline → lowest', value: `${a.spo2.baseline}% → ${a.spo2.min}% (at ${gstTime(a.spo2.minAt)})`, tone: (a.spo2.min < 90 ? 'bad' : a.spo2.min < 94 ? 'warn' : 'good') as Tone },
-          { label: 'Time below 90% / 94%', value: `${mmss(a.spo2.below90Sec)} / ${mmss(a.spo2.below94Sec)}` },
-          { label: 'Steepest SpO₂ fall', value: `${a.spo2.maxFallPerMin} % per minute` },
+          { label: t('reports.doc.spo2Baseline'), value: t('reports.doc.spo2Value', { base: a.spo2.baseline, min: a.spo2.min, time: gstTime(a.spo2.minAt) }), tone: (a.spo2.min < 90 ? 'bad' : a.spo2.min < 94 ? 'warn' : 'good') as Tone },
+          { label: t('reports.doc.timeBelow'), value: `${mmss(a.spo2.below90Sec)} / ${mmss(a.spo2.below94Sec)}` },
+          { label: t('reports.doc.spo2Fall'), value: t('reports.doc.pctPerMin', { n: a.spo2.maxFallPerMin }) },
         ] : []),
         ...(a.hr ? [
-          { label: 'Heart rate baseline → peak', value: `${a.hr.baseline} → ${a.hr.max} bpm (at ${gstTime(a.hr.maxAt)})`, tone: (a.hr.max >= 150 ? 'bad' : a.hr.max >= 120 ? 'warn' : 'good') as Tone },
-          { label: 'Time above 120 bpm', value: mmss(a.hr.above120Sec) },
-          { label: 'Steepest heart-rate rise', value: `${a.hr.maxRisePerMin} bpm per minute` },
+          { label: t('reports.doc.hrBaseline'), value: t('reports.doc.hrValue', { base: a.hr.baseline, max: a.hr.max, time: gstTime(a.hr.maxAt) }), tone: (a.hr.max >= 150 ? 'bad' : a.hr.max >= 120 ? 'warn' : 'good') as Tone },
+          { label: t('reports.doc.timeAbove'), value: mmss(a.hr.above120Sec) },
+          { label: t('reports.doc.hrRise'), value: t('reports.doc.bpmPerMin', { n: a.hr.maxRisePerMin }) },
         ] : []),
-        { label: 'Which changed first', value: a.sequence.first === 'spo2' ? `Oxygen — ${mmss(a.sequence.leadSec)} before the heart rate` : a.sequence.first === 'hr' ? `Heart rate — ${mmss(a.sequence.leadSec)} before the oxygen` : a.sequence.first === 'together' ? 'Together' : '—' },
-        { label: 'Record', value: `${a.samples} readings over ${mmss(a.window.durationSec)}${a.gaps ? ` · ${a.gaps} gap${a.gaps > 1 ? 's' : ''}` : ''}${a.device ? ` · ${a.device}` : ''}` },
+        { label: t('reports.doc.changedFirst'), value: a.sequence.first === 'spo2' ? t('reports.doc.oxygenFirst', { time: mmss(a.sequence.leadSec) }) : a.sequence.first === 'hr' ? t('reports.doc.hrFirst', { time: mmss(a.sequence.leadSec) }) : a.sequence.first === 'together' ? t('reports.doc.together') : '—' },
+        { label: t('reports.doc.record'), value: `${t('reports.doc.readingsOver', { n: a.samples, dur: mmss(a.window.durationSec) })}${a.gaps ? ` · ${t(a.gaps > 1 ? 'reports.doc.gapsN' : 'reports.doc.gap1', { n: a.gaps })}` : ''}${a.device ? ` · ${a.device}` : ''}` },
       ],
     });
     out.push({
-      id: 'vitals-findings', kind: 'findings', title: 'What the readings show',
-      items: a.findings.map((f) => ({ tone: f.tone, label: f.tone === 'bad' ? 'Alert' : f.tone === 'warn' ? 'Watch' : f.tone === 'good' ? 'Normal' : 'Pattern', title: f.text })),
+      id: 'vitals-findings', kind: 'findings', title: t('reports.doc.readingsShow'),
+      items: a.findings.map((f) => ({ tone: f.tone, label: f.tone === 'bad' ? t('reports.doc.tag.alert') : f.tone === 'warn' ? t('reports.doc.tag.watch') : f.tone === 'good' ? t('reports.doc.tag.normal') : t('reports.doc.tag.pattern'), title: f.text })),
     });
     if (!citizen && (a.considerations.length || a.prepare.length)) {
       out.push({
-        id: 'vitals-considerations', kind: 'list', title: 'For the receiving team',
-        items: [...a.considerations, ...(a.prepare.length ? [`Have ready: ${a.prepare.join(' · ')}`] : [])],
+        id: 'vitals-considerations', kind: 'list', title: t('reports.doc.forTeam'),
+        items: [...a.considerations, ...(a.prepare.length ? [t('reports.doc.haveReady', { items: a.prepare.join(' · ') })] : [])],
         note: v.analysis.caveats.join(' '),
       });
     } else {
-      out.push({ id: 'vitals-note', kind: 'list', title: 'About these readings', items: v.analysis.caveats, note: 'You can share this summary with your doctor.' });
+      out.push({ id: 'vitals-note', kind: 'list', title: t('reports.doc.aboutReadings'), items: v.analysis.caveats, note: t('reports.doc.shareSummary') });
     }
   }
   return out;
@@ -161,38 +162,38 @@ export function incidentDoc(r: IncidentReport): ReportDoc {
   const full = r.audience === 'full';
   const sections: DocSection[] = [];
 
-  sections.push({ id: 'summary', kind: 'text', title: 'Summary', text: r.narrative, edit: 'summary' });
+  sections.push({ id: 'summary', kind: 'text', title: t('reports.doc.edit.summary'), text: r.narrative, edit: 'summary' });
 
   sections.push({
-    id: 'incident', kind: 'facts', title: 'Incident',
+    id: 'incident', kind: 'facts', title: t('reports.doc.incident'),
     facts: [
-      { label: 'Reference', value: i.ref },
-      { label: 'Type', value: `${i.kindLabel}${i.chiefComplaint ? ` — ${i.chiefComplaint}` : ''}` },
-      { label: 'Priority', value: i.priority, tone: i.priority === 'P1' ? 'bad' : i.priority === 'P2' ? 'warn' : 'info' },
-      { label: 'Raised by', value: `${i.sourceLabel}${i.reportedBy ? ` — ${i.reportedBy}` : ''}` },
-      { label: 'Location', value: [i.place, i.zoneName].filter((x, k, arr) => x && arr.indexOf(x) === k).join(', ') || '—' },
-      ...(!citizen ? [{ label: 'Coordinates', value: `${i.lat.toFixed(5)}, ${i.lng.toFixed(5)}${i.makani ? ` · Makani ${i.makani}` : ''}` }] : []),
-      { label: 'Reported', value: gstDateTime(i.reportedAt) },
-      { label: 'First ambulance on scene', value: gstDateTime(i.firstOnsceneAt) },
-      { label: 'Closed', value: i.closedAt ? gstDateTime(i.closedAt) : 'Still open' },
-      { label: 'Outcome', value: i.outcomeLabel ?? (i.closedAt ? '—' : 'In progress') },
-      ...(i.patients > 1 ? [{ label: 'Patients', value: String(i.patients) }] : []),
+      { label: t('reports.doc.reference'), value: i.ref },
+      { label: t('reports.doc.type'), value: `${i.kindLabel}${i.chiefComplaint ? ` — ${i.chiefComplaint}` : ''}` },
+      { label: t('filter.priority'), value: i.priority, tone: i.priority === 'P1' ? 'bad' : i.priority === 'P2' ? 'warn' : 'info' },
+      { label: t('reports.doc.raisedBy'), value: `${i.sourceLabel}${i.reportedBy ? ` — ${i.reportedBy}` : ''}` },
+      { label: t('reports.doc.location'), value: [i.place, i.zoneName].filter((x, k, arr) => x && arr.indexOf(x) === k).join(', ') || '—' },
+      ...(!citizen ? [{ label: t('reports.doc.coordinates'), value: `${i.lat.toFixed(5)}, ${i.lng.toFixed(5)}${i.makani ? ` · ${t('reports.doc.makani', { id: i.makani })}` : ''}` }] : []),
+      { label: t('reports.doc.reported'), value: gstDateTime(i.reportedAt) },
+      { label: t('reports.doc.firstOnScene'), value: gstDateTime(i.firstOnsceneAt) },
+      { label: t('detail.inc.closed'), value: i.closedAt ? gstDateTime(i.closedAt) : t('reports.doc.stillOpen') },
+      { label: t('reports.doc.outcome'), value: i.outcomeLabel ?? (i.closedAt ? '—' : t('reports.doc.inProgress')) },
+      ...(i.patients > 1 ? [{ label: t('reports.doc.patients'), value: String(i.patients) }] : []),
     ],
   });
 
   // The patient's own record comes early for the crew and the citizen — it is what they need.
   const p = r.patient.profile;
   const patientSection: DocSection | null = p || r.patient.triageTag ? {
-    id: 'patient', kind: 'facts', title: citizen ? 'Your medical profile (as sent with the SOS)' : 'Patient record',
+    id: 'patient', kind: 'facts', title: citizen ? t('reports.doc.yourProfile') : t('reports.doc.patientRecord'),
     facts: [
       ...(p ? [
-        { label: 'Blood group', value: p.bloodGroup || '—' },
-        { label: 'Allergies', value: list(p.allergies), tone: (p.allergies?.length ? 'bad' : undefined) as Tone | undefined },
-        { label: 'Conditions', value: list(p.conditions) },
-        { label: 'Medications', value: list(p.medications) },
-        ...(p.emergencyContact?.name ? [{ label: 'Emergency contact', value: `${p.emergencyContact.name}${p.emergencyContact.phone ? ` · ${p.emergencyContact.phone}` : ''}` }] : []),
+        { label: t('reports.doc.bloodGroup'), value: p.bloodGroup || '—' },
+        { label: t('reports.doc.allergies'), value: list(p.allergies), tone: (p.allergies?.length ? 'bad' : undefined) as Tone | undefined },
+        { label: t('reports.doc.conditions'), value: list(p.conditions) },
+        { label: t('reports.doc.medications'), value: list(p.medications) },
+        ...(p.emergencyContact?.name ? [{ label: t('reports.doc.emergencyContact'), value: `${p.emergencyContact.name}${p.emergencyContact.phone ? ` · ${p.emergencyContact.phone}` : ''}` }] : []),
       ] : []),
-      ...(r.patient.triageTag ? [{ label: 'Triage tag', value: r.patient.triageTag }] : []),
+      ...(r.patient.triageTag ? [{ label: t('reports.doc.triageTag'), value: r.patient.triageTag }] : []),
     ],
   } : null;
   if (patientSection && !full) sections.push(patientSection);
@@ -200,35 +201,35 @@ export function incidentDoc(r: IncidentReport): ReportDoc {
 
   if (r.totals.responseSec != null || r.intervals.length) {
     sections.push({
-      id: 'response-glance', kind: 'facts', title: 'The response at a glance',
+      id: 'response-glance', kind: 'facts', title: t('reports.doc.responseGlance'),
       facts: [
-        { label: 'Alert to ambulance on scene', value: mmss(r.totals.responseSec), tone: r.totals.withinTarget == null ? undefined : r.totals.withinTarget ? 'good' : 'bad' },
-        { label: `${i.priority} target`, value: `${mmss(r.totals.targetSec)} — ${r.totals.withinTarget == null ? 'not yet reached' : r.totals.withinTarget ? 'met' : 'missed'}` },
-        ...(r.totals.totalSec != null ? [{ label: 'Alert to crew clear', value: mmss(r.totals.totalSec) }] : []),
-        ...(r.route?.toScene?.distanceM ? [{ label: 'Drive to the scene', value: `${km(r.route.toScene.distanceM)}${r.route.toScene.sec ? ` in ${mmss(r.route.toScene.sec)}` : ''}` }] : []),
-        ...(r.route?.toHospital?.sec ? [{ label: 'Drive to hospital', value: r.route.toHospital.distanceM ? `${km(r.route.toHospital.distanceM)} in ${mmss(r.route.toHospital.sec)}` : mmss(r.route.toHospital.sec) }] : []),
+        { label: t('reports.doc.alertToScene'), value: mmss(r.totals.responseSec), tone: r.totals.withinTarget == null ? undefined : r.totals.withinTarget ? 'good' : 'bad' },
+        { label: t('reports.doc.priorityTarget', { p: i.priority }), value: t('reports.doc.targetValue', { time: mmss(r.totals.targetSec), state: t(r.totals.withinTarget == null ? 'reports.doc.notYetReached' : r.totals.withinTarget ? 'reports.doc.met' : 'reports.doc.missed') }) },
+        ...(r.totals.totalSec != null ? [{ label: t('reports.doc.alertToClear'), value: mmss(r.totals.totalSec) }] : []),
+        ...(r.route?.toScene?.distanceM ? [{ label: t('reports.doc.driveScene'), value: `${km(r.route.toScene.distanceM)}${r.route.toScene.sec ? ` ${t('reports.doc.inTime', { time: mmss(r.route.toScene.sec) })}` : ''}` }] : []),
+        ...(r.route?.toHospital?.sec ? [{ label: t('reports.doc.driveHospital'), value: r.route.toHospital.distanceM ? `${km(r.route.toHospital.distanceM)} ${t('reports.doc.inTime', { time: mmss(r.route.toHospital.sec) })}` : mmss(r.route.toHospital.sec) }] : []),
       ],
     });
     if (!citizen && r.intervals.length) {
       sections.push({
-        id: 'response', kind: 'table', title: 'Stage by stage',
+        id: 'response', kind: 'table', title: t('reports.doc.stageByStage'),
         columns: [
-          { key: 'stage', label: 'Stage', width: 3 }, { key: 'from', label: 'Start (GST)', width: 1.3 }, { key: 'to', label: 'End (GST)', width: 1.3 },
-          { key: 'sec', label: 'Duration', align: 'right', width: 1 }, { key: 'target', label: 'Standard', align: 'right', width: 1 }, { key: 'result', label: 'Result', width: 1 },
+          { key: 'stage', label: t('reports.doc.stage'), width: 3 }, { key: 'from', label: t('reports.doc.startGst'), width: 1.3 }, { key: 'to', label: t('reports.doc.endGst'), width: 1.3 },
+          { key: 'sec', label: t('reports.doc.duration'), align: 'right', width: 1 }, { key: 'target', label: t('reports.doc.standard'), align: 'right', width: 1 }, { key: 'result', label: t('reports.doc.result'), width: 1 },
         ],
-        rows: r.intervals.map((x) => ({ stage: x.label, from: gstTime(x.from), to: gstTime(x.to), sec: mmss(x.sec), target: x.targetSec == null ? '—' : mmss(x.targetSec), result: x.ok == null ? '—' : x.ok ? 'Within' : 'Over' })),
+        rows: r.intervals.map((x) => ({ stage: x.label, from: gstTime(x.from), to: gstTime(x.to), sec: mmss(x.sec), target: x.targetSec == null ? '—' : mmss(x.targetSec), result: x.ok == null ? '—' : x.ok ? t('reports.doc.within') : t('reports.doc.over') })),
         tones: r.intervals.map((x) => (x.ok == null ? null : x.ok ? 'good' : 'warn')),
-        note: 'Standards are this trial\'s working assumptions, not published DCAS figures. Scene and hand-over times are shortened in the demonstration.',
+        note: t('reports.doc.standardsNote'),
       });
     }
   }
 
   if (r.unit) {
     sections.push({
-      id: 'unit', kind: 'facts', title: citizen ? 'The ambulance that came' : 'Ambulance and crew',
+      id: 'unit', kind: 'facts', title: citizen ? t('reports.doc.ambulanceCame') : t('reports.doc.ambulanceCrew'),
       facts: [
-        { label: 'Ambulance', value: `${r.unit.callsign} · ${r.unit.ref} · ${r.unit.kind}` },
-        ...(r.unit.vehicle ? [{ label: 'Vehicle', value: `${r.unit.vehicle}${r.unit.plate ? ` · ${r.unit.plate}` : ''}` }] : []),
+        { label: t('detail.inc.col.ambulance'), value: `${r.unit.callsign} · ${r.unit.ref} · ${r.unit.kind}` },
+        ...(r.unit.vehicle ? [{ label: t('detail.unit.model'), value: `${r.unit.vehicle}${r.unit.plate ? ` · ${r.unit.plate}` : ''}` }] : []),
         ...r.unit.crew.map((c) => ({ label: c.title, value: `${c.name} · ${c.staffId}` })),
       ],
     });
@@ -236,20 +237,20 @@ export function incidentDoc(r: IncidentReport): ReportDoc {
 
   if (r.dispatch) {
     sections.push({
-      id: 'dispatch', kind: 'table', title: 'How the AI chose the ambulance',
+      id: 'dispatch', kind: 'table', title: t('reports.doc.howAiChose'),
       columns: [
-        { key: 'rank', label: '#', align: 'right', width: 0.5 }, { key: 'unit', label: 'Ambulance', width: 1.6 },
-        { key: 'arrival', label: 'Predicted arrival', align: 'right', width: 1.2 }, { key: 'distance', label: 'Distance', align: 'right', width: 1 },
-        { key: 'traffic', label: 'Traffic delay', align: 'right', width: 1 }, { key: 'score', label: 'Score', align: 'right', width: 0.8 }, { key: 'chosen', label: 'Sent', width: 0.7 },
+        { key: 'rank', label: '#', align: 'right', width: 0.5 }, { key: 'unit', label: t('detail.inc.col.ambulance'), width: 1.6 },
+        { key: 'arrival', label: t('reports.doc.predictedArrival'), align: 'right', width: 1.2 }, { key: 'distance', label: t('reports.doc.distance'), align: 'right', width: 1 },
+        { key: 'traffic', label: t('reports.doc.trafficDelay'), align: 'right', width: 1 }, { key: 'score', label: t('dispatch.score'), align: 'right', width: 0.8 }, { key: 'chosen', label: t('reports.doc.sent'), width: 0.7 },
       ],
       rows: r.dispatch.alternatives.map((x) => ({
         rank: x.rank, unit: `${x.callsign} (${x.kind})`, arrival: mmss(x.arrivalSec), distance: km(x.distanceM),
-        traffic: x.trafficDelaySec ? `+${mmss(x.trafficDelaySec)}` : '—', score: Math.round((x.score ?? 0) * 100) / 100, chosen: x.chosen ? 'Sent' : '',
+        traffic: x.trafficDelaySec ? `+${mmss(x.trafficDelaySec)}` : '—', score: Math.round((x.score ?? 0) * 100) / 100, chosen: x.chosen ? t('reports.doc.sent') : '',
       })),
       tones: r.dispatch.alternatives.map((x) => (x.chosen ? 'good' : null)),
       note: [
-        `Decision: ${r.dispatch.by}${r.dispatch.rank ? `, rank ${r.dispatch.rank} of ${r.dispatch.of}` : ''}${r.dispatch.confidence != null ? `, confidence ${Math.round(r.dispatch.confidence * 100)}%` : ''}.`,
-        ...(r.dispatch.predictionErrorSec != null ? [`Arrival prediction was ${mmss(Math.abs(r.dispatch.predictionErrorSec))} ${r.dispatch.predictionErrorSec > 0 ? 'early (the crew took longer)' : 'late (the crew was quicker)'}.`] : []),
+        `${t('reports.doc.decision', { by: r.dispatch.by })}${r.dispatch.rank ? t('reports.doc.rankOf', { rank: r.dispatch.rank, of: r.dispatch.of ?? '—' }) : ''}${r.dispatch.confidence != null ? t('reports.doc.confidence', { pct: Math.round(r.dispatch.confidence * 100) }) : ''}.`,
+        ...(r.dispatch.predictionErrorSec != null ? [t(r.dispatch.predictionErrorSec > 0 ? 'reports.doc.predEarly' : 'reports.doc.predLate', { time: mmss(Math.abs(r.dispatch.predictionErrorSec)) })] : []),
         ...r.dispatch.notes,
       ].join(' '),
     });
@@ -258,16 +259,16 @@ export function incidentDoc(r: IncidentReport): ReportDoc {
   if (r.hospital) {
     const h = r.hospital;
     sections.push({
-      id: 'hospital', kind: 'facts', title: citizen ? 'Where you were taken' : 'Receiving hospital and pre-alert',
+      id: 'hospital', kind: 'facts', title: citizen ? t('reports.doc.whereTaken') : t('reports.doc.receivingHospital'),
       facts: [
-        { label: 'Hospital', value: `${h.name}${!citizen && h.edLoadPct != null ? ` · emergency department ${h.edLoadPct}% full` : ''}` },
+        { label: t('detail.inc.hospital'), value: `${h.name}${!citizen && h.edLoadPct != null ? ` · ${t('reports.doc.edFull', { pct: h.edLoadPct })}` : ''}` },
         ...(!citizen ? [
-          { label: 'Pre-alert sent', value: h.prealertSentAt ? `${gstTime(h.prealertSentAt)} GST — automatically, as the crew left` : 'Not sent', tone: (h.prealertSentAt ? 'good' : 'warn') as Tone },
-          { label: 'Emergency department', value: h.prealertAckAt ? `Acknowledged at ${gstTime(h.prealertAckAt)}${h.bay ? ` · ${h.bay}` : ''} (simulated hospital response)` : '—' },
-          ...(h.ready.length ? [{ label: 'Asked to have ready', value: h.ready.join(' · ') }] : []),
-          ...(h.etaGivenSec != null ? [{ label: 'ETA given / actual', value: `${mmss(h.etaGivenSec)} / ${mmss(h.actualSec)}` }] : []),
+          { label: t('reports.doc.prealertSent'), value: h.prealertSentAt ? t('reports.doc.prealertAuto', { time: gstTime(h.prealertSentAt) }) : t('reports.doc.notSent'), tone: (h.prealertSentAt ? 'good' : 'warn') as Tone },
+          { label: t('reports.doc.emergencyDept'), value: h.prealertAckAt ? t('reports.doc.ackedSim', { time: gstTime(h.prealertAckAt), bay: h.bay ? ` · ${h.bay}` : '' }) : '—' },
+          ...(h.ready.length ? [{ label: t('reports.doc.askedReady'), value: h.ready.join(' · ') }] : []),
+          ...(h.etaGivenSec != null ? [{ label: t('reports.doc.etaGiven'), value: `${mmss(h.etaGivenSec)} / ${mmss(h.actualSec)}` }] : []),
         ] : []),
-        { label: 'Arrived at hospital', value: gstDateTime(h.arrivedAt) },
+        { label: t('reports.doc.arrivedHospital'), value: gstDateTime(h.arrivedAt) },
       ],
     });
   }
@@ -276,60 +277,60 @@ export function incidentDoc(r: IncidentReport): ReportDoc {
   if (full) sections.push(...vitalsSections(r, false));
 
   if (!citizen) {
-    sections.push({ id: 'clinical', kind: 'text', title: 'Clinical notes', text: '', edit: 'clinicalNotes', placeholder: 'Add clinical notes for the receiving team — observations, interventions, response to treatment.' });
+    sections.push({ id: 'clinical', kind: 'text', title: t('reports.doc.edit.clinicalNotes'), text: '', edit: 'clinicalNotes', placeholder: t('reports.doc.clinicalPlaceholder') });
   }
 
   if (full && r.review.length) {
     sections.push({
-      id: 'review', kind: 'findings', title: 'After-action review',
-      items: r.review.map((f) => ({ tone: f.kind === 'good' ? 'good' : f.kind === 'improve' ? 'warn' : 'ai', label: f.kind === 'good' ? 'Went well' : f.kind === 'improve' ? 'Improve' : 'Suggest', title: f.title, detail: f.detail })),
+      id: 'review', kind: 'findings', title: t('reports.doc.afterAction'),
+      items: r.review.map((f) => ({ tone: f.kind === 'good' ? 'good' : f.kind === 'improve' ? 'warn' : 'ai', label: f.kind === 'good' ? t('reports.doc.wentWell') : f.kind === 'improve' ? t('reports.doc.improve') : t('reports.doc.suggest'), title: f.title, detail: f.detail })),
     });
   }
   if (!citizen) {
-    sections.push({ id: 'recommendations', kind: 'text', title: 'Recommendations', text: r.recommendations.map((x) => `• ${x}`).join('\n'), edit: 'recommendations', placeholder: 'What should change next time?' });
+    sections.push({ id: 'recommendations', kind: 'text', title: t('reports.doc.edit.recommendations'), text: r.recommendations.map((x) => `• ${x}`).join('\n'), edit: 'recommendations', placeholder: t('reports.doc.recoPlaceholder') });
   }
 
   sections.push({
-    id: 'timeline', kind: 'table', title: 'Timeline',
-    columns: [{ key: 'ts', label: 'Time (GST)', width: 1 }, { key: 'event', label: 'Event', width: 5 }],
+    id: 'timeline', kind: 'table', title: t('timeline.title'),
+    columns: [{ key: 'ts', label: t('reports.doc.timeGst'), width: 1 }, { key: 'event', label: t('reports.doc.event'), width: 5 }],
     rows: r.timeline.map((t) => ({ ts: gstTime(t.ts), event: t.label })),
     tones: r.timeline.map((t) => (t.stage.startsWith('prealert') ? 'ai' : null)),
   });
 
   if (full && r.aiLog.length) {
     sections.push({
-      id: 'aiLog', kind: 'table', title: 'AI log — what the console and the crew co-pilot said',
-      columns: [{ key: 'ts', label: 'Time (GST)', width: 1 }, { key: 'source', label: 'Source', width: 0.9 }, { key: 'entry', label: 'Entry', width: 5 }],
-      rows: r.aiLog.map((l) => ({ ts: gstTime(l.ts), source: l.source === 'crew' ? 'Crew co-pilot' : l.source === 'review' ? 'Review' : 'Console AI', entry: `${l.title}${l.detail ? ` — ${l.detail}` : ''}` })),
+      id: 'aiLog', kind: 'table', title: t('reports.doc.aiLog'),
+      columns: [{ key: 'ts', label: t('reports.doc.timeGst'), width: 1 }, { key: 'source', label: t('reports.doc.source'), width: 0.9 }, { key: 'entry', label: t('reports.doc.entry'), width: 5 }],
+      rows: r.aiLog.map((l) => ({ ts: gstTime(l.ts), source: l.source === 'crew' ? t('reports.doc.srcCrew') : l.source === 'review' ? t('reports.doc.srcReview') : t('reports.doc.srcConsole'), entry: `${l.title}${l.detail ? ` — ${l.detail}` : ''}` })),
       tones: r.aiLog.map((l) => (l.tone ? toneOf(l.tone) : null)),
     });
   }
 
   const sheets: DataSheet[] = [
-    { name: 'Timeline', columns: [{ key: 'ts', label: 'Time (GST)' }, { key: 'stage', label: 'Stage' }, { key: 'event', label: 'Event' }], rows: r.timeline.map((t) => ({ ts: gstDateTime(t.ts), stage: t.stage, event: t.label })) },
+    { name: t('timeline.title'), columns: [{ key: 'ts', label: t('reports.doc.timeGst') }, { key: 'stage', label: t('reports.doc.stage') }, { key: 'event', label: t('reports.doc.event') }], rows: r.timeline.map((t) => ({ ts: gstDateTime(t.ts), stage: t.stage, event: t.label })) },
   ];
   if (r.vitals?.series.length) {
     const t0 = Date.parse(r.vitals.series[0].ts);
     sheets.push({
-      name: 'Vitals',
-      columns: [{ key: 'ts', label: 'Time (GST)' }, { key: 'since', label: 'Elapsed (m:ss)' }, { key: 'hr', label: 'Heart rate (bpm)', align: 'right' }, { key: 'spo2', label: 'SpO₂ (%)', align: 'right' }],
+      name: t('responder.vitals'),
+      columns: [{ key: 'ts', label: t('reports.doc.timeGst') }, { key: 'since', label: t('reports.doc.elapsed') }, { key: 'hr', label: t('reports.doc.hrBpm'), align: 'right' }, { key: 'spo2', label: t('reports.doc.spo2Pct'), align: 'right' }],
       rows: r.vitals.series.map((v) => ({ ts: gstDateTime(v.ts), since: mmss((Date.parse(v.ts) - t0) / 1000), hr: v.hr, spo2: v.spo2 })),
     });
   }
   if (r.dispatch?.alternatives.length) {
     sheets.push({
-      name: 'AI dispatch',
-      columns: [{ key: 'rank', label: 'Rank' }, { key: 'unit', label: 'Ambulance' }, { key: 'kind', label: 'Type' }, { key: 'arrival', label: 'Predicted arrival (s)', align: 'right' }, { key: 'distance', label: 'Distance (m)', align: 'right' }, { key: 'traffic', label: 'Traffic delay (s)', align: 'right' }, { key: 'score', label: 'Score', align: 'right' }, { key: 'chosen', label: 'Sent' }],
-      rows: r.dispatch.alternatives.map((x) => ({ rank: x.rank, unit: x.callsign, kind: x.kind, arrival: x.arrivalSec, distance: x.distanceM, traffic: x.trafficDelaySec, score: x.score, chosen: x.chosen ? 'Yes' : '' })),
+      name: t('reports.doc.sheetDispatch'),
+      columns: [{ key: 'rank', label: t('reports.doc.rank') }, { key: 'unit', label: t('detail.inc.col.ambulance') }, { key: 'kind', label: t('reports.doc.type') }, { key: 'arrival', label: t('reports.doc.predictedArrivalS'), align: 'right' }, { key: 'distance', label: t('reports.doc.distanceM'), align: 'right' }, { key: 'traffic', label: t('reports.doc.trafficDelayS'), align: 'right' }, { key: 'score', label: t('dispatch.score'), align: 'right' }, { key: 'chosen', label: t('reports.doc.sent') }],
+      rows: r.dispatch.alternatives.map((x) => ({ rank: x.rank, unit: x.callsign, kind: x.kind, arrival: x.arrivalSec, distance: x.distanceM, traffic: x.trafficDelaySec, score: x.score, chosen: x.chosen ? t('common.yes') : '' })),
     });
   }
 
   return {
     key: `${i.ref}_${aud.suffix}`,
     kind: 'incident',
-    eyebrow: aud.eyebrow,
+    eyebrow: t(aud.eyebrow),
     title: aud.title(r),
-    subtitle: `${i.sourceLabel} · ${[i.place, i.zoneName].filter(Boolean)[0] ?? 'Dubai'} · ${gstDateTime(i.reportedAt)}`,
+    subtitle: `${i.sourceLabel} · ${[i.place, i.zoneName].filter(Boolean)[0] ?? t('reports.doc.dubai')} · ${gstDateTime(i.reportedAt)}`,
     ref: i.ref,
     classification: r.classification,
     confidential: Boolean(r.patient.profile || r.vitals),
@@ -353,16 +354,16 @@ export function tableDoc(o: {
   return {
     key: o.key,
     kind: 'table',
-    eyebrow: o.eyebrow ?? 'Data export',
+    eyebrow: o.eyebrow ?? t('reports.doc.dataExport'),
     title: o.title,
-    subtitle: o.subtitle ?? `As at ${gstDateTime(at)}`,
+    subtitle: o.subtitle ?? t('reports.doc.asAt', { time: gstDateTime(at) }),
     ref: null,
     classification: o.classification ?? null,
     confidential: o.confidential ?? false,
     generatedAt: at,
     generatedBy: o.generatedBy ?? null,
     sections: [
-      ...(o.facts?.length ? [{ id: 'facts', kind: 'facts' as const, title: 'At a glance', facts: o.facts }] : []),
+      ...(o.facts?.length ? [{ id: 'facts', kind: 'facts' as const, title: t('reports.doc.atAGlance'), facts: o.facts }] : []),
       { id: 'data', kind: 'table', title: o.title, columns: o.columns, rows: o.rows, tones: o.tones, note: o.note },
     ],
     edits: ['notes'],
@@ -382,30 +383,30 @@ export function vitalsDoc(o: { readings: Array<{ ts: number; bpm: number | null;
   return {
     key: 'my-health-readings',
     kind: 'vitals',
-    eyebrow: 'Health monitor — readings',
-    title: `Heart rate and SpO₂${o.person ? ` — ${o.person}` : ''}`,
-    subtitle: series.length ? `${series.length} readings · ${gstDateTime(series[0].ts)} to ${gstTime(series[series.length - 1].ts)} GST` : 'No readings yet',
+    eyebrow: t('reports.doc.healthEyebrow'),
+    title: `${t('reports.doc.hrSpo2')}${o.person ? ` — ${o.person}` : ''}`,
+    subtitle: series.length ? t('reports.doc.readingsRange', { n: series.length, from: gstDateTime(series[0].ts), to: gstTime(series[series.length - 1].ts) }) : t('reports.doc.noReadings'),
     ref: null,
-    classification: o.device === 'Demo sensor' ? 'Demo sensor — simulated readings' : null,
+    classification: o.device === 'Demo sensor' ? t('reports.doc.demoSensor') : null,
     confidential: true,
     generatedAt: at,
     generatedBy: o.person,
     sections: [
-      { id: 'chart', kind: 'chart', title: 'Heart rate and SpO₂', series, caption: `${o.device ?? 'Health monitor'} · shaded bands mark SpO₂ below 90% and heart rate above 120 bpm.` },
+      { id: 'chart', kind: 'chart', title: t('reports.doc.hrSpo2'), series, caption: t('reports.doc.chartCaption', { device: o.device ?? t('reports.doc.healthMonitor') }) },
       {
-        id: 'glance', kind: 'facts', title: 'At a glance',
+        id: 'glance', kind: 'facts', title: t('reports.doc.atAGlance'),
         facts: [
-          { label: 'Heart rate (min / average / max)', value: hr.length ? `${Math.min(...hr)} / ${avg(hr)} / ${Math.max(...hr)} bpm` : '—', tone: hr.length && Math.max(...hr) >= 120 ? 'warn' : undefined },
-          { label: 'SpO₂ (min / average / max)', value: sp.length ? `${Math.min(...sp)} / ${avg(sp)} / ${Math.max(...sp)} %` : '—', tone: sp.length && Math.min(...sp) < 90 ? 'bad' : sp.length && Math.min(...sp) < 94 ? 'warn' : undefined },
-          { label: 'Device', value: o.device ?? '—' },
+          { label: t('reports.doc.hrMinAvgMax'), value: hr.length ? `${Math.min(...hr)} / ${avg(hr)} / ${Math.max(...hr)} bpm` : '—', tone: hr.length && Math.max(...hr) >= 120 ? 'warn' : undefined },
+          { label: t('reports.doc.spo2MinAvgMax'), value: sp.length ? `${Math.min(...sp)} / ${avg(sp)} / ${Math.max(...sp)} %` : '—', tone: sp.length && Math.min(...sp) < 90 ? 'bad' : sp.length && Math.min(...sp) < 94 ? 'warn' : undefined },
+          { label: t('reports.doc.device'), value: o.device ?? '—' },
         ],
       },
-      { id: 'about', kind: 'list', title: 'About these readings', items: ['Readings from a consumer health monitor — not a medical-grade device. For information only; not a diagnosis.'], note: 'You can share this with your doctor.' },
+      { id: 'about', kind: 'list', title: t('reports.doc.aboutReadings'), items: [t('reports.doc.consumerNote')], note: t('reports.doc.shareDoctor') },
     ],
     edits: ['notes'],
     sheets: [{
-      name: 'Readings',
-      columns: [{ key: 'ts', label: 'Time (GST)' }, { key: 'since', label: 'Elapsed (m:ss)' }, { key: 'hr', label: 'Heart rate (bpm)', align: 'right' }, { key: 'spo2', label: 'SpO₂ (%)', align: 'right' }],
+      name: t('reports.doc.sheetReadings'),
+      columns: [{ key: 'ts', label: t('reports.doc.timeGst') }, { key: 'since', label: t('reports.doc.elapsed') }, { key: 'hr', label: t('reports.doc.hrBpm'), align: 'right' }, { key: 'spo2', label: t('reports.doc.spo2Pct'), align: 'right' }],
       rows: series.map((v) => ({ ts: gstDateTime(v.ts), since: mmss((Date.parse(v.ts) - t0) / 1000), hr: v.hr, spo2: v.spo2 })),
     }],
   };

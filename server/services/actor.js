@@ -13,7 +13,9 @@ export function actorFrom(user) {
     ref: user.ref,
     name: user.name,
     role: user.role,
-    kind: user.role === 'responder' ? 'unit' : ROLES[user.role]?.surface === 'console' ? 'dispatcher' : 'citizen',
+    kind: user.role === 'responder' ? 'unit'
+      : ROLES[user.role]?.partner ? 'agency'
+        : ROLES[user.role]?.surface === 'console' ? 'dispatcher' : 'citizen',
     agencyCode: user.agency_code ?? null,
     agencyId: user.agency_id ?? null,
     unitId: user.unit_id ?? null,

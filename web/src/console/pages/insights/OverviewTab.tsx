@@ -26,13 +26,14 @@ import { t } from '../../../lib/i18n';
 import { navigate } from '../../../lib/router';
 import { useInsight } from './useInsight';
 
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOW_KEYS = ['insights.overview.dow.sun', 'insights.overview.dow.mon', 'insights.overview.dow.tue', 'insights.overview.dow.wed', 'insights.overview.dow.thu', 'insights.overview.dow.fri', 'insights.overview.dow.sat'];
 const kindLabel = (k: string) => { const s = t(`kind.${k}`); return s === `kind.${k}` ? k.replace(/_/g, ' ') : s; };
 
 export function OverviewTab() {
   const f = useFilters();
   const q = toQuery(f);
   const key = filterKey(f);
+  const DOW = DOW_KEYS.map((k) => t(k));
   const [gridMode, setGridMode] = useState<'measured' | 'forecast'>('measured');
 
   const monthly = useInsight(`monthly:${key}`, () => api.insights.monthly({ months: windowMonths(f), ahead: horizonMonths(f) }, q));
@@ -102,7 +103,7 @@ export function OverviewTab() {
 
         const cells = alm.grid.map((g) => ({
           row: g.dow, col: g.hour, value: g.calls, predicted: g.predicted,
-          detail: g.p50Sec != null ? `${duration(g.p50Sec)} median response` : undefined,
+          detail: g.p50Sec != null ? t('insights.overview.medianResponse', { time: duration(g.p50Sec) }) : undefined,
         }));
 
         const bars = (rows: typeof ty.top, tone?: string) => rows.map((r) => ({
@@ -112,7 +113,7 @@ export function OverviewTab() {
           predicted: f.predict ? r.predictedCalls : null,
           changePct: f.predict ? r.predictedChangePct : null,
           tone,
-          detail: `${pct(r.sharePct)} of calls · ${duration(r.p50Sec)} median · ${pct(r.withinTargetPct)} within target · was ${count(r.priorCalls)} last window`,
+          detail: t('insights.overview.barDetail', { share: pct(r.sharePct), time: duration(r.p50Sec), within: pct(r.withinTargetPct), n: count(r.priorCalls) }),
         }));
 
         // ── What the AI is seeing ──────────────────────────────────────────────
@@ -128,9 +129,9 @@ export function OverviewTab() {
             id: 'concentration',
             tone: top3Share > 55 ? 'warning' : 'info',
             icon: Layers,
-            headline: `${top3.map((r) => kindLabel(r.kind)).join(', ')} are ${Math.round(top3Share)}% of all calls.`,
-            detail: `Three protocols cover most of ${ty.window.days}-day demand — crew competency and stock planning hinge on these before anything else.`,
-            action: { label: 'Compare by zone', run: () => navigate('/insights/compare') },
+            headline: t('insights.overview.f.concentration', { kinds: top3.map((r) => kindLabel(r.kind)).join(', '), pct: Math.round(top3Share) }),
+            detail: t('insights.overview.f.concentrationDetail', { days: ty.window.days }),
+            action: { label: t('insights.overview.f.compareZone'), run: () => navigate('/insights/compare') },
           });
         }
 
@@ -143,9 +144,9 @@ export function OverviewTab() {
               id: 'peak',
               tone: 'warning',
               icon: Clock,
-              headline: `${DOW[alm.busiest.dow]} ${String(alm.busiest.hour).padStart(2, '0')}:00 runs ${ratio.toFixed(1)}× a typical hour.`,
-              detail: `${count(alm.busiest.calls)} calls against a ${Math.round(mean)}-call average. Crewing to the mean leaves this hour structurally short.`,
-              action: { label: 'See response at peak', run: () => navigate('/insights/performance') },
+              headline: t('insights.overview.f.peak', { when: `${DOW[alm.busiest.dow]} ${String(alm.busiest.hour).padStart(2, '0')}:00`, x: ratio.toFixed(1) }),
+              detail: t('insights.overview.f.peakDetail', { n: count(alm.busiest.calls), mean: Math.round(mean) }),
+              action: { label: t('insights.overview.f.seePeak'), run: () => navigate('/insights/performance') },
             });
           }
         }
@@ -161,9 +162,9 @@ export function OverviewTab() {
               id: 'week-shift',
               tone: rising ? 'warning' : 'success',
               icon: rising ? TrendingUp : TrendingDown,
-              headline: `Demand ${rising ? 'rose' : 'fell'} ${Math.abs(deltaPct).toFixed(1)}% this week against last.`,
-              detail: `${count(last7)} calls in the last seven days versus ${count(prior7)} in the seven before — a shift the monthly line is still too coarse to show.`,
-              action: { label: 'Open comparison', run: () => navigate('/insights/compare') },
+              headline: t(rising ? 'insights.overview.f.weekRose' : 'insights.overview.f.weekFell', { pct: Math.abs(deltaPct).toFixed(1) }),
+              detail: t('insights.overview.f.weekDetail', { n: count(last7), prior: count(prior7) }),
+              action: { label: t('insights.overview.f.openCompare'), run: () => navigate('/insights/compare') },
             });
           }
         }
@@ -175,37 +176,37 @@ export function OverviewTab() {
             id: 'rare-critical',
             tone: 'critical',
             icon: HeartPulse,
-            headline: `Cardiac arrest is only ${pct(arrest.sharePct)} of calls — and the least forgiving of them.`,
-            detail: `${count(arrest.calls)} in ${ty.window.days} days. Volume-led planning will always rank it last; survival is decided in the first minutes.`,
-            action: { label: 'Review response times', run: () => navigate('/insights/performance') },
+            headline: t('insights.overview.f.arrest', { pct: pct(arrest.sharePct) }),
+            detail: t('insights.overview.f.arrestDetail', { n: count(arrest.calls), days: ty.window.days }),
+            action: { label: t('insights.overview.f.reviewTimes'), run: () => navigate('/insights/performance') },
           });
         }
 
         return (
           <>
             <div className="insights__kpirow">
-              <Card><StatTile label={t('insights.overview.callsWindow', { days: ty.window.days })} value={count(ty.total)} unit="calls"
-                predicted={f.predict ? `${count(ty.forecast.predictedTotal)} calls${ty.forecast.predictedChangePct != null ? ` (${ty.forecast.predictedChangePct >= 0 ? '+' : ''}${ty.forecast.predictedChangePct}%)` : ''}` : undefined}
+              <Card><StatTile label={t('insights.overview.callsWindow', { days: ty.window.days })} value={count(ty.total)} unit={t('insights.common.calls')}
+                predicted={f.predict ? `${t('insights.common.nCalls', { n: count(ty.forecast.predictedTotal) })}${ty.forecast.predictedChangePct != null ? ` (${ty.forecast.predictedChangePct >= 0 ? '+' : ''}${ty.forecast.predictedChangePct}%)` : ''}` : undefined}
                 predictedLabel={t('chart.nextWindow', { days: ty.forecast.horizonDays })}
-                sub={`was ${count(ty.priorTotal)} calls`} /></Card>
-              <Card><StatTile label={t('insights.overview.thisMonth')} value={count(m.partialMonth?.calls ?? 0)} unit="calls"
+                sub={t('insights.compare.wasCalls', { n: count(ty.priorTotal) })} /></Card>
+              <Card><StatTile label={t('insights.overview.thisMonth')} value={count(m.partialMonth?.calls ?? 0)} unit={t('insights.common.calls')}
                 sub={m.partialMonth
-                  ? `${m.partialMonth.elapsedDays} of ${m.partialMonth.daysInMonth} days${m.partialMonth.projectedCalls != null ? ` · on pace for ~${count(m.partialMonth.projectedCalls)} calls` : ''}`
+                  ? `${t('insights.overview.monthElapsed', { elapsed: m.partialMonth.elapsedDays, days: m.partialMonth.daysInMonth })}${m.partialMonth.projectedCalls != null ? ` · ${t('insights.overview.onPace', { n: count(m.partialMonth.projectedCalls) })}` : ''}`
                   : undefined}
-                predicted={f.predict && m.forecast[0] ? `${count(m.forecast[0].calls)} calls` : undefined}
+                predicted={f.predict && m.forecast[0] ? t('insights.common.nCalls', { n: count(m.forecast[0].calls) }) : undefined}
                 predictedLabel={t('insights.overview.fullMonth')} /></Card>
               <Card><StatTile label={t('insights.overview.busiest')}
                 value={alm.busiest ? `${DOW[alm.busiest.dow]} ${String(alm.busiest.hour).padStart(2, '0')}:00` : '—'} unit={alm.busiest ? 'GST' : undefined}
-                sub={alm.busiest ? `${count(alm.busiest.calls)} calls over ${alm.weeks} weeks` : undefined}
+                sub={alm.busiest ? t('insights.overview.callsOverWeeks', { n: count(alm.busiest.calls), weeks: alm.weeks }) : undefined}
                 predicted={f.predict && alm.predictedBusiest
                   ? `${DOW[alm.predictedBusiest.dow]} ${String(alm.predictedBusiest.hour).padStart(2, '0')}:00`
                   : undefined}
                 predictedLabel={t('insights.overview.nextPeak')} /></Card>
-              <Card><StatTile label={t('insights.overview.yoy')} value={m.yoy == null ? '—' : `${m.yoy >= 1 ? '+' : '−'}${Math.abs(Math.round((m.yoy - 1) * 1000) / 10)}%`} unit="calls vs last year"
+              <Card><StatTile label={t('insights.overview.yoy')} value={m.yoy == null ? '—' : `${m.yoy >= 1 ? '+' : '−'}${Math.abs(Math.round((m.yoy - 1) * 1000) / 10)}%`} unit={t('insights.overview.vsLastYear')}
                 sub={m.forecastMeta.mape != null ? t('insights.overview.backtest', { pct: m.forecastMeta.mape.toFixed(1) }) : undefined} /></Card>
             </div>
 
-            <AdvisoryStrip findings={findings} note="Computed from this page's window — no model call." />
+            <AdvisoryStrip findings={findings} note={t('insights.overview.note')} />
 
             <div className="insights__split">
               <div className="insights__main">
@@ -225,7 +226,7 @@ export function OverviewTab() {
               </div>
 
               <div className="insights__rail">
-                <Card title={t('insights.overview.monthly')} subtitle={m.window.months + ' months'}>
+                <Card title={t('insights.overview.monthly')} subtitle={`${m.window.months} ${t('insights.overview.months')}`}>
                   <LineChart series={monthTrend.series} xLabels={(x) => shortMonth(monthTrend.labels[x] ?? '')}
                              forecastFromX={f.predict ? monthTrend.forecastFromX : null} />
                   <ForecastNote meta={m.forecastMeta} horizon={m.forecast.length} unit={t('insights.overview.months')}  show={f.predict} />

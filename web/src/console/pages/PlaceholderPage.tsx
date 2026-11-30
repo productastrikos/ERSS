@@ -7,6 +7,7 @@
  */
 
 import { Hammer } from 'lucide-react';
+import { t } from '../../lib/i18n';
 import { Card, EmptyState, Chip } from '../../shared/ui';
 
 export function PlaceholderPage({ title, pillar, phase }: {
@@ -20,15 +21,15 @@ export function PlaceholderPage({ title, pillar, phase }: {
           <div className="page__sub">{pillar}</div>
         </div>
         <div className="page__actions">
-          <Chip tone="warning">Not yet built</Chip>
+          <Chip tone="warning">{t('placeholder.notBuilt')}</Chip>
         </div>
       </div>
 
       <Card>
         <EmptyState
           icon={<Hammer aria-hidden />}
-          title={`${title} is scheduled for ${phase}`}
-          body={`This surface is specified in docs/06-CONSOLE-SPEC.md and will be populated from the seeded history. Nothing here is a placeholder value — the page is simply not built, and says so rather than showing zeros.`}
+          title={t('placeholder.scheduled', { title, phase })}
+          body={t('placeholder.body')}
         />
       </Card>
     </div>

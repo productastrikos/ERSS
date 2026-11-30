@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { HeartPulse, Loader2, Phone, Wind } from 'lucide-react';
 import { tone } from '../../lib/sound';
-import { CONCERN_TITLE, formatFor, formatValue, type Alarm } from './health';
+import { t } from '../../lib/i18n';
+import { concernTitle, formatFor, formatValue, type Alarm } from './health';
 import { SosSlider } from './SosSlider';
 
 const R = 88;
@@ -48,10 +49,9 @@ export function SosAlert({ alarm, seconds, sending, error, onSend, onCancel }: {
          aria-labelledby="sos-alert-title" aria-describedby="sos-alert-body">
       <div className="sos-alert__top">
         <span className="sos-alert__icon"><Icon aria-hidden /></span>
-        <h2 id="sos-alert-title">{CONCERN_TITLE[alarm.concern]}</h2>
+        <h2 id="sos-alert-title">{concernTitle(alarm.concern)}</h2>
         <p id="sos-alert-body">
-          {formatValue(alarm.concern, alarm.value)} for {formatFor(alarm.forSec)}. If you don't respond,
-          an ambulance will be requested and your location shared with the crew.
+          {t('citizen.alert.body', { value: formatValue(alarm.concern, alarm.value), duration: formatFor(alarm.forSec) })}
         </p>
       </div>
 
@@ -63,23 +63,23 @@ export function SosAlert({ alarm, seconds, sending, error, onSend, onCancel }: {
                   strokeDashoffset={CIRCUMFERENCE * (1 - left / seconds)}
                   transform="rotate(-90 100 100)" />
         </svg>
-        <span className="sos-alert__num">{sending ? <Loader2 className="u-spin" aria-label="Sending" /> : left}</span>
+        <span className="sos-alert__num">{sending ? <Loader2 className="u-spin" aria-label={t('citizen.alert.sendingAria')} /> : left}</span>
       </div>
 
       <div className="sos-alert__caption">
-        {sending ? 'Requesting an ambulance…' : left > 0 ? `Requesting an ambulance in ${left} s` : 'Could not send automatically'}
+        {sending ? t('citizen.alert.requesting') : left > 0 ? t('citizen.alert.requestingIn', { n: left }) : t('citizen.alert.sendFailed')}
       </div>
 
       {error && (
         <div className="sos-alert__error">
           <span>{error}</span>
-          <a href="tel:998"><Phone aria-hidden /> Call 998</a>
+          <a href="tel:998"><Phone aria-hidden /> {t('citizen.alert.call998')}</a>
         </div>
       )}
 
       <div className="sos-alert__actions">
-        <SosSlider label="Emergency SOS" knob="SOS" onComplete={onSend} disabled={sending} />
-        <button type="button" className="sos-alert__ok" onClick={onCancel} disabled={sending}>I'm OK</button>
+        <SosSlider label={t('citizen.emergencySos')} knob="SOS" onComplete={onSend} disabled={sending} />
+        <button type="button" className="sos-alert__ok" onClick={onCancel} disabled={sending}>{t('citizen.alert.imOk')}</button>
       </div>
     </div>
   );

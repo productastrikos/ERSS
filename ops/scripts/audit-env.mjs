@@ -41,6 +41,9 @@ const ALLOWED = [
   /generativelanguage\.googleapis\.com/,
   /api\.anthropic\.com/,
   /api\.openai\.com/,
+  // UAE PASS, the national identity service: its published staging and production hosts
+  // and sign-up page (server/integrations/uaepass.js). Overridden by UAEPASS_BASE_URL.
+  /uaepass\.ae/,
 ];
 
 /** Files that legitimately hold configuration defaults. */

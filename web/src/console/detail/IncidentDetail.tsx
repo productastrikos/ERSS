@@ -31,11 +31,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Ambulance, BrainCircuit, Building2, Camera, CheckCircle2, ChevronDown, ChevronUp, Clock, Cpu, Gauge,
-  FileText, HeartPulse, History, Hospital, MapPin, Navigation, PauseCircle, Route, Send, ShieldAlert, Siren, Smartphone, Timer, TrafficCone, Users,
+  FileText, HeartPulse, History, Hospital, MapPin, Navigation, PauseCircle, PhoneCall, Route, Send, ShieldAlert, Siren, Smartphone, Timer, TrafficCone, Users,
 } from 'lucide-react';
 import type { DecisionPhase, DecisionStep, DecisionTrace, StepTone } from '../../lib/types';
 import { api } from '../../lib/api';
-import { t } from '../../lib/i18n';
+import { t, dateLocale } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { duration, durationUnit } from '../../lib/format';
 import { navigate, openIncident } from '../../lib/router';
 import { useCan } from '../../lib/stores/session';
@@ -44,13 +45,17 @@ import { useDecisionTrace } from '../../lib/stores/decisions';
 import { openDetail } from '../../lib/stores/detail';
 import { openDetection, useDetectionFor } from '../../lib/stores/live';
 import { Button, CctvFeed, Chip, Dot, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
+import { feedOnce } from '../../shared/ui/cctvOnce';
 import { toast } from '../../lib/stores/toast';
 import { AssignedCrewCard } from './AssignedCrewCard';
+import { PartnerCard } from './PartnerCard';
+import { IncidentCalls, SimulateCallButton } from './CallLog';
+import { useIncidentCalls } from '../../lib/stores/calls';
 import { VitalsCard } from '../../shared/vitals/VitalsCard';
 import { openReport } from '../../shared/report/store';
 
 const withUnit = (sec: number | null | undefined) => (sec == null ? '—' : `${duration(sec)} ${durationUnit(sec)}`);
-const gst = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
+const gst = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
 
 export function IncidentDetail({ incidentRef }: { incidentRef: string }) {
   const { data, error, loading } = useDecisionTrace(incidentRef);
@@ -64,6 +69,9 @@ export function IncidentDetail({ incidentRef }: { incidentRef: string }) {
 function Loaded({ trace }: { trace: DecisionTrace }) {
   const now = useNow();
   const inc = trace.incident;
+  // A 999 caller the AI call-taker linked to this incident (camera and call: one incident).
+  const { data: calls } = useIncidentCalls(inc.ref);
+  const secondReport = calls?.some((c) => c.mode === 'linked') ?? false;
   const arrived = inc.firstOnsceneAt != null;
   const elapsed = Math.max(0, Math.round(((arrived ? Date.parse(inc.firstOnsceneAt!) : now) - Date.parse(inc.reportedAt)) / 1000));
   const ratio = elapsed / inc.targetSec;
@@ -74,14 +82,21 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
       <header className="dtl-inc__head">
         <div className="dtl-inc__title">
           <span className={`prio prio--${inc.priority}`}>{inc.priority}</span>
-          <h3>{inc.kindLabel}</h3>
+          <h3>{kindText(inc.kind, inc.kindLabel)}</h3>
           {inc.closedAt && <Chip tone="neutral">{t('detail.inc.closed')}</Chip>}
         </div>
         <div className="dtl-inc__where"><MapPin aria-hidden /> {inc.place}{inc.zoneName && inc.zoneName !== inc.place ? ` · ${inc.zoneName}` : ''}</div>
         <div className="dtl-inc__chips">
           {inc.source === 'sensor' && <Chip tone="accent"><Camera aria-hidden /> {inc.detectedBy ?? t('detail.inc.camera')}</Chip>}
-          {inc.source === 'sensor' && <Chip tone="neutral">{t('detail.inc.noCall')}</Chip>}
-          {inc.source === 'app_sos' && <Chip tone="accent"><Smartphone aria-hidden /> Citizen app SOS</Chip>}
+          {inc.source === 'sensor' && !secondReport && <Chip tone="neutral">{t('detail.inc.noCall')}</Chip>}
+          {inc.source === 'sensor' && secondReport && <Chip tone="accent"><PhoneCall aria-hidden /> {t('detail.inc.sameIncidentCall')}</Chip>}
+          {inc.source === 'call_999' && <Chip tone="accent"><PhoneCall aria-hidden /> {t('detail.call999Heading')}</Chip>}
+          {inc.source === 'app_sos' && <Chip tone="accent"><Smartphone aria-hidden /> {t('detail.inc.citizenSos')}</Chip>}
+          {inc.clusterRef && (
+            <button type="button" className="dtl-inc__cluster" onClick={() => openDetail({ kind: 'cluster', ref: inc.clusterRef as string })}>
+              <Chip tone="danger"><Siren aria-hidden /> {inc.clusterRef}</Chip>
+            </button>
+          )}
           <Chip tone="neutral"><Users aria-hidden /> {inc.patients} {inc.patients === 1 ? t('detail.inc.patient') : t('detail.inc.patients')}</Chip>
           <SimulatedChip />
         </div>
@@ -98,7 +113,14 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
 
       {!trace.assignment && <DispatchWindow trace={trace} now={now} />}
 
+      {/* The 999 call, when there was one: read first, because it is where a call-originated
+          incident came from and what the room asks about the moment a second report lands. */}
+      <IncidentCalls incidentRef={inc.ref} />
+
       <AiLog steps={trace.steps} closed={!!inc.closedAt} />
+
+
+      <PartnerCard incidentRef={inc.ref} />
 
       {/* The patient's own wearable, when the SOS came from the citizen app. */}
       {inc.source === 'app_sos' && <VitalsCard incidentRef={inc.ref} exportable />}
@@ -112,8 +134,9 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
 
       <footer className="dtl-actions">
         <Button size="sm" variant="primary" onClick={() => openReport({ kind: 'incident', ref: inc.ref })}>
-          <FileText aria-hidden /> Report
+          <FileText aria-hidden /> {t('detail.inc.reportBtn')}
         </Button>
+        <SimulateCallButton incidentRef={inc.ref} open={!inc.closedAt} />
         {inc.detectionId && (
           <Button size="sm" variant="secondary" onClick={() => openDetection(inc.detectionId)}>
             <Camera aria-hidden /> {t('detail.inc.evidence')}
@@ -148,8 +171,8 @@ function LiveCctv({ incidentRef }: { incidentRef: string }) {
       <div className="dtl-cctv__wall">
         {d.cameras.map((c) => (
           <figure key={c.id} className={c.primary ? 'is-primary' : ''}>
-            <CctvFeed src={c.clipUrl} label={c.name} />
-            <span className="dtl-cctv__rec"><Dot tone="danger" /> {t('detection.rec')}</span>
+            <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />
+            {!d.hold && <span className="dtl-cctv__rec"><Dot tone="danger" /> {t('detection.rec')}</span>}
             <figcaption>{c.id}</figcaption>
           </figure>
         ))}

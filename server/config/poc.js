@@ -42,6 +42,10 @@ export const poc = {
     'AMB-21',    // Medic 21    · BLS  · International City Standby Point 93
     'AMB-07',    // Medic 7     · BLS  · Mirdif Station
     'AMB-101',   // Medic 1     · ALS  · Mirdif Ambulance Point 83
+    // Downtown: the demonstration's plaza collapse (demoScenarios DEMO-8) is under the Burj
+    // Khalifa, 15 km west of the rest of the trial; without a crew there it would be answered
+    // from Mirdif.
+    'AMB-117',   // Medic 17    · ALS  · Downtown Station
   ],
 
   /**
@@ -59,6 +63,7 @@ export const poc = {
     'AMB-21': 'STN-DCAS-108',
     'AMB-07': 'STN-DCAS-09',
     'AMB-101': 'STN-DCAS-98',
+    'AMB-117': 'STN-DCAS-06',
   },
 
   /**
@@ -83,6 +88,29 @@ export const poc = {
     'Z-C0702',   // Al Warqa
     'Z-C0705',   // Academic City
   ],
+
+  /**
+   * The partner vehicles a demonstration uses, at forward posts in the catchment.
+   *
+   * Simulated, and shown as simulated. The seed's nearest fire station is 9 km from the trial
+   * corridor and its nearest manned police station 12 km, so a real-time drive from either
+   * would arrive after the patients had left for hospital: true of nothing in Dubai and no use
+   * to anyone watching. Which post answers is decided by distance (services/partners.js).
+   */
+  partnerPosts: {
+    CIVIL_DEFENCE: [
+      { unitRef: 'FIRE-09', kind: 'FIRE', name: 'Academic City forward post', lng: 55.3950, lat: 25.1150 },
+      { unitRef: 'RESCUE-02', kind: 'RESCUE', name: 'Silicon Oasis forward post', lng: 55.3985, lat: 25.1262 },
+      { unitRef: 'FIRE-05', kind: 'FIRE', name: 'International City forward post', lng: 55.4120, lat: 25.1650 },
+    ],
+    POLICE: [
+      { unitRef: 'PRV-04', kind: 'PRV', name: 'Ruwayyah patrol', lng: 55.4180, lat: 25.1262 },
+      { unitRef: 'PRV-16', kind: 'PRV', name: 'Silicon Oasis patrol', lng: 55.3950, lat: 25.1318 },
+      { unitRef: 'PRV-22', kind: 'PRV', name: 'Academic City patrol', lng: 55.4050, lat: 25.1100 },
+      { unitRef: 'PRV-30', kind: 'PRV', name: 'International City patrol', lng: 55.4180, lat: 25.1720 },
+      { unitRef: 'PRV-40', kind: 'PRV', name: 'Mirdif patrol', lng: 55.4180, lat: 25.2130 },
+    ],
+  },
 
   /** The ambulance the demo crew phone (RSP-AMB122) is bound to. */
   crewDemoUnit: 'AMB-122',
