@@ -1,4 +1,4 @@
-import { availableLocales, LOCALE_LABELS, switchLocaleAndReload, useLocale, type Locale } from '../lib/i18n';
+import { availableLocales, LOCALE_LABELS, switchLocaleAndReload, t, useLocale, type Locale } from '../lib/i18n';
 
 /**
  * The language picker. Picking a language reloads the page with ?lang=, so the choice is
@@ -14,8 +14,8 @@ export function LanguageSwitcher({ variant = 'floating' }: { variant?: 'floating
   const inline = variant === 'inline';
   return (
     <select
-      aria-label="Language"
-      title="Language"
+      aria-label={t('lang.label')}
+      title={t('lang.label')}
       className={inline ? 'lang-switch lang-switch--inline' : 'lang-switch'}
       value={current}
       onChange={(e) => switchLocaleAndReload(e.target.value as Locale)}

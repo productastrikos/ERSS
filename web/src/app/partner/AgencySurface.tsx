@@ -15,7 +15,8 @@ import {
   Ambulance, Building2, Check, Clock, Flame, MapPin, Menu, Navigation, Shield, ShieldAlert, Siren, Users, Wind, Wrench,
 } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
-import { t } from '../../lib/i18n';
+import { t, dateLocale } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { connectSocket, disconnectSocket, onResync, onSocket } from '../../lib/socket';
 import { tone } from '../../lib/sound';
 import { signOut, useSession } from '../../lib/stores/session';
@@ -141,7 +142,7 @@ export function AgencySurface() {
                     {board.history.map((a) => (
                       <li key={a.ref}>
                         <span className={`prio prio--${a.priority}`}>{a.priority}</span>
-                        <span><b>{a.kindLabel}</b><small>{a.unit?.callsign ?? ''}{a.unit ? ' · ' : ''}{placeLine(a)}</small></span>
+                        <span><b>{kindText(a.kind, a.kindLabel)}</b><small>{a.unit?.callsign ?? ''}{a.unit ? ' · ' : ''}{placeLine(a)}</small></span>
                         <StateChip state={a.state} />
                       </li>
                     ))}
@@ -198,7 +199,7 @@ function AlertTakeover({ alert: a, fire, onDone }: { alert: PartnerAlert; fire: 
   return (
     <div className="m-offer p-takeover" data-party={fire ? 'fire' : 'police'}>
       <div className="m-offer__prio">{a.priority} · {t(fire ? 'partner.agency.alertFire' : 'partner.agency.alertPolice')}</div>
-      <div className="m-offer__kind">{a.kindLabel}</div>
+      <div className="m-offer__kind">{kindText(a.kind, a.kindLabel)}</div>
 
       <div className="m-offer__map p-takeover__map">
         <TrackMap view={agencyAlertMap} target={{ lng: a.position[0], lat: a.position[1] }} priority={a.priority}
@@ -266,7 +267,7 @@ function JobCard({ alert: a, vehicle, onDone, showMap, onShowMap }: {
     <article className="p-card p-card--job" data-priority={a.priority}>
       <header className="p-card__head">
         <span className={`prio prio--${a.priority}`}>{a.priority}</span>
-        <h3>{a.kindLabel}</h3>
+        <h3>{kindText(a.kind, a.kindLabel)}</h3>
         <StateChip state={a.state} />
       </header>
 
@@ -301,7 +302,7 @@ function JobCard({ alert: a, vehicle, onDone, showMap, onShowMap }: {
           <li><Wind aria-hidden /> {t('partner.agency.wind', { from: Math.round(wind.fromDeg), kph: Math.round(wind.speedKph) })}</li>
         )}
         {people && (
-          <li><Users aria-hidden /> {t('partner.agency.people', { n: people.estimate.toLocaleString('en-GB'), m: people.radiusM })}</li>
+          <li><Users aria-hidden /> {t('partner.agency.people', { n: people.estimate.toLocaleString(dateLocale()), m: people.radiusM })}</li>
         )}
         {(a.payload?.sensitive ?? []).slice(0, 2).map((s) => (
           <li key={s.name}><Building2 aria-hidden /> {s.label}: {s.name} · {s.distanceM} m</li>

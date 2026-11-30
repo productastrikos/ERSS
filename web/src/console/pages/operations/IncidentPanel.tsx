@@ -147,12 +147,12 @@ function AiCountdown({ incidentRef, now, canDispatch }: { incidentRef: string; n
     <div className="ai-countdown" role="status">
       <BrainCircuit aria-hidden />
       <div className="ai-countdown__text">
-        <strong>AI auto-dispatch in <span className="numeric">{left}s</span></strong>
-        <span>The top recommendation below is dispatched automatically. Dispatch now to save the wait, or hold to decide yourself.</span>
+        <strong>{t('ops.aiAutoIn')} <span className="numeric">{left}s</span></strong>
+        <span>{t('ops.aiAutoBody')}</span>
       </div>
       {canDispatch && (
         <Button size="sm" variant="ghost" loading={busy} onClick={() => void simControl(() => api.sim.hold(incidentRef))}>
-          <Hand aria-hidden /> Hold
+          <Hand aria-hidden /> {t('sim.hold')}
         </Button>
       )}
     </div>

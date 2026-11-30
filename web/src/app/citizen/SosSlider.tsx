@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { t } from '../../lib/i18n';
 
 /** How far the knob must travel before letting go counts. */
 const DONE_AT = 0.85;
@@ -70,7 +71,7 @@ export function SosSlider({ label, knob, tone = 'sos', onComplete, disabled }: {
         type="button"
         className={`sos-slider__knob${dragging ? ' is-dragging' : ''}`}
         style={{ transform: `translateX(${x}px)` }}
-        aria-label={`Slide for ${label}`}
+        aria-label={t('citizen.slideFor', { label })}
         disabled={disabled}
         onPointerDown={down}
         onPointerMove={move}

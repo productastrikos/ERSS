@@ -4,6 +4,7 @@ import {
   type Alarm, type Connection, type DemoConnection, type DemoScenario, type Finding, type Reading, type Rules,
   type SourceKind,
 } from './health';
+import { t } from '../../lib/i18n';
 
 const KEEP_MS = 5 * 60_000;
 
@@ -85,7 +86,7 @@ export function useHealthMonitor(paused: boolean): HealthMonitor {
     } catch (e) {
       if (generation.current !== gen) return;
       setStatus('error');
-      setError(e instanceof Error && e.name !== 'NotFoundError' ? e.message : 'No monitor was chosen.');
+      setError(e instanceof Error && e.name !== 'NotFoundError' ? e.message : t('citizen.health.noMonitorChosen'));
     }
   }, [emit]);
 

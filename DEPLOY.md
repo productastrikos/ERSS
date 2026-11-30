@@ -265,8 +265,8 @@ curl -k -X POST https://erss-api.astrikos.xyz:8443/api/auth/login \
      -d '{"identifier":"admin","password":"Astrikos2026"}'
 
 # websocket upgrade (expect 101)
-curl -k -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" \
-     -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGVzdA==" \
+curl -k -i -N --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
+     -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
      "https://erss-api.astrikos.xyz:8443/socket.io/?EIO=4&transport=websocket"
 ```
 

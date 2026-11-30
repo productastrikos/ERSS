@@ -23,6 +23,7 @@ import { api, ApiError } from '../../lib/api';
 import { connectSocket, disconnectSocket, onSocket, reportPosition } from '../../lib/socket';
 import { fetchRoadRoute } from '../../lib/routing';
 import { t } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { tone } from '../../lib/sound';
 import { toast } from '../../lib/stores/toast';
 import { distance as fmtDistance, duration, floorLabel, makani as fmtMakani, UNIT_STATUS_LABEL } from '../../lib/format';
@@ -128,7 +129,7 @@ export function ResponderSurface() {
         setTab('home');
         reset();
         load();
-        toast({ level: 'info', title: 'The demo was restarted', body: 'Back on station and ready for the next call.' });
+        toast({ level: 'info', title: t('citizen.toast.resetTitle'), body: t('responder.toast.resetBody') });
       }),
     ];
     return () => { for (const off of offs) off(); disconnectSocket(); };
@@ -174,7 +175,7 @@ export function ResponderSurface() {
       load();
       return r;
     } catch (e) {
-      setError((e as ApiError).message ?? 'Action failed');
+      setError((e as ApiError).message ?? t('responder.err.actionFailed'));
       return null;
     } finally {
       setBusy(false);
@@ -191,7 +192,7 @@ export function ResponderSurface() {
       if (accept) { setJob({ assignment: r.assignment, incident: r.incident }); setTab('job'); }
       load();
     } catch (e) {
-      setError((e as ApiError).message ?? 'Failed to respond');
+      setError((e as ApiError).message ?? t('responder.err.respondFailed'));
       setOffer(null);
       load();
     } finally {
@@ -203,7 +204,7 @@ export function ResponderSurface() {
   async function simulate() {
     setSimulating(true); setSimError(null);
     try { await api.me.demoJob(); }
-    catch (e) { setSimError((e as ApiError).message ?? 'Could not simulate a call'); }
+    catch (e) { setSimError((e as ApiError).message ?? t('responder.err.simFailed')); }
     finally { setSimulating(false); }
   }
 
@@ -226,9 +227,9 @@ export function ResponderSurface() {
     return () => { stopped = true; pilot.setActive(false); pilot.hide(); };
   }, [auto, pilot, pilotEpoch]);
 
-  const demoBlocked = !unit ? 'Loading…'
-    : unit.status === 'off_duty' ? 'Go on duty to receive a call.'
-    : job ? 'Finish the current job first.'
+  const demoBlocked = !unit ? t('common.loading')
+    : unit.status === 'off_duty' ? t('responder.demo.goOnDuty')
+    : job ? t('responder.demo.finishFirst')
     : null;
 
   const flush = tab === 'job' && !!job;
@@ -245,7 +246,7 @@ export function ResponderSurface() {
         <Dot tone={unit?.status === 'off_duty' ? 'neutral' : job ? 'danger' : 'success'} />
         <div>
           <div className="m-topbar__id">{unit ? `${unit.callsign} · ${unit.ref}` : user?.ref ?? '—'}</div>
-          <div className="m-topbar__status">{unit ? UNIT_STATUS_LABEL[unit.status] : '—'}{drive.running ? ' · demo drive' : ''}</div>
+          <div className="m-topbar__status">{unit ? UNIT_STATUS_LABEL[unit.status] : '—'}{drive.running ? ` · ${t('responder.demoDrive')}` : ''}</div>
         </div>
         <div className="m-topbar__spacer" />
         <LiveBadge />
@@ -272,15 +273,15 @@ export function ResponderSurface() {
         {tab === 'job' && (job
           ? <JobView key={job.assignment.ref} job={job} unit={unit} busy={busy} error={error} drive={drive} onAct={act}
                      onStartDrive={start} onStopDrive={stop} auto={auto} onAutoOff={() => setAuto(false)} />
-          : <Card title="Current job">
-              <EmptyState icon={<Flag aria-hidden />} title="No active job"
-                body="Stay on duty. A new assignment arrives as a full-screen alert with sound and vibration, and must be acknowledged within 45 seconds." />
+          : <Card title={t('detail.unit.job')}>
+              <EmptyState icon={<Flag aria-hidden />} title={t('responder.noActiveJob')}
+                body={t('responder.noActiveJobBody')} />
             </Card>)}
 
         {tab === 'shift' && <ShiftTab unit={unit} />}
 
         {tab === 'more' && (
-          <Card title="More">
+          <Card title={t('partner.tab.more')}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-12)' }}>
               <AppearanceSetting />
               <Button variant="secondary" size="lg" block onClick={() => void signOut()}>{t('auth.signOut')}</Button>
@@ -289,11 +290,11 @@ export function ResponderSurface() {
         )}
       </main>
 
-      <nav className="m-tabs" aria-label="Sections">
-        <TabButton current={tab} value="home" onSelect={setTab} icon={Home} label="Home" />
-        <TabButton current={tab} value="job" onSelect={setTab} icon={Flag} label="Job" badge={!!job} />
-        <TabButton current={tab} value="shift" onSelect={setTab} icon={Clock} label="Shift" />
-        <TabButton current={tab} value="more" onSelect={setTab} icon={Menu} label="More" />
+      <nav className="m-tabs" aria-label={t('partner.sections')}>
+        <TabButton current={tab} value="home" onSelect={setTab} icon={Home} label={t('mobile.tab.home')} />
+        <TabButton current={tab} value="job" onSelect={setTab} icon={Flag} label={t('responder.tab.job')} badge={!!job} />
+        <TabButton current={tab} value="shift" onSelect={setTab} icon={Clock} label={t('responder.shift')} />
+        <TabButton current={tab} value="more" onSelect={setTab} icon={Menu} label={t('partner.tab.more')} />
       </nav>
     </div>
     )}
@@ -335,8 +336,8 @@ async function pilotStep(v: PilotView, p: Pilot, done: Set<string>): Promise<boo
 
   if (v.offer) {
     const ref = offerKey(v.offer.assignment);
-    if (await read(`${ref}:read`, 'briefing', 'New job — reading the AI briefing first', 4200)) return true;
-    return once(`${ref}:ack`, () => p.tap('acknowledge', 'Accept — the AI says this crew is the right one'));
+    if (await read(`${ref}:read`, 'briefing', t('responder.pilot.readBriefing'), 4200)) return true;
+    return once(`${ref}:ack`, () => p.tap('acknowledge', t('responder.pilot.accept')));
   }
 
   const job = v.job;
@@ -344,60 +345,60 @@ async function pilotStep(v: PilotView, p: Pilot, done: Set<string>): Promise<boo
   const a = job.assignment;
   const ref = offerKey(a);
 
-  if (v.tab !== 'job') return p.tap('tab-job', 'Open the job');
+  if (v.tab !== 'job') return p.tap('tab-job', t('responder.pilot.openJob'));
 
   switch (a.state) {
     case 'acknowledged':
-      if (await read(`${ref}:route`, 'copilot', 'Checking the AI route and what to prepare', 3500)) return true;
-      if (p.exists('go')) return once(`${ref}:go`, () => p.tap('go', 'Go — lights and siren'));
+      if (await read(`${ref}:route`, 'copilot', t('responder.pilot.checkRoute'), 3500)) return true;
+      if (p.exists('go')) return once(`${ref}:go`, () => p.tap('go', t('responder.pilot.go')));
       return false;
 
     case 'enroute':
-      if (v.drive.leg === 'scene' && v.drive.arrived) return once(`${ref}:onscene`, () => p.tap('onscene', 'Arrived — mark on scene'));
-      if (!v.drive.running && p.exists('drive-scene')) return once(`${ref}:drive`, () => p.tap('drive-scene', 'Start driving to the patient'));
+      if (v.drive.leg === 'scene' && v.drive.arrived) return once(`${ref}:onscene`, () => p.tap('onscene', t('responder.pilot.arrived')));
+      if (!v.drive.running && p.exists('drive-scene')) return once(`${ref}:drive`, () => p.tap('drive-scene', t('responder.pilot.driveToPatient')));
       if (v.drive.running && p.exists('vitals') && first(`${ref}:vitals`)) {
         done.add(`${ref}:vitals`);
-        await p.look('vitals', "The patient's own wearable — the trend before the call, live", 4200);
+        await p.look('vitals', t('responder.pilot.wearable'), 4200);
         return true;
       }
       if (v.drive.running && first(`${ref}:tip`)) {
         done.add(`${ref}:tip`);
-        await p.look('copilot', 'While driving, the AI watches the road ahead', 4000);
+        await p.look('copilot', t('responder.pilot.watchRoad'), 4000);
         await p.toTop('sheet');
-        p.say('Driving at road speed on the AI route');
+        p.say(t('responder.pilot.drivingRoad'));
         return true;
       }
       return false;
 
     case 'onscene':
       if (!a.atPatientAt) {
-        if (await read(`${ref}:scene`, 'copilot', 'On scene — AI safety and backup advice', 3500)) return true;
-        return once(`${ref}:patient`, () => p.tap('patient', 'With the patient'));
+        if (await read(`${ref}:scene`, 'copilot', t('responder.pilot.sceneAdvice'), 3500)) return true;
+        return once(`${ref}:patient`, () => p.tap('patient', t('responder.withPatient')));
       }
       if (p.exists('hospital-0')) {
-        const name = p.label('hospital-0') ?? 'the top hospital';
-        if (await read(`${ref}:hospitals`, 'hospital-0', `AI ranks hospitals — ${name} comes first`, 3500)) return true;
-        return once(`${ref}:transport`, () => p.tap('hospital-0', `Transport to ${name}`));
+        const name = p.label('hospital-0') ?? t('responder.pilot.topHospital');
+        if (await read(`${ref}:hospitals`, 'hospital-0', t('responder.pilot.ranks', { name }), 3500)) return true;
+        return once(`${ref}:transport`, () => p.tap('hospital-0', t('responder.pilot.transportTo', { name })));
       }
-      p.say('The AI is ranking hospitals…');
+      p.say(t('responder.pilot.ranking'));
       return false;
 
     case 'transporting':
-      if (v.drive.leg === 'hospital' && v.drive.arrived) return once(`${ref}:athospital`, () => p.tap('athospital', 'At hospital — hand over'));
-      if (!v.drive.running && p.exists('drive-hospital')) return once(`${ref}:drive-h`, () => p.tap('drive-hospital', 'Start driving to hospital'));
+      if (v.drive.leg === 'hospital' && v.drive.arrived) return once(`${ref}:athospital`, () => p.tap('athospital', t('responder.atHospitalHandover')));
+      if (!v.drive.running && p.exists('drive-hospital')) return once(`${ref}:drive-h`, () => p.tap('drive-hospital', t('responder.pilot.driveHospital')));
       if (v.drive.running && first(`${ref}:handover`)) {
         done.add(`${ref}:handover`);
-        await p.look('handover', 'The AI has drafted the handover on the way in', 4500);
+        await p.look('handover', t('responder.pilot.handoverDrafted'), 4500);
         await p.toTop('sheet');
-        p.say('Transporting at road speed');
+        p.say(t('responder.pilot.transporting'));
         return true;
       }
       return false;
 
     case 'at_hospital':
     case 'resolved_on_scene':
-      if (await read(`${ref}:final`, 'handover', 'Hand over with the AI-drafted note', 3000)) return true;
-      return once(`${ref}:clear`, () => p.tap('clear', 'Clear — back in service'));
+      if (await read(`${ref}:final`, 'handover', t('responder.pilot.handWith'), 3000)) return true;
+      return once(`${ref}:clear`, () => p.tap('clear', t('responder.clearService')));
 
     default:
       return false;
@@ -410,7 +411,7 @@ function HomeTab({ unit, job, gps, useGps, onUseGps, busy, onToggleDuty, onOpenJ
   unit: Unit | null; job: Job | null; gps: string; useGps: boolean; onUseGps: (v: boolean) => void;
   busy: boolean; onToggleDuty: () => void; onOpenJob: () => void;
 }) {
-  if (!unit) return <Card title={t('responder.duty')}><EmptyState title="Loading…" /></Card>;
+  if (!unit) return <Card title={t('responder.duty')}><EmptyState title={t('common.loading')} /></Card>;
   const onDuty = unit.status !== 'off_duty';
   return (
     <>
@@ -432,32 +433,32 @@ function HomeTab({ unit, job, gps, useGps, onUseGps, busy, onToggleDuty, onOpenJ
             <strong>{UNIT_STATUS_LABEL[unit.status]}</strong>
           </div>
           <Button variant={onDuty ? 'secondary' : 'primary'} size="lg" block loading={busy} onClick={onToggleDuty} disabled={!!job}>
-            {onDuty ? 'Go off duty' : 'Go on duty'}
+            {onDuty ? t('responder.goOffDuty') : t('responder.goOnDuty')}
           </Button>
         </div>
       </Card>
 
-      <Card title="Ambulance">
+      <Card title={t('agency.DCAS')}>
         <dl className="m-kv">
-          <div><dt>Callsign</dt><dd>{unit.callsign}</dd></div>
-          <div><dt>Unit</dt><dd>{unit.ref} · {unit.kind}</dd></div>
-          <div><dt>Crew</dt><dd>{unit.crewSize}</dd></div>
-          <div><dt>Home station</dt><dd>{unit.homeStationName ?? unit.homeStationRef ?? '—'}</dd></div>
-          <div><dt>Position</dt><dd>{
-            !onDuty ? 'Not reporting (off duty)'
-              : !useGps ? 'As on the console map'
-              : gps === 'live' ? 'Live GPS'
-              : gps === 'outside' ? 'GPS outside Dubai — paused (use demo drive)'
-              : gps === 'denied' ? 'GPS permission off — demo drive available'
-              : 'Waiting for GPS…'
+          <div><dt>{t('responder.kv.callsign')}</dt><dd>{unit.callsign}</dd></div>
+          <div><dt>{t('incident.unitNo')}</dt><dd>{unit.ref} · {unit.kind}</dd></div>
+          <div><dt>{t('detail.unit.crew')}</dt><dd>{unit.crewSize}</dd></div>
+          <div><dt>{t('responder.kv.homeStation')}</dt><dd>{unit.homeStationName ?? unit.homeStationRef ?? '—'}</dd></div>
+          <div><dt>{t('responder.kv.position')}</dt><dd>{
+            !onDuty ? t('responder.pos.offDuty')
+              : !useGps ? t('responder.pos.console')
+              : gps === 'live' ? t('responder.pos.live')
+              : gps === 'outside' ? t('responder.pos.outside')
+              : gps === 'denied' ? t('responder.pos.denied')
+              : t('responder.pos.waiting')
           }</dd></div>
         </dl>
         <label className="r-switch r-gps">
           <input type="checkbox" checked={useGps} onChange={(e) => onUseGps(e.target.checked)} />
           <span aria-hidden />
-          Report this phone's GPS
+          {t('responder.reportGps')}
         </label>
-        <p className="r-demo__note">Turn on only when the phone is in the ambulance — it moves the ambulance on every screen to where the phone is.</p>
+        <p className="r-demo__note">{t('responder.reportGpsNote')}</p>
       </Card>
     </>
   );
@@ -561,8 +562,8 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
   } : null;
 
   const place = inc.building?.name
-    ? `${inc.building.name}, entrance ${inc.building.entranceNo}${inc.building.entranceCount > 1 ? ` of ${inc.building.entranceCount}` : ''}`
-    : inc.zoneName ?? 'On the map';
+    ? t(inc.building.entranceCount > 1 ? 'responder.placeEntranceOf' : 'responder.placeEntrance', { name: inc.building.name, no: inc.building.entranceNo, count: inc.building.entranceCount })
+    : inc.zoneName ?? t('responder.onMap');
   const mapsHref = destination ? `https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}` : null;
 
   // Choosing a hospital sets off for it (demo drive on) as soon as its road is known.
@@ -573,24 +574,24 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
     <Button variant={variant} size="lg" block loading={busy} onClick={onClick} data-demo={demoName}>{label}</Button>
   );
   if (a.state === 'acknowledged') {
-    primary = btn(<><Play aria-hidden /> Go — en route{demo ? ' (demo drive)' : ''}</>, async () => {
+    primary = btn(<><Play aria-hidden /> {t(demo ? 'responder.goDemo' : 'responder.go')}</>, async () => {
       const r = await onAct(a.ref, 'enroute');
       if (r && plan) beginDrive(plan.path, 'scene');
     }, 'primary', 'go');
   } else if (a.state === 'enroute') {
     primary = (
       <>
-        {!drive.running && plan && demo && btn(<><Play aria-hidden /> Demo drive to the patient</>, () => beginDrive(plan.path, 'scene'), 'secondary', 'drive-scene')}
-        {btn(<><MapPin aria-hidden /> Arrived — on scene</>, () => { onStopDrive(); void onAct(a.ref, 'onscene'); }, drive.running ? 'secondary' : 'primary', 'onscene')}
+        {!drive.running && plan && demo && btn(<><Play aria-hidden /> {t('responder.driveToPatient')}</>, () => beginDrive(plan.path, 'scene'), 'secondary', 'drive-scene')}
+        {btn(<><MapPin aria-hidden /> {t('responder.arrivedOnScene')}</>, () => { onStopDrive(); void onAct(a.ref, 'onscene'); }, drive.running ? 'secondary' : 'primary', 'onscene')}
       </>
     );
   } else if (a.state === 'onscene' && !a.atPatientAt) {
-    primary = btn(<><HeartPulse aria-hidden /> With the patient{inc.floor != null ? ` (${floorLabel(inc.floor)})` : ''}</>, () => void onAct(a.ref, 'at_patient'), 'primary', 'patient');
+    primary = btn(<><HeartPulse aria-hidden /> {t('responder.withPatient')}{inc.floor != null ? ` (${floorLabel(inc.floor)})` : ''}</>, () => void onAct(a.ref, 'at_patient'), 'primary', 'patient');
   } else if (a.state === 'onscene') {
     primary = (
       <div className="r-hospitals">
-        <div className="r-hospitals__label"><Sparkles aria-hidden /> Transport to — the AI ranks by capability, drive time and ED load</div>
-        {hospitals === null && wantsTransport ? <div className="m-topbar__status">Ranking hospitals…</div>
+        <div className="r-hospitals__label"><Sparkles aria-hidden /> {t('responder.transportHint')}</div>
+        {hospitals === null && wantsTransport ? <div className="m-topbar__status">{t('responder.rankingHospitals')}</div>
           : (hospitals ?? []).map((h, i) => (
             <Button key={h.ref} variant={i === 0 ? 'primary' : 'secondary'} size="lg" block loading={busy}
               className="r-hosp" data-demo={`hospital-${i}`} data-demo-label={h.name}
@@ -601,27 +602,27 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
               <span className="r-hosp__body">
                 <span className="r-hosp__top">
                   <Hospital aria-hidden /> <span className="r-hosp__name">{h.name}</span>
-                  {i === 0 && <span className="r-hosp__ai"><Sparkles aria-hidden /> AI pick</span>}
+                  {i === 0 && <span className="r-hosp__ai"><Sparkles aria-hidden /> {t('responder.aiPick')}</span>}
                 </span>
                 <span className="r-hosp__facts">
-                  {fmtDistance(h.distanceM)} · {h.etaSec < 90 ? `${Math.round(h.etaSec)} s` : `${Math.round(h.etaSec / 60)} min`} · ED {h.edLoadPct}% full{h.inbound ? ` · ${h.inbound} inbound` : ''}
+                  {t('responder.hospFacts', { dist: fmtDistance(h.distanceM), eta: h.etaSec < 90 ? t('mobile.unit.sec', { n: Math.round(h.etaSec) }) : t('mobile.unit.min', { n: Math.round(h.etaSec / 60) }), pct: h.edLoadPct })}{h.inbound ? ` · ${t('responder.hospInbound', { n: h.inbound })}` : ''}
                 </span>
               </span>
             </Button>
           ))}
         {hospitals?.[0] && <p className="r-hospitals__why"><Sparkles aria-hidden /> {hospitals[0].reasoning}</p>}
-        {btn(<><CircleCheck aria-hidden /> Treated on scene — no transport</>, () => void onAct(a.ref, 'resolve'), 'secondary', 'resolve')}
+        {btn(<><CircleCheck aria-hidden /> {t('responder.treatedOnScene')}</>, () => void onAct(a.ref, 'resolve'), 'secondary', 'resolve')}
       </div>
     );
   } else if (a.state === 'transporting') {
     primary = (
       <>
-        {!drive.running && plan && demo && btn(<><Play aria-hidden /> Demo drive to {hospital?.name ?? 'hospital'}</>, () => beginDrive(plan.path, 'hospital'), 'secondary', 'drive-hospital')}
-        {btn(<><Building2 aria-hidden /> At hospital — hand over</>, () => { onStopDrive(); void onAct(a.ref, 'at_hospital'); }, drive.running ? 'secondary' : 'primary', 'athospital')}
+        {!drive.running && plan && demo && btn(<><Play aria-hidden /> {t('responder.driveToHospital', { name: hospital?.name ?? t('citizen.head.hospitalGeneric') })}</>, () => beginDrive(plan.path, 'hospital'), 'secondary', 'drive-hospital')}
+        {btn(<><Building2 aria-hidden /> {t('responder.atHospitalHandover')}</>, () => { onStopDrive(); void onAct(a.ref, 'at_hospital'); }, drive.running ? 'secondary' : 'primary', 'athospital')}
       </>
     );
   } else if (a.state === 'at_hospital' || a.state === 'resolved_on_scene') {
-    primary = btn(<><CircleCheck aria-hidden /> Clear — back in service</>, () => void onAct(a.ref, 'clear'), 'primary', 'clear');
+    primary = btn(<><CircleCheck aria-hidden /> {t('responder.clearService')}</>, () => void onAct(a.ref, 'clear'), 'primary', 'clear');
   }
 
   const hospitalPlan = leg === 'hospital' ? plan?.path ?? null : null;
@@ -649,7 +650,7 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
             <div className="r-chip r-clock" data-tone={clockTone}>
               <Timer aria-hidden />
               <span className="r-clock__value">{duration(clockSec)}</span>
-              <span className="r-clock__target">{arrivedAt ? 'response' : `/ ${duration(target)}`}</span>
+              <span className="r-clock__target">{arrivedAt ? t('responder.responseLower') : `/ ${duration(target)}`}</span>
             </div>
             {leg && remainingM != null && (
               <div className="r-chip">
@@ -668,11 +669,11 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
           <strong className="r-sheet__kind">{t(`kind.${inc.kind}`)}</strong>
           <Chip tone={a.state === 'onscene' ? 'danger' : a.state === 'transporting' ? 'info' : 'warning'}>{t(`asg.state.${a.state}`)}</Chip>
         </div>
-        <div className="r-sheet__place">{leg === 'hospital' ? <><Hospital aria-hidden /> {a.hospitalName ?? hospital?.name ?? 'Hospital'}</> : <><MapPin aria-hidden /> {place}</>}</div>
+        <div className="r-sheet__place">{leg === 'hospital' ? <><Hospital aria-hidden /> {a.hospitalName ?? hospital?.name ?? t('partner.hospital.title')}</> : <><MapPin aria-hidden /> {place}</>}</div>
         {leg !== 'hospital' && (
           <div className="r-sheet__facts">
-            {inc.floor != null && <span className="r-sheet__floor">{floorLabel(inc.floor)}{inc.building?.floors ? ` of ${inc.building.floors}` : ''}</span>}
-            {inc.makani && <span className="mono">Makani {fmtMakani(inc.makani)}</span>}
+            {inc.floor != null && <span className="r-sheet__floor">{inc.building?.floors ? t('responder.floorOf', { floor: floorLabel(inc.floor), n: inc.building.floors }) : floorLabel(inc.floor)}</span>}
+            {inc.makani && <span className="mono">{t('mobile.makani', { m: fmtMakani(inc.makani) })}</span>}
           </div>
         )}
         {inc.chiefComplaint && <div className="r-sheet__complaint">{inc.chiefComplaint}</div>}
@@ -682,8 +683,8 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
         {auto && (
           <div className="r-auto" role="status">
             <Bot aria-hidden />
-            <span className="r-auto__text">Auto-run is tapping for the crew</span>
-            <Button size="sm" variant="ghost" onClick={onAutoOff}>Take over</Button>
+            <span className="r-auto__text">{t('responder.autoRunTapping')}</span>
+            <Button size="sm" variant="ghost" onClick={onAutoOff}>{t('responder.takeOver')}</Button>
           </div>
         )}
 
@@ -692,13 +693,13 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
             <label className="r-switch">
               <input type="checkbox" checked={demo} onChange={(e) => { setDemo(e.target.checked); if (!e.target.checked) onStopDrive(); }} />
               <span aria-hidden />
-              Demo drive
+              {t('responder.demoDrive')}
             </label>
             {demo && (
-              <Segmented value={speed} ariaLabel="Demo drive speed" onChange={setSpeed}
+              <Segmented value={speed} ariaLabel={t('responder.driveSpeed')} onChange={setSpeed}
                 options={[{ value: '1', label: '1×' }, { value: '3', label: '3×' }, { value: '8', label: '8×' }]} />
             )}
-            {drive.running && <Button size="sm" variant="ghost" onClick={onStopDrive}><Square aria-hidden /> Pause</Button>}
+            {drive.running && <Button size="sm" variant="ghost" onClick={onStopDrive}><Square aria-hidden /> {t('insights.replay.pause')}</Button>}
           </div>
         )}
 
@@ -712,13 +713,13 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
 
         <div className="r-sheet__secondary">
           {mapsHref && (
-            <a className="u-btn u-btn--ghost u-btn--sm" href={mapsHref} target="_blank" rel="noreferrer"><Navigation aria-hidden /> Navigate</a>
+            <a className="u-btn u-btn--ghost u-btn--sm" href={mapsHref} target="_blank" rel="noreferrer"><Navigation aria-hidden /> {t('responder.navigate')}</a>
           )}
           {inc.callerPhone && (
-            <a className="u-btn u-btn--ghost u-btn--sm" href={`tel:${inc.callerPhone}`}><Phone aria-hidden /> Call caller</a>
+            <a className="u-btn u-btn--ghost u-btn--sm" href={`tel:${inc.callerPhone}`}><Phone aria-hidden /> {t('responder.callCaller')}</a>
           )}
           <button type="button" className="u-btn u-btn--ghost u-btn--sm" onClick={() => openReport({ kind: 'incident', ref: inc.ref })}>
-            <FileText aria-hidden /> Hand-over report
+            <FileText aria-hidden /> {t('responder.handoverReport')}
           </button>
         </div>
       </section>
@@ -737,17 +738,17 @@ function DemoControls({ auto, onAuto, pace, onPace, busy, blocked, error, onSimu
   return (
     <div className="r-demo">
       <Button size="sm" variant="ghost" loading={busy} disabled={!!blocked} onClick={onSimulate}
-              title={blocked ?? 'A road camera raises a collision nearby and it is sent to this ambulance'}>
-        <Siren aria-hidden /> Simulate a call
+              title={blocked ?? t('responder.simulateTip')}>
+        <Siren aria-hidden /> {t('responder.simulate')}
       </Button>
-      <label className="r-switch r-switch--sm" title="A finger taps through the job the way a crew would, at road speed">
+      <label className="r-switch r-switch--sm" title={t('responder.autoRunTip')}>
         <input type="checkbox" checked={auto} onChange={(e) => onAuto(e.target.checked)} />
         <span aria-hidden />
-        Auto-run
+        {t('responder.autoRun')}
       </label>
       {auto && (
-        <Segmented<PilotPace> value={pace} ariaLabel="Auto-run pace" onChange={onPace}
-          options={[{ value: 'slow', label: 'Slow' }, { value: 'normal', label: 'Normal' }]} />
+        <Segmented<PilotPace> value={pace} ariaLabel={t('responder.autoRunPace')} onChange={onPace}
+          options={[{ value: 'slow', label: t('detail.inc.slow') }, { value: 'normal', label: t('sim.intensity.normal') }]} />
       )}
       {error && <p className="r-demo__error">{error}</p>}
     </div>
@@ -769,38 +770,38 @@ function ShiftTab({ unit }: { unit: Unit | null }) {
   const within = responded.filter((j) => j.withinTarget).length;
   const shiftLog = () => tableDoc({
     key: `${unit?.ref ?? 'crew'}_shift-log`,
-    eyebrow: 'Shift log',
-    title: `${unit?.callsign ?? 'Crew'} — jobs in the last 24 hours`,
+    eyebrow: t('responder.shiftLog'),
+    title: t('responder.shiftLogTitle', { callsign: unit?.callsign ?? t('detail.unit.crew') }),
     generatedBy: user?.name ?? null,
     facts: [
-      { label: 'Jobs', value: String(jobs?.length ?? 0) },
-      { label: 'Completed', value: String(done.length) },
-      { label: 'Reached within target', value: responded.length ? `${within} of ${responded.length}` : '—', tone: responded.length && within === responded.length ? 'good' : undefined },
+      { label: t('detail.unit.jobs'), value: String(jobs?.length ?? 0) },
+      { label: t('detail.unit.completed'), value: String(done.length) },
+      { label: t('responder.reachedWithinTarget'), value: responded.length ? t('responder.xOfY', { a: within, b: responded.length }) : '—', tone: responded.length && within === responded.length ? 'good' : undefined },
     ],
     columns: [
-      { key: 'ref', label: 'Incident', width: 1.3 }, { key: 'at', label: 'Time (GST)', width: 0.9 }, { key: 'kind', label: 'Type', width: 1.5 },
-      { key: 'place', label: 'Place', width: 1.6 }, { key: 'response', label: 'Response', align: 'right', width: 0.8 }, { key: 'hospital', label: 'Hospital', width: 1.6 },
+      { key: 'ref', label: t('responder.col.incident'), width: 1.3 }, { key: 'at', label: t('responder.col.time'), width: 0.9 }, { key: 'kind', label: t('map.field.kind'), width: 1.5 },
+      { key: 'place', label: t('responder.col.place'), width: 1.6 }, { key: 'response', label: t('incident.response'), align: 'right', width: 0.8 }, { key: 'hospital', label: t('partner.hospital.title'), width: 1.6 },
     ],
-    rows: (jobs ?? []).map((j) => ({ ref: j.ref, at: gstTime(j.reportedAt), kind: `${j.priority} ${j.kindLabel}`, place: j.place ?? '', response: mmss(j.responseSec), hospital: j.hospital ?? '—' })),
+    rows: (jobs ?? []).map((j) => ({ ref: j.ref, at: gstTime(j.reportedAt), kind: `${j.priority} ${kindText(j.kind, j.kindLabel)}`, place: j.place ?? '', response: mmss(j.responseSec), hospital: j.hospital ?? '—' })),
     tones: (jobs ?? []).map((j) => (j.withinTarget == null ? null : j.withinTarget ? 'good' : 'warn')),
-    classification: 'Trial data — simulated incidents',
+    classification: t('responder.trialData'),
   });
   return (
     <>
       <Card title={t('responder.shift')}>
-        {!unit ? <EmptyState title="Loading…" /> : (
+        {!unit ? <EmptyState title={t('common.loading')} /> : (
           <dl className="m-kv">
-            <div><dt>Unit</dt><dd>{unit.ref} — {unit.callsign}</dd></div>
-            <div><dt>Status</dt><dd>{UNIT_STATUS_LABEL[unit.status]}</dd></div>
-            <div><dt>Jobs (24 h)</dt><dd>{jobs ? `${jobs.length} · ${done.length} completed` : '…'}</dd></div>
-            <div><dt>Within target</dt><dd>{responded.length ? `${within} of ${responded.length}` : '—'}</dd></div>
+            <div><dt>{t('incident.unitNo')}</dt><dd>{unit.ref} — {unit.callsign}</dd></div>
+            <div><dt>{t('responder.kv.status')}</dt><dd>{UNIT_STATUS_LABEL[unit.status]}</dd></div>
+            <div><dt>{t('responder.jobs24h')}</dt><dd>{jobs ? t('responder.jobsCompleted', { n: jobs.length, done: done.length }) : '…'}</dd></div>
+            <div><dt>{t('kpi.withinTarget')}</dt><dd>{responded.length ? t('responder.xOfY', { a: within, b: responded.length }) : '—'}</dd></div>
           </dl>
         )}
       </Card>
-      <Card title="Jobs this shift" subtitle="Each job's hand-over report — preview, add clinical notes, download."
-            actions={jobs?.length ? <ExportButton label="Shift log" build={shiftLog} /> : undefined}>
-        {!jobs ? <EmptyState title="Loading…" /> : jobs.length === 0 ? (
-          <EmptyState icon={<Flag aria-hidden />} title="No jobs yet" body="Jobs this crew attends appear here with their reports." />
+      <Card title={t('responder.jobsThisShift')} subtitle={t('responder.jobsThisShiftSub')}
+            actions={jobs?.length ? <ExportButton label={t('responder.shiftLog')} build={shiftLog} /> : undefined}>
+        {!jobs ? <EmptyState title={t('common.loading')} /> : jobs.length === 0 ? (
+          <EmptyState icon={<Flag aria-hidden />} title={t('responder.noJobs')} body={t('responder.noJobsBody')} />
         ) : (
           <ul className="r-jobs">
             {jobs.map((j) => (
@@ -808,8 +809,8 @@ function ShiftTab({ unit }: { unit: Unit | null }) {
                 <button type="button" onClick={() => openReport({ kind: 'incident', ref: j.ref })}>
                   <span className={`r-prio r-prio--${j.priority}`}>{j.priority}</span>
                   <span className="r-jobs__text">
-                    <strong>{j.kindLabel}</strong>
-                    <small>{gstDateTime(j.reportedAt)}{j.hospital ? ` · ${j.hospital}` : ''}{j.live ? ' · live' : ''}</small>
+                    <strong>{kindText(j.kind, j.kindLabel)}</strong>
+                    <small>{gstDateTime(j.reportedAt)}{j.hospital ? ` · ${j.hospital}` : ''}{j.live ? ` · ${t('responder.liveLower')}` : ''}</small>
                   </span>
                   <FileText aria-hidden />
                 </button>
@@ -834,8 +835,8 @@ function OfferScreen({ offer, unit, busy, auto, onAccept, onDecline }: {
   const eta = a.etaPredictedAt ? Math.max(0, Math.round((Date.parse(a.etaPredictedAt) - now) / 1000)) : null;
 
   const place = inc.building?.name
-    ? `${inc.building.name}, entrance ${inc.building.entranceNo}`
-    : inc.zoneName ?? 'On the map';
+    ? t('responder.placeEntrance', { name: inc.building.name, no: inc.building.entranceNo })
+    : inc.zoneName ?? t('responder.onMap');
 
   const trackUnit: TrackUnit | null = unit?.lng != null && unit.lat != null
     ? { ref: unit.ref, callsign: unit.callsign, kind: unit.kind, status: 'assigned', lng: unit.lng, lat: unit.lat, heading: unit.heading }
@@ -843,7 +844,7 @@ function OfferScreen({ offer, unit, busy, auto, onAccept, onDecline }: {
 
   return (
     <div className="m-offer">
-      <div className="m-offer__prio">{inc.priority} · NEW ASSIGNMENT</div>
+      <div className="m-offer__prio">{t('responder.newAssignment', { priority: inc.priority })}</div>
       <div className="m-offer__kind">{t(`kind.${inc.kind}`)}</div>
 
       <div className="m-offer__map">
@@ -854,23 +855,23 @@ function OfferScreen({ offer, unit, busy, auto, onAccept, onDecline }: {
       <div className="m-offer__where">
         <div className="m-offer__place">{place}</div>
         {inc.floor != null && <div className="m-offer__floor">{floorLabel(inc.floor)}</div>}
-        {inc.makani && <div className="m-offer__makani">Makani {fmtMakani(inc.makani)}</div>}
+        {inc.makani && <div className="m-offer__makani">{t('mobile.makani', { m: fmtMakani(inc.makani) })}</div>}
       </div>
 
       {inc.accessNote && <div className="m-offer__note"><AlertTriangle aria-hidden /> {inc.accessNote}</div>}
 
       <div className="m-offer__eta">
-        {km != null ? fmtDistance(km) : a.callsign}{eta != null ? ` · ETA ${Math.max(1, Math.round(eta / 60))} min` : ''}
+        {km != null ? fmtDistance(km) : a.callsign}{eta != null ? ` · ${t('responder.etaMin', { n: Math.max(1, Math.round(eta / 60)) })}` : ''}
       </div>
 
       <AiCopilot state="offered" atPatient={false} compact />
 
       <div className="m-offer__actions">
         <div className="m-offer__countdown" data-urgent={remaining <= 15}>
-          {remaining > 0 ? `Acknowledge within ${remaining}s${auto ? ' · auto-run' : ''}` : 'Timing out — respond now'}
+          {remaining > 0 ? `${t('responder.ackWithin', { n: remaining })}${auto ? ` · ${t('responder.autoRunLower')}` : ''}` : t('responder.timingOut')}
         </div>
-        <Button variant="primary" loading={busy} onClick={onAccept} data-demo="acknowledge">Acknowledge</Button>
-        <Button variant="ghost" loading={busy} onClick={onDecline} data-demo="decline">Decline</Button>
+        <Button variant="primary" loading={busy} onClick={onAccept} data-demo="acknowledge">{t('partner.agency.acknowledge')}</Button>
+        <Button variant="ghost" loading={busy} onClick={onDecline} data-demo="decline">{t('responder.decline')}</Button>
       </div>
     </div>
   );

@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Database } from 'lucide-react';
 import { api } from '../../../lib/api';
+import { t } from '../../../lib/i18n';
 import { Card, EmptyState, ErrorState, Skeleton, Chip, Dot, Meter } from '../../../shared/ui';
 import { durationWithUnit, pct, relative } from '../../../lib/format';
 import '../pillar.scss';
@@ -52,23 +53,23 @@ export function IntelligencePage() {
   useEffect(() => {
     Promise.all([api.kpiLibrary(), api.dataQuality()])
       .then(([k, d]) => { setKpis(k as unknown as KpiRow[]); setDq(d as unknown as DqRow[]); })
-      .catch((e) => setError(e.message ?? 'Failed to load'));
+      .catch((e) => setError(e.message ?? t('advisories.loadFailed')));
   }, []);
 
   return (
     <div className="pillar">
       <div className="pillar__head">
-        <h1 className="pillar__title"><Database aria-hidden /> Business &amp; data intelligence</h1>
+        <h1 className="pillar__title"><Database aria-hidden /> {t('intel.title')}</h1>
       </div>
-      <p className="pillar__sub">A glossary with a current reading, not a spreadsheet of unlabelled numbers — every KPI carries its formula and the view it is computed from.</p>
+      <p className="pillar__sub">{t('intel.sub')}</p>
 
       {error && <ErrorState body={error} />}
 
       <div className="pillar__grid">
-        <Card title="KPI library" subtitle="Current reading over the trailing 30 days, from the view named beside it" className="pillar__span2" simulated>
+        <Card title={t('intel.kpiLibrary')} subtitle={t('intel.kpiLibrarySub')} className="pillar__span2" simulated>
           {!kpis ? <Skeleton height={260} /> : (
             <table className="pillar__table">
-              <thead><tr><th>KPI</th><th>Formula</th><th>Source</th><th>Current</th><th>Target</th><th>Owner</th></tr></thead>
+              <thead><tr><th>{t('intel.col.kpi')}</th><th>{t('intel.col.formula')}</th><th>{t('map.water.node.source')}</th><th>{t('analytics.coverage.current')}</th><th>{t('advisory.target')}</th><th>{t('intel.col.owner')}</th></tr></thead>
               <tbody>
                 {kpis.map((k) => {
                   const tone = kpiTone(k);
@@ -78,7 +79,7 @@ export function IntelligencePage() {
                       <td className="mono" style={{ fontSize: 11 }}>{k.formula}</td>
                       <td className="mono" style={{ fontSize: 11 }}>{k.sourceView}</td>
                       <td className="mono" style={{ whiteSpace: 'nowrap' }}>
-                        {tone !== 'neutral' && <><Dot tone={tone} title={tone === 'success' ? 'On target' : tone === 'warning' ? 'Off target' : 'Past the breach line'} />{' '}</>}
+                        {tone !== 'neutral' && <><Dot tone={tone} title={tone === 'success' ? t('intel.onTarget') : tone === 'warning' ? t('intel.offTarget') : t('intel.pastBreach')} />{' '}</>}
                         {kpiValue(k.value, k.unit)}
                       </td>
                       <td className="mono" style={{ whiteSpace: 'nowrap' }}>{k.target != null ? kpiValue(k.target, k.unit) : '—'}</td>
@@ -91,22 +92,22 @@ export function IntelligencePage() {
           )}
         </Card>
 
-        <Card title="Data quality" subtitle="Every source profiled now — completeness, validity, duplicates and how recent the newest record is">
-          {!dq ? <Skeleton height={180} /> : dq.length === 0 ? <EmptyState title="No data-quality runs recorded" /> : (
+        <Card title={t('intel.dataQuality')} subtitle={t('intel.dataQualitySub')}>
+          {!dq ? <Skeleton height={180} /> : dq.length === 0 ? <EmptyState title={t('intel.noRuns')} /> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-10)' }}>
               {dq.map((row) => (
                 <div key={row.source}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--sp-6)' }}>
                     <span>{row.source}</span>
                     <span style={{ display: 'flex', gap: 'var(--sp-6)' }}>
-                      {row.results.stale && <Chip tone="danger">stale</Chip>}
+                      {row.results.stale && <Chip tone="danger">{t('intel.stale')}</Chip>}
                       <Chip tone={row.score == null ? 'neutral' : row.score >= 80 ? 'success' : row.score >= 50 ? 'warning' : 'danger'}>{row.score ?? '—'}%</Chip>
                     </span>
                   </div>
                   {row.score != null && <Meter value={row.score / 100} />}
                   <div style={{ fontSize: 11, color: 'var(--app-text-faint)' }}>
-                    {row.rowsIn.toLocaleString()} rows checked
-                    {row.results.latestAt ? ` · newest record ${relative(row.results.latestAt)}` : ' · reference data'}
+                    {t('intel.rowsChecked', { n: row.rowsIn.toLocaleString() })}
+                    {row.results.latestAt ? ` · ${t('intel.newest', { when: relative(row.results.latestAt) })}` : ` · ${t('intel.referenceData')}`}
                   </div>
                   {row.results.note && <div style={{ fontSize: 11, color: 'var(--app-text-faint)', marginTop: 'var(--sp-4)' }}>{row.results.note}</div>}
                 </div>

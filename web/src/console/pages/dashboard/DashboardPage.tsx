@@ -28,7 +28,8 @@ import {
   ListChecks, MapPin, Navigation, PhoneIncoming, Send, Timer, XCircle,
 } from 'lucide-react';
 import type { DispatchRulesState, FeedItem, Incident, LiveSummary, Priority } from '../../../lib/types';
-import { t } from '../../../lib/i18n';
+import { t, dateLocale } from '../../../lib/i18n';
+import { feedText } from '../../../lib/feedText';
 import { api } from '../../../lib/api';
 import { duration, durationUnit, plural } from '../../../lib/format';
 import { navigate, openIncident } from '../../../lib/router';
@@ -142,9 +143,9 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
 
   const by = useUser()?.name ?? null;
   return (
-    <section className="dash__hero" aria-label="Today">
+    <section className="dash__hero" aria-label={t('kpi.today')}>
       <div className="dash__hero-export">
-        <ExportButton label="Today's summary" build={() => todayDoc(summary, by)} title="Today's response performance — preview, edit, download" />
+        <ExportButton label={t('dash.exp.todayBtn')} build={() => todayDoc(summary, by)} title={t('dash.exp.todayTitle')} />
       </div>
       <div className="hero-tile hero-tile--primary is-openable" {...opener({ kind: 'kpi', key: 'response' })}>
         <div className="hero-tile__label"><Timer aria-hidden /> {t('dash.responseToday')}</div>
@@ -171,7 +172,7 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
             </span>
             <span className="hero-tile__unit">{t('dash.ofResponsesUnit')}</span>
           </div>
-          <div className="hero-tile__sub">{t('dash.ofResponses', { n: kpi?.responded ?? 0, what: plural(kpi?.responded ?? 0, 'response', 'responses') })}</div>
+          <div className="hero-tile__sub">{t('dash.ofResponses', { n: kpi?.responded ?? 0, what: plural(kpi?.responded ?? 0, t('dash.noun.response'), t('dash.noun.responses')) })}</div>
         </div>
       </div>
 
@@ -181,7 +182,7 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
           <div className="hero-tile__row">
             <span className="hero-tile__value">
               {active?.total ?? '—'}
-              {active && <small className="hero-tile__suffix">{plural(active.total, 'incident', 'incidents')}</small>}
+              {active && <small className="hero-tile__suffix">{plural(active.total, t('dash.noun.incident'), t('dash.noun.incidents'))}</small>}
             </span>
             {!!active?.P1 && <Chip tone="danger">{active.P1} P1</Chip>}
             {!!active?.P2 && <Chip tone="warning">{active.P2} P2</Chip>}
@@ -201,9 +202,9 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
               {ready != null && <small className="hero-tile__suffix">{t('dash.ofFleet', { total: poc.enabled ? poc.fleetSize : f!.total })}</small>}
             </span>
             {/* "1 / 8 ambulances": the noun belongs to the fleet, not to the one that is ready. */}
-            <span className="hero-tile__unit">{plural(poc.enabled ? poc.fleetSize : f?.total ?? 0, 'ambulance', 'ambulances')}</span>
+            <span className="hero-tile__unit">{plural(poc.enabled ? poc.fleetSize : f?.total ?? 0, t('dash.noun.ambulance'), t('dash.noun.ambulances'))}</span>
           </div>
-          <div className="hero-tile__sub">{f ? t('dash.fleetBusy', { busy: busy ?? 0, what: plural(busy ?? 0, 'ambulance', 'ambulances') }) : '—'}</div>
+          <div className="hero-tile__sub">{f ? t('dash.fleetBusy', { busy: busy ?? 0, what: plural(busy ?? 0, t('dash.noun.ambulance'), t('dash.noun.ambulances')) }) : '—'}</div>
         </div>
       </div>
 
@@ -242,10 +243,10 @@ function ResponseGauge({ valueSec, targetSec, p90Sec }: { valueSec: number | nul
   const scale = targetSec * 1.5;
   const at = (s: number) => `${Math.min(100, (s / scale) * 100)}%`;
   return (
-    <div className="gauge" role="img" aria-label={`Median ${duration(valueSec)} against a ${duration(targetSec)} target`}>
+    <div className="gauge" role="img" aria-label={t('dash.gauge.aria', { median: duration(valueSec), target: duration(targetSec) })}>
       <div className="gauge__track">
         {valueSec != null && <div className={`gauge__fill ${valueSec <= targetSec ? 'is-good' : 'is-bad'}`} style={{ width: at(valueSec) }} />}
-        {p90Sec != null && <div className="gauge__p90" style={{ insetInlineStart: at(p90Sec) }} title={`90th percentile ${duration(p90Sec)}`} />}
+        {p90Sec != null && <div className="gauge__p90" style={{ insetInlineStart: at(p90Sec) }} title={t('dash.gauge.p90', { time: duration(p90Sec) })} />}
         <div className="gauge__target" style={{ insetInlineStart: at(targetSec) }} />
       </div>
       <div className="gauge__scale">
@@ -317,7 +318,7 @@ function AutoDispatch() {
         </div>
         <div>
           <dt><Send aria-hidden /> {t('auto.today')}</dt>
-          <dd>{t('auto.todayValue', { n: state?.autoDispatched ?? 0, what: plural(state?.autoDispatched ?? 0, 'dispatch', 'dispatches') })}</dd>
+          <dd>{t('auto.todayValue', { n: state?.autoDispatched ?? 0, what: plural(state?.autoDispatched ?? 0, t('dash.noun.dispatch'), t('dash.noun.dispatches')) })}</dd>
         </div>
       </dl>
 
@@ -370,8 +371,8 @@ function LiveFeed() {
           <Activity aria-hidden /> {t('dash.feed')} <ChevronRight aria-hidden />
         </button>
         <span className="dash-card__actions">
-          <ExportButton iconOnly label="Download the live feed" build={() => feedDoc(items, by)} />
-          <span className="feed__live"><span className="feed__pulse" aria-hidden /> LIVE</span>
+          <ExportButton iconOnly label={t('dash.dl.feed')} build={() => feedDoc(items, by)} />
+          <span className="feed__live"><span className="feed__pulse" aria-hidden /> {t('cctv.live')}</span>
         </span>
       </div>
       <ol className="feed__list" aria-live="polite">
@@ -384,13 +385,13 @@ function LiveFeed() {
 
 function FeedRow({ item, fresh }: { item: FeedItem; fresh: boolean }) {
   const Icon = item.stage === 'reported' && /call received/i.test(item.label) ? PhoneIncoming : STAGE_ICON[item.stage] ?? Clock;
-  const time = new Date(item.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
+  const time = new Date(item.ts).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
   return (
     <li className={`feed__row ${fresh ? 'is-fresh' : ''}`} data-tone={STAGE_TONE[item.stage] ?? 'plain'}>
       <button type="button" onClick={() => openDetail({ kind: 'incident', ref: item.incidentRef })}>
         <span className="feed__icon"><Icon aria-hidden /></span>
         <span className="feed__body">
-          <span className="feed__label">{item.label}</span>
+          <span className="feed__label">{feedText(item)}</span>
           <span className="feed__meta">
             {item.priority && <span className={`prio prio--${item.priority}`}>{item.priority}</span>}
             {item.kind && <span>{KIND_LABEL(item.kind)}</span>}
@@ -424,7 +425,7 @@ function ResponsesStrip({ incident, all, count, targets, onFocus }: {
         <div className="dash-card__title"><Timer aria-hidden /> {t('dash.responses')}</div>
         <span className="dash-card__actions">
           {incident && <ReportButton incidentRef={incident.ref} />}
-          {all.length > 0 && <ExportButton iconOnly label="Download live responses" build={() => liveDoc(all, by)} />}
+          {all.length > 0 && <ExportButton iconOnly label={t('dash.dl.responses')} build={() => liveDoc(all, by)} />}
           <span className="dash-card__count">{count}</span>
         </span>
       </div>
@@ -519,10 +520,10 @@ function HospitalLoad({ hospitals }: { hospitals: LiveSummary['hospitals'] }) {
       <div className="dash-card__head">
         <div className="dash-card__title"><Hospital aria-hidden /> {t('dash.hospitals')}</div>
         <span className="dash-card__actions">
-          {hospitals.length > 0 && <ExportButton iconOnly label="Download emergency department load" build={() => hospitalsDoc(hospitals, by)} />}
+          {hospitals.length > 0 && <ExportButton iconOnly label={t('dash.dl.hospitals')} build={() => hospitalsDoc(hospitals, by)} />}
           {hospitals.length > 6 && (
             <button type="button" className="dash-card__link" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? 'Top 6' : `All ${hospitals.length}`}
+              {showAll ? t('dash.top6') : t('dash.allN', { n: hospitals.length })}
             </button>
           )}
         </span>
@@ -587,7 +588,7 @@ function TrendBars({ trend, target, expected }: {
           return (
             <rect key={h} x={h * 12 + 2} y={y(v)} width={8} height={H - y(v)}
               className={v > target ? 'trend__bar is-over' : 'trend__bar'}>
-              <title>{`${String(h).padStart(2, '0')}:00 — median ${duration(v)} from ${r!.n} responses`}</title>
+              <title>{t('dash.trendBar', { hour: String(h).padStart(2, '0'), time: duration(v), n: r!.n })}</title>
             </rect>
           );
         })}

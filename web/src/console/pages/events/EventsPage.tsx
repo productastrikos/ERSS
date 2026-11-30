@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { count } from '../../../lib/format';
+import { t, dateLocale } from '../../../lib/i18n';
 import { toast } from '../../../lib/stores/toast';
 import type { EventExitLoad, EventFinding, EventPhaseKey, EventPlan, EventPost, EventSummary, FruinBand } from '../../../lib/types';
 import { ErrorState, Skeleton } from '../../../shared/ui';
@@ -34,12 +35,14 @@ const eventMap = createMapView('events', [eventPlanLayer, buildingsLayer], { per
 
 const GST = 'Asia/Dubai';
 const clock = (iso: string | null | undefined) => (iso
-  ? new Intl.DateTimeFormat('en-GB', { timeZone: GST, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '—');
-const day = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: GST, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  ? new Intl.DateTimeFormat(dateLocale(), { timeZone: GST, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '—');
+const day = (iso: string) => new Intl.DateTimeFormat(dateLocale(), { timeZone: GST, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
 
-const LOS_LABEL: Record<FruinBand, string> = { A: 'Free flow', B: 'Unimpeded', C: 'Impeded', D: 'Constrained', E: 'Congested', F: 'Crush risk' };
-const PHASE_LABEL: Record<EventPhaseKey, string> = { buildup: 'Build-up', peak: 'Peak', egress: 'Egress' };
+// i18n keys, resolved with t() at render time (never at module load).
+const LOS_LABEL: Record<FruinBand, string> = { A: 'map.legend.flowFree', B: 'events.los.B', C: 'events.los.C', D: 'events.los.D', E: 'events.los.E', F: 'events.los.F' };
+const PHASE_LABEL: Record<EventPhaseKey, string> = { buildup: 'events.phase.buildup', peak: 'events.phase.peak', egress: 'events.phase.egress' };
+const LAYER_TOGGLES = [['crowd', 'map.layer.crowd'], ['posts', 'events.layer.posts'], ['closures', 'events.layer.closures'], ['history', 'events.layer.history'], ['reach', 'events.layer.reach'], ['context', 'events.layer.context']] as const;
 const FINDING_ICON: Record<string, typeof Lightbulb> = { crush: Users, load: Ambulance, history: History, cover: ShieldCheck, hospital: Hospital };
 
 export function EventsPage() {
@@ -149,9 +152,9 @@ export function EventsPage() {
       const out = await api.events.approve(v.summary.ref);
       setEvents((list) => list?.map((e) => (e.ref === out.ref ? out : e)) ?? list);
       setPlan((p) => (p ? { ...p, value: { ...p.value, summary: out } } : p));
-      toast({ level: 'success', title: 'Event plan approved', body: `${v.need.ambulances} ambulances across ${phase?.posts.length ?? v.need.posts} posts for ${v.summary.short}.` });
+      toast({ level: 'success', title: t('events.toast.approved'), body: t('events.toast.approvedBody', { amb: v.need.ambulances, posts: phase?.posts.length ?? v.need.posts, short: v.summary.short }) });
     } catch (e) {
-      toast({ level: 'danger', title: 'Could not approve the plan', body: (e as Error).message });
+      toast({ level: 'danger', title: t('events.toast.failed'), body: (e as Error).message });
     } finally {
       setApproving(false);
     }
@@ -164,25 +167,25 @@ export function EventsPage() {
   return (
     <div className="pillar events">
       <div className="pillar__head">
-        <h1 className="pillar__title"><CalendarRange aria-hidden /> Events</h1>
-        <span className="events__sub"><BrainCircuit aria-hidden /> AI event prediction &amp; medical-cover planning</span>
+        <h1 className="pillar__title"><CalendarRange aria-hidden /> {t('nav.events')}</h1>
+        <span className="events__sub"><BrainCircuit aria-hidden /> {t('events.subtitle')}</span>
       </div>
 
       {/* The event picker */}
-      <div className="events__picker" role="tablist" aria-label="Planned events">
+      <div className="events__picker" role="tablist" aria-label={t('events.pickerAria')}>
         {!events && !error && <Skeleton height={86} />}
         {events?.map((e) => (
           <button key={e.ref} type="button" role="tab" aria-selected={e.ref === ref}
                   className={`events__pick${e.ref === ref ? ' is-active' : ''}`} onClick={() => setRef(e.ref)}>
             <span className="events__pick-top">
               <strong>{e.short}</strong>
-              {e.approved ? <em data-tone="good"><CheckCircle2 aria-hidden /> Plan approved</em>
-                : <em data-tone={e.daysAway <= 14 ? 'warn' : 'info'}>{e.status === 'live' ? 'Live now' : `In ${e.daysAway} days`}</em>}
+              {e.approved ? <em data-tone="good"><CheckCircle2 aria-hidden /> {t('events.planApproved')}</em>
+                : <em data-tone={e.daysAway <= 14 ? 'warn' : 'info'}>{e.status === 'live' ? t('events.liveNow') : t('events.inDays', { n: e.daysAway })}</em>}
             </span>
             <span className="events__pick-name">{e.name}</span>
             <span className="events__pick-meta">
               <span><Clock aria-hidden /> {day(e.focusAt)} · {clock(e.focusAt)}</span>
-              <span><Users aria-hidden /> {k(e.attendance)} expected</span>
+              <span><Users aria-hidden /> {t('events.expected', { n: k(e.attendance) })}</span>
               <span><MapPin aria-hidden /> {e.venue}</span>
             </span>
           </button>
@@ -197,7 +200,7 @@ export function EventsPage() {
                      camera={{ center: [55.2744, 25.1972], zoom: 14.2, pitch: 45, bearing: -18 }}>
             {/* Phase chips */}
             {v && (
-              <div className="map-control map-control--top-left events__phases" role="group" aria-label="Phase">
+              <div className="map-control map-control--top-left events__phases" role="group" aria-label={t('events.phaseAria')}>
                 {v.phases.map((p) => (
                   <button key={p.key} type="button" aria-pressed={phase?.key === p.key} onClick={() => goPhase(p.key)}>
                     {p.label}<small>{clock(p.from)}</small>
@@ -208,28 +211,28 @@ export function EventsPage() {
 
             {/* Layer toggles */}
             <div className="map-control map-control--top-right events__toggles">
-              {([['crowd', 'Crowd density'], ['posts', 'AI staging posts'], ['closures', 'Road closures'], ['history', 'Past-call hotspots'], ['reach', 'Reach of every post'], ['context', 'Stations & hospitals']] as const).map(([key, lbl]) => (
+              {LAYER_TOGGLES.map(([key, lbl]) => (
                 <label key={key}>
-                  <input type="checkbox" checked={show[key]} onChange={() => setShow((s) => ({ ...s, [key]: !s[key] }))} /> {lbl}
+                  <input type="checkbox" checked={show[key]} onChange={() => setShow((s) => ({ ...s, [key]: !s[key] }))} /> {t(lbl)}
                 </label>
               ))}
             </div>
 
             {/* Legend */}
             <div className="map-control map-control--bottom-left events__legend">
-              <span className="events__legend-title">Predicted crowd · free flow → crush risk</span>
+              <span className="events__legend-title">{t('events.legend.title')}</span>
               <ol>
                 {(['B', 'C', 'D', 'E', 'F'] as FruinBand[]).map((b) => (
-                  <li key={b} title={LOS_LABEL[b]}><i style={{ background: `var(${LOS_TOKEN[b]})` }} aria-hidden />{b}</li>
+                  <li key={b} title={t(LOS_LABEL[b])}><i style={{ background: `var(${LOS_TOKEN[b]})` }} aria-hidden />{b}</li>
                 ))}
               </ol>
               <ul>
-                {show.posts && <li><i className="is-post" aria-hidden /> AI staging post (number = list)</li>}
-                {show.closures && <li><i className="is-closed" aria-hidden /> Road closure</li>}
-                {show.history && <li><i className="is-hot" aria-hidden /> Past-call hotspot</li>}
-                {phase?.key === 'egress' && <li><i className="is-exit" aria-hidden /> Exit over capacity</li>}
+                {show.posts && <li><i className="is-post" aria-hidden /> {t('events.legend.post')}</li>}
+                {show.closures && <li><i className="is-closed" aria-hidden /> {t('events.legend.closure')}</li>}
+                {show.history && <li><i className="is-hot" aria-hidden /> {t('events.legend.hotspot')}</li>}
+                {phase?.key === 'egress' && <li><i className="is-exit" aria-hidden /> {t('events.legend.exit')}</li>}
               </ul>
-              <span className="events__legend-hint">Hover the map for figures · click a post for its crew</span>
+              <span className="events__legend-hint">{t('events.legend.hint')}</span>
             </div>
           </MapCanvas>
 
@@ -238,19 +241,19 @@ export function EventsPage() {
           {/* The timeline */}
           {v && slot && (
             <div className="events__time">
-              <button type="button" className="events__play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play the night'}>
+              <button type="button" className="events__play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? t('insights.replay.pause') : t('events.playNight')}>
                 {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
               </button>
               <div className="events__time-main">
                 <div className="events__time-read">
                   <strong>{clock(slot.at)} GST</strong>
-                  <span data-phase={slot.phase}>{PHASE_LABEL[slot.phase]}</span>
-                  <span><Users aria-hidden /> {count(slot.people)} on site</span>
-                  {worstNow && <span>Busiest: {worstNowName} · <b data-los={worstNow.los}>LoS {worstNow.los}</b></span>}
-                  {patientsNow != null && <span><Ambulance aria-hidden /> ≈ {Math.round(patientsNow)} patients/h</span>}
+                  <span data-phase={slot.phase}>{t(PHASE_LABEL[slot.phase])}</span>
+                  <span><Users aria-hidden /> {t('events.onSite', { n: count(slot.people) })}</span>
+                  {worstNow && <span>{t('events.busiest', { name: worstNowName ?? '' })} · <b data-los={worstNow.los}>LoS {worstNow.los}</b></span>}
+                  {patientsNow != null && <span><Ambulance aria-hidden /> {t('events.patientsPerHour', { n: Math.round(patientsNow) })}</span>}
                 </div>
                 <input type="range" min={0} max={v.slots.length - 1} value={slotIdx}
-                       onChange={(e) => { setPlaying(false); setSlotIdx(Number(e.target.value)); }} aria-label="Time of night" />
+                       onChange={(e) => { setPlaying(false); setSlotIdx(Number(e.target.value)); }} aria-label={t('events.timeOfNight')} />
                 <div className="events__time-ticks" aria-hidden>
                   {v.slots.map((s, i) => (i % 4 === 0 ? <span key={s.at} style={{ insetInlineStart: `${(i / (v.slots.length - 1)) * 100}%` }}>{clock(s.at)}</span> : null))}
                 </div>
@@ -266,28 +269,28 @@ export function EventsPage() {
               <header className="events__adv-head">
                 <BrainCircuit aria-hidden />
                 <div>
-                  <strong>AI advisory · {v.summary.short}</strong>
-                  <span>{day(v.summary.focusAt)} · peak {clock(v.peak.at)} GST · {v.summary.organiser}</span>
+                  <strong>{t('events.adv.title', { short: v.summary.short })}</strong>
+                  <span>{t('events.adv.sub', { day: day(v.summary.focusAt), time: clock(v.peak.at), organiser: v.summary.organiser })}</span>
                 </div>
               </header>
 
               <div className="events__kpis">
-                <div><span>Peak crowd</span><strong>{k(v.peak.people)}</strong><small>LoS {v.peak.worstZone.los} at {v.peak.worstZone.name.split(' (')[0]}</small></div>
-                <div><span>Patients</span><strong>≈{v.patients.presentations}</strong><small>{v.patients.transports} to hospital · {v.patients.peakPerHour}/h peak</small></div>
-                <div><span>Ambulances</span><strong>{v.need.ambulances}</strong><small>{v.need.bikeTeams} bike teams · {v.need.treatmentTents} tents</small></div>
-                <div><span>Cover at peak</span><strong>{v.phases.find((p) => p.key === 'peak')?.coveredPct}%</strong><small>stations alone {v.phases.find((p) => p.key === 'peak')?.baselinePct}%</small></div>
+                <div><span>{t('events.kpi.peakCrowd')}</span><strong>{k(v.peak.people)}</strong><small>{t('events.kpi.losAt', { los: v.peak.worstZone.los, zone: v.peak.worstZone.name.split(' (')[0] })}</small></div>
+                <div><span>{t('incident.patients')}</span><strong>≈{v.patients.presentations}</strong><small>{t('events.kpi.transports', { n: v.patients.transports, rate: v.patients.peakPerHour })}</small></div>
+                <div><span>{t('mi.tile.ambulances')}</span><strong>{v.need.ambulances}</strong><small>{t('events.kpi.bikes', { bikes: v.need.bikeTeams, tents: v.need.treatmentTents })}</small></div>
+                <div><span>{t('events.kpi.coverAtPeak')}</span><strong>{v.phases.find((p) => p.key === 'peak')?.coveredPct}%</strong><small>{t('events.kpi.stationsAlone', { pct: v.phases.find((p) => p.key === 'peak')?.baselinePct ?? '' })}</small></div>
               </div>
 
               <section className="events__sec">
-                <h3><Lightbulb aria-hidden /> What the AI expects</h3>
+                <h3><Lightbulb aria-hidden /> {t('events.expects')}</h3>
                 <ul className="events__findings">
                   {v.findings.map((f) => <Finding key={f.key} f={f} />)}
                 </ul>
               </section>
 
               <section className="events__sec">
-                <h3><Ambulance aria-hidden /> Where to stand the ambulances · {PHASE_LABEL[phase?.key ?? 'peak']}
-                  <small>{phase?.posts.length} posts · {phase?.coveredPct}% of demand within reach</small></h3>
+                <h3><Ambulance aria-hidden /> {t('events.whereToStand', { phase: t(PHASE_LABEL[phase?.key ?? 'peak']) })}
+                  <small>{t('events.postsCount', { n: phase?.posts.length ?? 0, pct: phase?.coveredPct ?? 0 })}</small></h3>
                 <ol className="events__posts">
                   {phase?.posts.map((p) => (
                     <li key={p.ref}>
@@ -295,21 +298,21 @@ export function EventsPage() {
                         <span className="events__rank">{p.rank}</span>
                         <span className="events__post-main">
                           <strong>{p.name}</strong>
-                          <span className="events__crew">{p.crew.label}{p.access === 'emergency_lane' ? ' · kept-clear emergency lane' : ''}</span>
-                          <span className="events__bars" aria-label={`Covers ${p.coversPct}% of predicted demand`}>
+                          <span className="events__crew">{p.crew.label}{p.access === 'emergency_lane' ? ` · ${t('events.emergencyLane')}` : ''}</span>
+                          <span className="events__bars" aria-label={t('events.coversAria', { pct: p.coversPct })}>
                             <i style={{ width: `${p.covers.crowd}%` }} data-k="crowd" />
                             <i style={{ width: `${p.covers.exits}%` }} data-k="exits" />
                             <i style={{ width: `${p.covers.history}%` }} data-k="history" />
                           </span>
                           <span className="events__why">
-                            {p.areas.length ? `Covers ${p.areas.slice(0, 2).join(', ')}${p.areas.length > 2 ? ` +${p.areas.length - 2}` : ''}` : 'Covers the call hotspots'}
-                            {p.hotspotsInReach ? ` · ${p.hotspotsInReach} hotspots` : ''}
+                            {p.areas.length ? t('events.coversAreas', { areas: `${p.areas.slice(0, 2).join(', ')}${p.areas.length > 2 ? ` +${p.areas.length - 2}` : ''}` }) : t('events.coversHotspots')}
+                            {p.hotspotsInReach ? ` · ${t('events.hotspotsN', { n: p.hotspotsInReach })}` : ''}
                           </span>
                           {selectedPost === p.ref && (
                             <span className="events__post-more">
-                              {p.from && <span><Ambulance aria-hidden /> Crews from {p.from.name} ({(p.from.distanceM / 1000).toFixed(1)} km)</span>}
+                              {p.from && <span><Ambulance aria-hidden /> {t('events.crewsFromKm', { name: p.from.name, km: (p.from.distanceM / 1000).toFixed(1) })}</span>}
                               {p.hospital && <span><Hospital aria-hidden /> {p.hospital.name} · {p.hospital.roadKm} km · ~{p.hospital.minutes} min</span>}
-                              <span>Demand covered: crowd {p.covers.crowd}% · exits {p.covers.exits}% · history {p.covers.history}%</span>
+                              <span>{t('events.demandCovered', { crowd: p.covers.crowd, exits: p.covers.exits, history: p.covers.history })}</span>
                             </span>
                           )}
                         </span>
@@ -318,17 +321,17 @@ export function EventsPage() {
                     </li>
                   ))}
                 </ol>
-                <p className="events__bars-key"><i data-k="crowd" /> crowd <i data-k="exits" /> exit surge <i data-k="history" /> call history</p>
+                <p className="events__bars-key"><i data-k="crowd" /> {t('events.key.crowd')} <i data-k="exits" /> {t('events.key.exits')} <i data-k="history" /> {t('events.key.history')}</p>
               </section>
 
               {v.moves.length > 0 && (
                 <section className="events__sec">
-                  <h3><Footprints aria-hidden /> Moves during the night</h3>
+                  <h3><Footprints aria-hidden /> {t('events.moves')}</h3>
                   <ul className="events__moves">
                     {v.moves.map((m, i) => (
                       <li key={i} className={phaseMoves.includes(m) ? 'is-now' : ''}>
                         <time>{clock(m.at)}</time>
-                        <span>{m.from?.name ?? 'Reserve'}</span><ArrowRight aria-hidden /><strong>{m.to.name}</strong>
+                        <span>{m.from?.name ?? t('events.reserve')}</span><ArrowRight aria-hidden /><strong>{m.to.name}</strong>
                       </li>
                     ))}
                   </ul>
@@ -337,16 +340,16 @@ export function EventsPage() {
 
               <div className="events__approve">
                 {v.summary.approved
-                  ? <p><CheckCircle2 aria-hidden /> Approved by {v.summary.approved.by} at {clock(v.summary.approved.at)} GST</p>
+                  ? <p><CheckCircle2 aria-hidden /> {t('events.approvedBy', { by: v.summary.approved.by, time: clock(v.summary.approved.at) })}</p>
                   : (
                     <button type="button" className="u-btn u-btn--primary" disabled={approving} onClick={() => void approve()}>
-                      {approving ? <Loader2 className="spin" aria-hidden /> : <ShieldCheck aria-hidden />} Approve plan &amp; notify stations
+                      {approving ? <Loader2 className="spin" aria-hidden /> : <ShieldCheck aria-hidden />} {t('events.approve')}
                     </button>
                   )}
               </div>
 
               <p className="pillar__footnote">
-                Method {plan!.method} · {plan!.caveats.join(' · ')}.
+                {t('events.methodLine', { method: plan!.method, caveats: plan!.caveats.join(' · ') })}
               </p>
             </>
           )}
@@ -365,8 +368,8 @@ function HoverCard({ hover, reachM }: { hover: { kind: string; data: unknown; x:
     return (
       <div className="events__tip" style={style} aria-hidden>
         <strong>{z.name}</strong>
-        <span><b data-los={z.now.los}>LoS {z.now.los} · {LOS_LABEL[z.now.los]}</b></span>
-        <span>{count(z.now.persons)} people · {z.now.density} per m² · {count(z.areaM2)} m²</span>
+        <span><b data-los={z.now.los}>{t('events.tip.los', { los: z.now.los, label: t(LOS_LABEL[z.now.los]) })}</b></span>
+        <span>{t('events.tip.people', { people: count(z.now.persons), density: z.now.density, area: count(z.areaM2) })}</span>
       </div>
     );
   }
@@ -374,11 +377,11 @@ function HoverCard({ hover, reachM }: { hover: { kind: string; data: unknown; x:
     const p = hover.data as EventPost;
     return (
       <div className="events__tip" style={style} aria-hidden>
-        <strong>Post {p.rank} · {p.name}</strong>
+        <strong>{t('events.tip.post', { rank: p.rank, name: p.name })}</strong>
         <span>{p.crew.label}</span>
-        <span>Covers {p.coversPct}% of predicted demand within {reachM} m</span>
-        {p.from && <span>Crews from {p.from.name}</span>}
-        <em>Click to see its reach and supply route</em>
+        <span>{t('events.tip.covers', { pct: p.coversPct, m: reachM })}</span>
+        {p.from && <span>{t('events.tip.crewsFrom', { name: p.from.name })}</span>}
+        <em>{t('events.tip.click')}</em>
       </div>
     );
   }
@@ -387,8 +390,8 @@ function HoverCard({ hover, reachM }: { hover: { kind: string; data: unknown; x:
     return (
       <div className="events__tip" style={style} aria-hidden>
         <strong>{x.name}</strong>
-        <span><b data-los="F">+{Math.round(x.marginPct)}% over capacity on the way out</b></span>
-        <span>{x.inflowPerSec} people/s into a {x.widthM} m walkway that clears {x.capacityPersonsPerSec}/s</span>
+        <span><b data-los="F">{t('events.tip.exitOver', { pct: Math.round(x.marginPct) })}</b></span>
+        <span>{t('events.tip.exitFlow', { inflow: x.inflowPerSec, w: x.widthM, cap: x.capacityPersonsPerSec })}</span>
       </div>
     );
   }

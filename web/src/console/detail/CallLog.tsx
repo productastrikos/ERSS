@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import type { CallLine, CallRecord } from '../../lib/types';
 import { api } from '../../lib/api';
+import { t, dateLocale } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { useCan } from '../../lib/stores/session';
 import { useNow } from '../../lib/stores/now';
 import { useCall, useIncidentCalls } from '../../lib/stores/calls';
@@ -31,7 +33,7 @@ import { toast } from '../../lib/stores/toast';
 import { Button, Chip, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
 import './calls.scss';
 
-const gst = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
+const gst = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.round(sec)) % 60).padStart(2, '0')}`;
 
 // ── On an incident's panel ───────────────────────────────────────────────────
@@ -56,11 +58,11 @@ export function SimulateCallButton({ incidentRef, open }: { incidentRef: string;
     <Button size="sm" variant="secondary" loading={busy} onClick={() => {
       setBusy(true);
       api.live.simulateCall({ incidentRef })
-        .then(() => toast({ level: 'success', title: 'A 999 caller is on the line', body: 'The AI is answering — follow it in the call log.' }))
-        .catch((err: Error) => toast({ level: 'danger', title: 'Could not place the call', body: err.message }))
+        .then(() => toast({ level: 'success', title: t('calllog.onLineTitle'), body: t('calllog.onLineBody') }))
+        .catch((err: Error) => toast({ level: 'danger', title: t('calllog.placeFailed'), body: err.message }))
         .finally(() => setBusy(false));
     }}>
-      <PhoneCall aria-hidden /> Simulate 999 call
+      <PhoneCall aria-hidden /> {t('calllog.simulate')}
     </Button>
   );
 }
@@ -69,13 +71,13 @@ export function SimulateCallButton({ incidentRef, open }: { incidentRef: string;
 
 export function CallDetail({ callId }: { callId: string }) {
   const { data: call, error } = useCall(callId);
-  if (!call) return error ? <ErrorState title="Call not found" body={error} /> : <div className="dtl__loading"><Skeleton height={90} /><Skeleton height={260} /></div>;
+  if (!call) return error ? <ErrorState title={t('calllog.notFound')} body={error} /> : <div className="dtl__loading"><Skeleton height={90} /><Skeleton height={260} /></div>;
   return (
     <div className="dtl-inc">
       <CallCard call={call} />
       {call.incidentRef && (
         <button type="button" className="call__open" onClick={() => openDetail({ kind: 'incident', ref: call.incidentRef as string })}>
-          Open the incident the AI created · {call.incidentRef}
+          {t('calllog.openIncident', { ref: call.incidentRef })}
         </button>
       )}
     </div>
@@ -92,10 +94,10 @@ export function CallCard({ call }: { call: CallRecord }) {
   return (
     <section className={`dtl-sec call${live ? ' is-live' : ''}`} data-mode={call.mode ?? 'pending'}>
       <h4 className="dtl-sec__title">
-        <PhoneCall aria-hidden /> AI call log
+        <PhoneCall aria-hidden /> {t('calllog.title')}
         {live
-          ? <span className="dtl-live"><span aria-hidden /> LIVE CALL · {mmss(Math.max(0, elapsed))}</span>
-          : <span className="call__ended">Call ended · {mmss(call.durationSec ?? elapsed)}</span>}
+          ? <span className="dtl-live"><span aria-hidden /> {t('calllog.liveCall', { time: mmss(Math.max(0, elapsed)) })}</span>
+          : <span className="call__ended">{t('calllog.ended', { time: mmss(call.durationSec ?? elapsed) })}</span>}
       </h4>
 
       <Banner call={call} />
@@ -107,7 +109,7 @@ export function CallCard({ call }: { call: CallRecord }) {
 
       {call.facts && call.facts.length > 0 && (
         <div className="call__block">
-          <h5>What the AI understood from the caller</h5>
+          <h5>{t('calllog.understood')}</h5>
           <ul className="call__facts">
             {call.facts.map((f, i) => <li key={`${f.label}:${i}`} data-tone={f.tone ?? 'info'}><span>{f.label}</span><strong>{f.value}</strong></li>)}
           </ul>
@@ -116,7 +118,7 @@ export function CallCard({ call }: { call: CallRecord }) {
 
       {call.handling.length > 0 && (
         <div className="call__block call__block--handled">
-          <h5>How the dashboard handled it</h5>
+          <h5>{t('calllog.handled')}</h5>
           <ul className="call__handling">
             {call.handling.map((h, i) => (
               <li key={i} data-ok={h.ok}>
@@ -129,8 +131,7 @@ export function CallCard({ call }: { call: CallRecord }) {
       )}
 
       <p className="dtl-sec__note">
-        <SimulatedChip label="Simulated call" /> {call.caller.number} · {call.caller.location.method}. There is no telephony in this build:
-        the caller's words are scripted; who is matched, the priority and the dispatch are decided by the platform.
+        <SimulatedChip label={t('calllog.simulatedChip')} /> {t('calllog.simNote', { number: call.caller.number, method: call.caller.location.method })}
       </p>
     </section>
   );
@@ -143,12 +144,12 @@ function Banner({ call }: { call: CallRecord }) {
       <div className="call__banner call__banner--linked" role="status">
         <Link2 aria-hidden />
         <div>
-          <strong>Same incident — second report</strong>
-          <span>A 999 caller and the camera are describing the same emergency. One incident, one ambulance.</span>
+          <strong>{t('calllog.sameTitle')}</strong>
+          <span>{t('calllog.sameBody')}</span>
         </div>
         <div className="call__sources">
-          <Chip tone="accent"><Camera aria-hidden /> Camera</Chip>
-          <Chip tone="accent"><PhoneCall aria-hidden /> 999 call</Chip>
+          <Chip tone="accent"><Camera aria-hidden /> {t('calllog.camera')}</Chip>
+          <Chip tone="accent"><PhoneCall aria-hidden /> {t('calllog.call999')}</Chip>
         </div>
       </div>
     );
@@ -158,8 +159,8 @@ function Banner({ call }: { call: CallRecord }) {
       <div className="call__banner call__banner--new" role="status">
         <PhoneCall aria-hidden />
         <div>
-          <strong>New emergency — taken by the AI call-taker</strong>
-          <span>{call.incidentRef ? `The AI decided the priority from the call and opened ${call.incidentRef}.` : 'The AI is asking the questions that decide the priority.'}</span>
+          <strong>{t('calllog.newTitle')}</strong>
+          <span>{call.incidentRef ? t('calllog.newOpened', { ref: call.incidentRef }) : t('calllog.newAsking')}</span>
         </div>
       </div>
     );
@@ -167,7 +168,7 @@ function Banner({ call }: { call: CallRecord }) {
   return (
     <div className="call__banner" role="status">
       <PhoneCall aria-hidden />
-      <div><strong>Incoming 999 call</strong><span>The AI is answering and locating the handset.</span></div>
+      <div><strong>{t('alerts.cat.call')}</strong><span>{t('calllog.incomingBody')}</span></div>
     </div>
   );
 }
@@ -183,7 +184,7 @@ function Transcript({ lines, live }: { lines: CallLine[]; live: boolean }) {
   }, [lines.length]);
 
   return (
-    <ol className="callog" ref={ref} aria-live="polite" aria-label="Call transcript">
+    <ol className="callog" ref={ref} aria-live="polite" aria-label={t('calllog.transcript')}>
       {lines.map((l) => <Line key={l.id} line={l} />)}
       {live && <li className="callog__typing" aria-hidden><span /><span /><span /></li>}
     </ol>
@@ -196,7 +197,7 @@ function Line({ line }: { line: CallLine }) {
       <li className="callog__sys">
         <ShieldAlert aria-hidden />
         <span>{line.text}</span>
-        {line.tags.map((t, i) => <em key={i} data-tone={t.tone ?? 'info'}>{t.label}: {t.value}</em>)}
+        {line.tags.map((tag, i) => <em key={i} data-tone={tag.tone ?? 'info'}>{tag.label}: {tag.value}</em>)}
         <time dateTime={line.ts}>{gst(line.ts)}</time>
       </li>
     );
@@ -204,11 +205,11 @@ function Line({ line }: { line: CallLine }) {
   const ai = line.speaker === 'ai';
   return (
     <li className={`callog__line callog__line--${line.speaker}`}>
-      <span className="callog__who">{ai ? <Bot aria-hidden /> : <User aria-hidden />}{ai ? 'AI call-taker' : 'Caller'}<time dateTime={line.ts}>{gst(line.ts)}</time></span>
+      <span className="callog__who">{ai ? <Bot aria-hidden /> : <User aria-hidden />}{ai ? t('calllog.aiSpeaker') : t('calllog.callerSpeaker')}<time dateTime={line.ts}>{gst(line.ts)}</time></span>
       <p>{line.text}</p>
       {line.tags.length > 0 && (
         <span className="callog__tags">
-          {line.tags.map((t, i) => <em key={i} data-tone={t.tone ?? 'info'}>{t.label}: <b>{t.value}</b></em>)}
+          {line.tags.map((tag, i) => <em key={i} data-tone={tag.tone ?? 'info'}>{tag.label}: <b>{tag.value}</b></em>)}
         </span>
       )}
     </li>
@@ -221,14 +222,14 @@ function LinkFactors({ call }: { call: CallRecord }) {
   if (!link) return null;
   return (
     <div className="call__block">
-      <h5>Why it is the same incident</h5>
+      <h5>{t('calllog.whySame')}</h5>
       <ul className="call__factors">
         {link.factors.map((f) => (
           <li key={f.label} data-ok={f.ok}>
             {f.ok ? <Check aria-hidden /> : <X aria-hidden />}
             <span>{f.label}</span>
             <strong>{f.value}</strong>
-            <small>rule: {f.rule}</small>
+            <small>{t('calllog.rule', { rule: f.rule })}</small>
           </li>
         ))}
       </ul>
@@ -238,30 +239,33 @@ function LinkFactors({ call }: { call: CallRecord }) {
 
 /** The priority, and the caller's own answers that decided it. */
 function Decision({ call }: { call: CallRecord }) {
-  const t = call.triage;
-  if (!t) return null;
+  const tri = call.triage;
+  if (!tri) return null;
   const linked = call.mode === 'linked';
   const verdict = linked
-    ? (t.applied ? `Raised ${t.previous} → ${t.priority} from what the caller reported` : `${t.priority} stands — the caller's answers agree`)
-    : `Opened ${call.incidentRef ?? 'the incident'} · ${t.kindLabel} · ${t.patients} ${t.patients === 1 ? 'patient' : 'patients'}`;
+    ? (tri.applied ? t('calllog.verdictRaised', { from: tri.previous ?? '', to: tri.priority }) : t('calllog.verdictStands', { p: tri.priority }))
+    : t('calllog.verdictOpened', {
+      ref: call.incidentRef ?? t('calllog.theIncident'), kind: kindText(tri.kind, tri.kindLabel), n: tri.patients,
+      unit: t(tri.patients === 1 ? 'detail.inc.patient' : 'detail.inc.patients'),
+    });
   return (
     <div className="call__block call__decide">
-      <h5>{linked ? 'Priority check' : 'Priority decided by the AI'}</h5>
+      <h5>{linked ? t('calllog.priorityCheck') : t('calllog.priorityDecided')}</h5>
       <div className="call__decide-head">
-        <span className={`prio prio--${t.priority}`}>{t.priority}</span>
+        <span className={`prio prio--${tri.priority}`}>{tri.priority}</span>
         <div>
           <strong>{verdict}</strong>
-          {!linked && t.handlingSec != null && <span>Incident opened {mmss(t.handlingSec)} into the call, then handed to AI dispatch</span>}
+          {!linked && tri.handlingSec != null && <span>{t('calllog.openedInto', { time: mmss(tri.handlingSec) })}</span>}
         </div>
       </div>
       <ul className="call__factors">
-        {t.rules.map((r) => (
+        {tri.rules.map((r) => (
           <li key={r.label} data-ok={r.sets !== 'P3'} data-tone={r.sets === 'P1' ? 'bad' : 'warn'}>
             <Check aria-hidden /><span>{r.label}</span><strong>{r.detail}</strong><small>→ {r.sets}</small>
           </li>
         ))}
       </ul>
-      <p className="dtl-sec__note">{t.method} · rules over the caller's answers, not a clinical determinant</p>
+      <p className="dtl-sec__note">{t('calllog.method', { method: tri.method })}</p>
     </div>
   );
 }

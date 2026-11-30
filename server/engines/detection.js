@@ -6,6 +6,8 @@
  * each with a real delay and each announced over the socket as it happens:
  *
  *   1 sensor     the raw analytics frame, as the camera reported it
+ *   · still      (a person down only) the person has not moved for `hold.stillSec` — what
+ *                separates a collapse from someone kneeling, resting or tying a shoe
  *   2 validate   the other sources that corroborate it, each with its own result
  *   3 confirm    the verdict, its confidence, and the alternatives that were ruled out
  *   4 alert      services/alerts.raise — the thing that interrupts the room
@@ -40,6 +42,10 @@ const CAMERA_AI = Object.freeze({
 });
 
 export const STAGES = ['sensor', 'validate', 'confirm', 'alert', 'incident'];
+/** A person down: nothing is raised until they have stayed down and still. */
+export const HOLD_STAGES = ['sensor', 'still', 'validate', 'confirm', 'alert', 'incident'];
+
+const stagesFor = (spec) => (spec.hold?.stillSec ? HOLD_STAGES : STAGES);
 
 /** How long each stage is held before the next. Real seconds — the whole point is that
  *  the sequence is fast, and a sequence that claims to be fast must be watchable. */
@@ -93,11 +99,19 @@ export async function run(spec) {
     sop: sop ? { key: sop.key, title: sop.title, leadAgency: sop.leadAgency, supportingAgencies: sop.supportingAgencies, advisory: sop.advisory, steps: sop.steps } : null,
     stage: null,
     stageIndex: -1,
-    stageCount: STAGES.length,
+    stages: stagesFor(spec),
+    stageCount: stagesFor(spec).length,
+    /** When the current stage began — the console counts the stillness from it. */
+    stageAt: null,
+    /** A person down: how long they must stay still, and when in the clip they reach the floor. */
+    hold: spec.hold ?? null,
     detectedAt: nowIso(),
     cameras: camerasFor(spec.cameraIds).map((c) => ({
       id: c.id, name: c.name, kind: c.kind, lng: c.lng, lat: c.lat,
       bearing: c.bearing, floor: c.floor, roomId: c.roomId,
+      // A home sensor is not on the map's estate (cameras.js `private`) — the console must
+      // not draw a cone for it either.
+      private: Boolean(c.private),
       clipUrl: c.clipUrl, primary: c.id === spec.cameraIds[0],
     })),
     place: spec.place,
@@ -120,10 +134,12 @@ export async function run(spec) {
 }
 
 async function advance(detection, index, spec) {
-  if (index >= STAGES.length) return;
-  const stage = STAGES[index];
+  const stages = detection.stages;
+  if (index >= stages.length) return;
+  const stage = stages[index];
   detection.stage = stage;
   detection.stageIndex = index;
+  detection.stageAt = nowIso();
 
   try {
     if (stage === 'alert') detection.alertId = raiseAlert(detection)?.id ?? null;
@@ -135,8 +151,8 @@ async function advance(detection, index, spec) {
 
   publish(detection);
 
-  if (index + 1 >= STAGES.length) return;
-  const wait = STAGE_MS[stage] ?? 2000;
+  if (index + 1 >= stages.length) return;
+  const wait = spec.stageMs?.[stage] ?? (stage === 'still' ? spec.hold.stillSec * 1000 : STAGE_MS[stage] ?? 2000);
   const timer = setTimeout(() => {
     timers.delete(detection.id);
     void advance(detection, index + 1, spec);

@@ -61,6 +61,84 @@ export const SOPS = {
       { id: 'scene', label: 'Civil Defence on scene — confirm it is safe for the crew to reach the patients', owner: 'CD', auto: false, action: null },
     ],
   },
+
+  // ── A person down and not getting up ───────────────────────────────────────
+  // The road SOPs' `signalPlan` / `diversion` mean nothing inside a mall or a flat; these
+  // carry `rows` instead — the same panel draws whichever the procedure has.
+
+  /** A shopper collapsed inside a mall. Mall security is first on the patient, with the AED. */
+  person_down_mall: {
+    key: 'person_down_mall',
+    title: 'Person collapsed — shopping mall',
+    leadAgency: 'DCAS',
+    supportingAgencies: ['Mall security'],
+    advisory: {
+      headline: 'Collapse confirmed indoors — security to the patient with the AED, clear the way from the ambulance bay',
+      clearTimeEstMin: null,
+      rows: [
+        { label: 'Crew access', value: 'Gate 3 ambulance bay → service lift 2 → Level 1, 40 m east' },
+        { label: 'Nearest AED', value: 'Level 1 concourse, by the escalators — 25 m from the patient' },
+        { label: 'Lift', value: 'Service lift 2 held at ground for the stretcher' },
+      ],
+    },
+    steps: [
+      { id: 'security', label: 'Alert mall security control — location, camera, nearest AED', owner: 'Mall security', auto: true, action: 'agency.notify' },
+      { id: 'aed', label: 'Security first-aider to the patient with the AED', owner: 'Mall security', auto: true, action: null },
+      { id: 'lift', label: 'Hold service lift 2 at ground; open Gate 3 to the ambulance bay', owner: 'Mall security', auto: true, action: null },
+      { id: 'cctv', label: 'Watch the patient on the concourse camera until help reaches them', owner: 'DCAS', auto: false, action: 'cctv.open' },
+      { id: 'dispatch', label: 'Dispatch the recommended ambulance to Gate 3', owner: 'DCAS', auto: false, action: 'dispatch.approve' },
+      { id: 'meet', label: 'Security meets the crew at the bay and walks them up', owner: 'Mall security', auto: false, action: null },
+    ],
+  },
+
+  /** A collapse on a crowded public plaza or another open public space. */
+  person_down_public: {
+    key: 'person_down_public',
+    title: 'Person collapsed — crowded public plaza',
+    leadAgency: 'DCAS',
+    supportingAgencies: ['Plaza security', 'DP'],
+    advisory: {
+      headline: 'Collapse in a crowd — security to the patient with the AED and keep a lane open for the crew',
+      clearTimeEstMin: null,
+      rows: [
+        { label: 'Crew access', value: 'Mohammed Bin Rashid Blvd, north side — stop at the plaza edge, 40 m on foot' },
+        { label: 'Nearest AED', value: 'Plaza security kiosk — 80 m' },
+        { label: 'Crowd', value: 'Bystanders around the patient — security to open a lane for the stretcher' },
+      ],
+    },
+    steps: [
+      { id: 'security', label: 'Alert plaza security — location, camera, nearest AED', owner: 'Plaza security', auto: true, action: 'agency.notify' },
+      { id: 'aed', label: 'Security guard to the patient with the AED', owner: 'Plaza security', auto: true, action: null },
+      { id: 'crowd', label: 'Open a lane through the crowd from the boulevard to the patient', owner: 'Plaza security', auto: true, action: null },
+      { id: 'cctv', label: 'Watch the patient on the plaza camera until help reaches them', owner: 'DCAS', auto: false, action: 'cctv.open' },
+      { id: 'dispatch', label: 'Dispatch the recommended ambulance to the boulevard', owner: 'DCAS', auto: false, action: 'dispatch.approve' },
+    ],
+  },
+
+  /** A resident fallen at home, alone — a home-care programme's sensor raised it. */
+  person_down_home: {
+    key: 'person_down_home',
+    title: 'Resident fallen at home — lives alone',
+    leadAgency: 'DCAS',
+    supportingAgencies: ['Home-care programme', 'Building security'],
+    advisory: {
+      headline: 'Nobody else is in the flat — the crew needs the door opened, and the patient record goes with them',
+      clearTimeEstMin: null,
+      rows: [
+        { label: 'Crew access', value: 'Lobby — building security opens apt 704 with the programme key safe' },
+        { label: 'Patient record', value: '74 y · hypertension · on blood thinners — head-injury risk after a fall' },
+        { label: 'Next of kin', value: 'Daughter, 12 km away — told, asked to go to the hospital, not the flat' },
+      ],
+    },
+    steps: [
+      { id: 'programme', label: 'Notify the home-care programme caseworker', owner: 'Home-care programme', auto: true, action: 'agency.notify' },
+      { id: 'kin', label: 'Notify next of kin', owner: 'Home-care programme', auto: true, action: 'agency.notify' },
+      { id: 'security', label: 'Building security to the lobby with the key-safe code; hold a lift', owner: 'Building security', auto: true, action: null },
+      { id: 'record', label: 'Attach the patient record to the incident and the hospital pre-alert', owner: 'DCAS', auto: true, action: null },
+      { id: 'dispatch', label: 'Dispatch the recommended ambulance', owner: 'DCAS', auto: false, action: 'dispatch.approve' },
+      { id: 'door', label: 'Crew at the door — security lets them in', owner: 'Building security', auto: false, action: null },
+    ],
+  },
 };
 
 export const sopFor = (key) => SOPS[key] ?? null;

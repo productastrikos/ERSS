@@ -43,10 +43,10 @@ function replayFindings(r: ReplayResult): Finding[] {
         id: 'vertical-access',
         tone: vrt >= 240 ? 'critical' : 'warning',
         icon: Building2,
-        headline: `${duration(vrt)} passed between arriving and reaching the patient.`,
+        headline: t('insights.replay.f.vertical', { time: duration(vrt) }),
         detail: inc.floor != null
-          ? `${floorLabel(inc.floor)}${inc.buildingName ? ` · ${inc.buildingName}` : ''} — invisible to the response clock.`
-          : 'This interval sits outside the measured response time.',
+          ? t('insights.replay.f.verticalWhere', { where: `${floorLabel(inc.floor)}${inc.buildingName ? ` · ${inc.buildingName}` : ''}` })
+          : t('insights.replay.f.verticalOutside'),
       });
     }
   }
@@ -58,9 +58,9 @@ function replayFindings(r: ReplayResult): Finding[] {
       id: 'route-delta',
       tone: lost ? 'warning' : 'success',
       icon: Route,
-      headline: `The road taken cost ${duration(Math.abs(r.route.savedSec))} ${lost ? 'more' : 'less'} than the one proposed.`,
+      headline: t(lost ? 'insights.replay.f.roadMore' : 'insights.replay.f.roadLess', { time: duration(Math.abs(r.route.savedSec)) }),
       detail: r.route.takenSec != null && r.route.proposedSec != null
-        ? `${duration(r.route.takenSec)} driven against ${duration(r.route.proposedSec)} modelled.`
+        ? t('insights.replay.f.roadDetail', { taken: duration(r.route.takenSec), proposed: duration(r.route.proposedSec) })
         : undefined,
     });
   }
@@ -71,8 +71,8 @@ function replayFindings(r: ReplayResult): Finding[] {
       id: 'eta-miss',
       tone: 'warning',
       icon: Crosshair,
-      headline: `Predicted arrival was out by ${duration(Math.abs(r.route.errorSec))}.`,
-      detail: r.route.errorSec > 0 ? 'The crew arrived later than the model promised.' : 'The crew beat the predicted arrival.',
+      headline: t('insights.replay.f.etaMiss', { time: duration(Math.abs(r.route.errorSec)) }),
+      detail: r.route.errorSec > 0 ? t('insights.replay.f.etaLate') : t('insights.replay.f.etaEarly'),
     });
   }
 
@@ -83,8 +83,8 @@ function replayFindings(r: ReplayResult): Finding[] {
       id: 'agency-sla',
       tone: 'critical',
       icon: Handshake,
-      headline: `${missed.length} partner agenc${missed.length === 1 ? 'y' : 'ies'} missed the acknowledgement SLA.`,
-      detail: missed.map((a) => `${a.agencyName} ${a.ackSec != null ? `at ${duration(a.ackSec)}` : 'no ack'}`).join(' · '),
+      headline: t(missed.length === 1 ? 'insights.replay.f.slaOne' : 'insights.replay.f.slaMany', { n: missed.length }),
+      detail: missed.map((a) => (a.ackSec != null ? t('insights.replay.f.ackAt', { name: a.agencyName, time: duration(a.ackSec) }) : t('insights.replay.f.noAck', { name: a.agencyName }))).join(' · '),
     });
   }
 
@@ -221,7 +221,7 @@ export function ReplayTab() {
                   </span>
                   <span className="insights__replay-nums">
                     <span>{duration(item.responseSec)}</span>
-                    {item.deltaSec != null && <span className={item.deltaSec > 0 ? 'is-bad' : 'is-good'}>{durationDelta(item.deltaSec)} vs proposed</span>}
+                    {item.deltaSec != null && <span className={item.deltaSec > 0 ? 'is-bad' : 'is-good'}>{durationDelta(item.deltaSec)} {t('insights.replay.vsProposed')}</span>}
                   </span>
                 </button>
               </li>
@@ -239,7 +239,7 @@ export function ReplayTab() {
             <Card><StatTile label={t('incident.response')} value={duration(r.incident.responseSec)} unit={durationUnit(r.incident.responseSec)} sub={r.incident.ref} /></Card>
             <Card><StatTile label={t('insights.replay.routeTime')}
               value={r.route?.takenSec != null ? duration(r.route.takenSec) : '—'} unit={r.route?.takenSec != null ? durationUnit(r.route.takenSec) : undefined}
-              sub={r.route?.proposedSec != null ? `proposed ${duration(r.route.proposedSec)} ${durationUnit(r.route.proposedSec)}` : undefined} /></Card>
+              sub={r.route?.proposedSec != null ? t('insights.replay.proposed', { value: `${duration(r.route.proposedSec)} ${durationUnit(r.route.proposedSec)}` }) : undefined} /></Card>
             <Card><StatTile label={t('insights.replay.saved')}
               value={r.route?.savedSec != null ? durationDelta(r.route.savedSec) : '—'}
               deltaGood={r.route?.savedSec != null ? r.route.savedSec <= 0 : null}
@@ -250,11 +250,11 @@ export function ReplayTab() {
               sub={t('insights.replay.etaErrorSub')} /></Card>
           </div>
 
-          <AdvisoryStrip findings={replayFindings(r)} note="Computed from this job's own reconstruction." />
+          <AdvisoryStrip findings={replayFindings(r)} note={t('insights.replay.note')} />
 
           <Card title={`${t(`kind.${r.incident.kind}`)} · ${r.incident.priority}`}
                 subtitle={[r.incident.buildingName, r.incident.zoneName].filter(Boolean).join(', ') || undefined} flush
-                actions={<ReportButton incidentRef={r.incident.ref} label="Download report" />}>
+                actions={<ReportButton incidentRef={r.incident.ref} label={t('insights.replay.downloadReport')} />}>
             <div className="insights__replay-body">
               <div className="insights__replay-map">
                 <MapCanvas view={replayMap} ref={mapRef}

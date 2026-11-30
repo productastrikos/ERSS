@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Siren, RefreshCw } from 'lucide-react';
 import { api } from '../../../lib/api';
+import { t } from '../../../lib/i18n';
 import { useCan } from '../../../lib/stores/session';
 import { Card, Segmented, Chip, EmptyState, ErrorState, Skeleton, Button, Modal, Field } from '../../../shared/ui';
 import { FactorBars } from '../../../shared/charts';
@@ -40,7 +41,7 @@ export function AdvisoriesPage() {
     let cancelled = false;
     api.advisories.list(severity === 'all' ? undefined : { severity })
       .then((r) => { if (!cancelled) setResult({ request, rows: r as unknown as AdvisoryRow[], error: null }); })
-      .catch((e) => { if (!cancelled) setResult({ request, rows: null, error: e.message ?? 'Failed to load' }); });
+      .catch((e) => { if (!cancelled) setResult({ request, rows: null, error: e.message ?? t('advisories.loadFailed') }); });
     return () => { cancelled = true; };
   }, [request, severity]);
 
@@ -68,28 +69,28 @@ export function AdvisoriesPage() {
   return (
     <div className="pillar">
       <div className="pillar__head">
-        <h1 className="pillar__title"><Siren aria-hidden /> AI advisories — actions that cut response time</h1>
+        <h1 className="pillar__title"><Siren aria-hidden /> {t('advisories.title')}</h1>
         <div style={{ display: 'flex', gap: 'var(--sp-10)', alignItems: 'center' }}>
-          <Segmented value={severity} onChange={setSeverity} ariaLabel="Severity"
-            options={[{ value: 'all', label: 'All' }, { value: 'emergency', label: 'Emergency' }, { value: 'alert', label: 'Alert' }, { value: 'warning', label: 'Warning' }, { value: 'info', label: 'Info' }]} />
+          <Segmented value={severity} onChange={setSeverity} ariaLabel={t('advisories.severity')}
+            options={[{ value: 'all', label: t('incident.all') }, { value: 'emergency', label: t('severity.emergency') }, { value: 'alert', label: t('severity.alert') }, { value: 'warning', label: t('severity.warning') }, { value: 'info', label: t('severity.info') }]} />
           {canAct && (
             <Button variant="secondary" size="sm" onClick={() => void runGenerate()} loading={generating}>
-              <RefreshCw aria-hidden /> Run detectors
+              <RefreshCw aria-hidden /> {t('advisories.runDetectors')}
             </Button>
           )}
         </div>
       </div>
-      <p className="pillar__sub">Every advisory here cites the data it was derived from — the window analysed, the sample, the factors, and a confidence, or an honest "not enough data". Nothing on this page is asserted without evidence attached.</p>
+      <p className="pillar__sub">{t('advisories.sub')}</p>
 
       <div className="pillar__kpirow">
         {Object.entries(bySeverity).map(([sev, n]) => (
-          <Card key={sev}><Chip tone={SEVERITY_TONE[sev]}>{sev}</Chip> <span className="mono" style={{ marginInlineStart: 'var(--sp-8)' }}>{n}</span></Card>
+          <Card key={sev}><Chip tone={SEVERITY_TONE[sev]}>{t(`severity.${sev}`)}</Chip> <span className="mono" style={{ marginInlineStart: 'var(--sp-8)' }}>{n}</span></Card>
         ))}
       </div>
 
       {error && <ErrorState body={error} onRetry={reloadList} />}
       {loading ? <Skeleton height={300} /> : !rows?.length ? (
-        <EmptyState title="No open advisories" body="Nothing has crossed a detector's threshold right now." />
+        <EmptyState title={t('advisory.none')} body={t('advisories.noneBody')} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
           {rows.map((r) => (
@@ -97,7 +98,7 @@ export function AdvisoriesPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--sp-12)', padding: 'var(--sp-12) var(--sp-14)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)', minWidth: 0 }}>
                   <div style={{ display: 'flex', gap: 'var(--sp-8)', alignItems: 'center' }}>
-                    <Chip tone={SEVERITY_TONE[r.severity]}>{r.severity}</Chip>
+                    <Chip tone={SEVERITY_TONE[r.severity]}>{t(`severity.${r.severity}`)}</Chip>
                     <Chip tone="neutral">{r.category}</Chip>
                     <Chip tone="neutral">{r.state}</Chip>
                   </div>
@@ -114,23 +115,23 @@ export function AdvisoriesPage() {
       <Modal title={open?.title ?? ''} subtitle={open ? `${open.ref} · ${open.detector}` : undefined} open={!!open} onClose={() => setOpen(null)} width={640}
         footer={open && canAct ? (
           <div style={{ display: 'flex', gap: 'var(--sp-8)' }}>
-            <Button variant="secondary" onClick={() => void runAction(open.ref, 'dismiss')}>Dismiss</Button>
-            <Button variant="secondary" onClick={() => void runAction(open.ref, 'close')}>Close</Button>
-            <Button variant="advisory" onClick={() => void runAction(open.ref, 'act')}>Act</Button>
+            <Button variant="secondary" onClick={() => void runAction(open.ref, 'dismiss')}>{t('advisory.dismiss')}</Button>
+            <Button variant="secondary" onClick={() => void runAction(open.ref, 'close')}>{t('common.close')}</Button>
+            <Button variant="advisory" onClick={() => void runAction(open.ref, 'act')}>{t('advisory.act')}</Button>
           </div>
         ) : undefined}>
         {open && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-14)' }}>
             <p>{open.body}</p>
             {open.recommendedAction && (
-              <Field label="Recommended action"><p style={{ margin: 0 }}>{open.recommendedAction}</p></Field>
+              <Field label={t('advisories.recommendedAction')}><p style={{ margin: 0 }}>{open.recommendedAction}</p></Field>
             )}
             {open.evidence?.window && (
-              <p className="pillar__footnote">Window analysed: {dateTime(open.evidence.window.from)} → {dateTime(open.evidence.window.to)}. Confidence: {open.evidence.confidence != null ? `${Math.round(open.evidence.confidence * 100)}%` : 'not enough data'}.</p>
+              <p className="pillar__footnote">{t('advisories.windowLine', { from: dateTime(open.evidence.window.from), to: dateTime(open.evidence.window.to), confidence: open.evidence.confidence != null ? `${Math.round(open.evidence.confidence * 100)}%` : t('collab.notEnough') })}</p>
             )}
             {open.evidence?.factors && open.evidence.factors.length > 0 && (
               <div>
-                <Field label="Contributing factors"><FactorBars factors={open.evidence.factors} /></Field>
+                <Field label={t('advisory.factors')}><FactorBars factors={open.evidence.factors} /></Field>
               </div>
             )}
           </div>

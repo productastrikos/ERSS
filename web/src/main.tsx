@@ -18,10 +18,13 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { ConsoleApp } from './console/ConsoleApp';
 import { MobileApp } from './app/MobileApp';
 import { readInitialLocale, setLocale } from './lib/i18n';
+import { ensureServerText } from './lib/serverText';
 import { LanguageSwitcher } from './shared/LanguageSwitcher';
 import './lib/stores/theme';   // applies the restored theme before first render
 
 setLocale(readInitialLocale());
+// Server text (AI log, forecasts, names) arrives in English; load its translations up front.
+void ensureServerText();
 
 const isMobileSurface = window.location.pathname.startsWith('/app');
 

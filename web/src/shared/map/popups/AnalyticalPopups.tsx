@@ -77,7 +77,7 @@ export function ChokePointPopup({ selection }: PopupProps) {
       chips={<Chip tone={tone}>{t('map.crowd.los', { los: c.los })}</Chip>}
       rows={[
         c.leadTimeMin != null && c.los !== 'F'
-          ? [t('map.crowd.leadTime'), <Predicted>{`${Math.round(c.leadTimeMin)} min`}</Predicted>]
+          ? [t('map.crowd.leadTime'), <Predicted>{`${Math.round(c.leadTimeMin)} ${t('unit.min')}`}</Predicted>]
           : null,
         c.inflowPerMin != null ? [t('map.crowd.inflow'), `${count(c.inflowPerMin)} /min`] : null,
         c.capacityPerMin != null ? [t('map.crowd.capacity'), `${count(c.capacityPerMin)} /min`] : null,

@@ -16,20 +16,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, Lightbulb, TrendingUp } from 'lucide-react';
 import type { ForecastItem } from '../../lib/types';
+import { t } from '../../lib/i18n';
 import { useForecast } from '../../lib/stores/calls';
 import { useNow } from '../../lib/stores/now';
 import './calls.scss';
 
-const LIKELIHOOD: Record<ForecastItem['likelihood'], string> = { likely: 'Likely', possible: 'Possible', on_track: 'On track' };
+/** Likelihood → i18n key, resolved with t() at render time. */
+const LIKELIHOOD: Record<ForecastItem['likelihood'], string> = { likely: 'foresight.likely', possible: 'foresight.possible', on_track: 'foresight.onTrack' };
 
 function whenText(i: ForecastItem, now: number): string {
-  if (i.likelihood === 'on_track') return 'No alert expected';
-  if (i.raised) return 'Now raised';
-  if (!i.expectedAt) return i.when ?? 'When it happens';
+  if (i.likelihood === 'on_track') return t('foresight.noAlert');
+  if (i.raised) return t('foresight.nowRaised');
+  if (!i.expectedAt) return i.when ?? t('foresight.whenItHappens');
   const sec = Math.round((Date.parse(i.expectedAt) - now) / 1000);
-  if (sec <= 10) return 'About now';
-  if (sec < 90) return `In ~${Math.round(sec / 10) * 10} s`;
-  return `In ~${Math.round(sec / 60)} min`;
+  if (sec <= 10) return t('foresight.aboutNow');
+  if (sec < 90) return t('foresight.inSec', { n: Math.round(sec / 10) * 10 });
+  return t('foresight.inMin', { n: Math.round(sec / 60) });
 }
 
 export function Foresight({ incidentRef }: { incidentRef: string }) {
@@ -59,16 +61,16 @@ export function Foresight({ incidentRef }: { incidentRef: string }) {
   return (
     <section className="dtl-sec fsight">
       <h4 className="dtl-sec__title">
-        <TrendingUp aria-hidden /> AI advisory
+        <TrendingUp aria-hidden /> {t('foresight.title')}
         <span className="fsight__head">{headline}</span>
       </h4>
-      <p className="dtl-sec__lede">What this incident is about to cause — said before the alerts are raised, so there is still time to act.</p>
+      <p className="dtl-sec__lede">{t('foresight.lede')}</p>
       <ul className="fsight__list">
         {list.map((i) => (
           <li key={i.key} className={`fsight__item${fresh[i.key] ? ' is-new' : ''}`} data-tone={i.tone} data-likelihood={i.likelihood}>
             <div className="fsight__top">
               <span className="fsight__when">{whenText(i, now)}</span>
-              <span className="fsight__chip">{fresh[i.key] ? 'New · ' : ''}{LIKELIHOOD[i.likelihood]}</span>
+              <span className="fsight__chip">{fresh[i.key] ? t('foresight.new') : ''}{t(LIKELIHOOD[i.likelihood])}</span>
             </div>
             <strong>{i.likelihood === 'on_track' && <CircleCheck aria-hidden />}{i.title}</strong>
             <p>{i.detail}</p>

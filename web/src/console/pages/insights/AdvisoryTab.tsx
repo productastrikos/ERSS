@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { navigate, useLocation } from '../../../lib/router';
+import { t, dateLocale } from '../../../lib/i18n';
 import { onSocket } from '../../../lib/socket';
 import type { AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast } from '../../../lib/types';
 import { Card, EmptyState, ErrorState, Skeleton } from '../../../shared/ui';
@@ -29,16 +30,16 @@ import './advisory.scss';
 
 const GST = 'Asia/Dubai';
 const clock = (iso: string | null | undefined) => (iso
-  ? new Intl.DateTimeFormat('en-GB', { timeZone: GST, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(iso)) : '—');
-const dayClock = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: GST, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
-const kindLabel = (k: string) => k.replace(/_/g, ' ');
+  ? new Intl.DateTimeFormat(dateLocale(), { timeZone: GST, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(iso)) : '—');
+const dayClock = (iso: string) => new Intl.DateTimeFormat(dateLocale(), { timeZone: GST, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+const kindLabel = (k: string) => { const s = t(`kind.${k}`); return s === `kind.${k}` ? k.replace(/_/g, ' ') : s; };
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-const LIKELIHOOD = { likely: 'Likely', possible: 'Possible', on_track: 'On track' } as const;
+const LIKELIHOOD = { likely: 'insights.advisory.likely', possible: 'insights.advisory.possible', on_track: 'insights.advisory.onTrack' } as const;
 const VERDICT = {
-  right: { label: 'Happened as forecast', icon: CheckCircle2 },
-  partly: { label: 'Partly', icon: TriangleAlert },
-  wrong: { label: 'Did not happen', icon: CircleX },
-  unknown: { label: 'Not on record', icon: CircleDashed },
+  right: { label: 'insights.advisory.verdict.right', icon: CheckCircle2 },
+  partly: { label: 'insights.advisory.verdict.partly', icon: TriangleAlert },
+  wrong: { label: 'insights.advisory.verdict.wrong', icon: CircleX },
+  unknown: { label: 'insights.advisory.verdict.unknown', icon: CircleDashed },
 } as const;
 
 function useAdvised() {
@@ -113,17 +114,16 @@ export function AdvisoryTab() {
   return (
     <div className="advisory">
       <p className="pillar__sub">
-        What the AI expects each incident to cause next — said before the alerts are raised, so there is still time to act.
-        Live incidents show every version of the forecast; past incidents show what the AI would have forecast at dispatch, checked against what happened.
+        {t('insights.advisory.intro')}
       </p>
 
       {error && <ErrorState body={error} />}
 
       <div className="advisory__body">
         <div className="advisory__side">
-          <Card title="Live & this session" subtitle="Forecasts the AI has issued — newest first" flush>
+          <Card title={t('insights.advisory.liveTitle')} subtitle={t('insights.advisory.liveSub')} flush>
             {!list ? <Skeleton height={80} /> : list.length === 0 ? (
-              <p className="advisory__none">None yet — run a demo from “Run demo” in the top bar.</p>
+              <p className="advisory__none">{t('insights.advisory.liveNone')}</p>
             ) : (
               <ul className="advisory__list">
                 {list.map((i) => (
@@ -133,9 +133,9 @@ export function AdvisoryTab() {
                       <span className="advisory__what">
                         <strong>{i.ref}</strong>
                         <span>{i.complaint ?? kindLabel(i.kind)}</span>
-                        <small><Clock aria-hidden /> {clock(i.lastAt)} · {i.versions} version{i.versions === 1 ? '' : 's'} · {i.coming} foreseen</small>
+                        <small><Clock aria-hidden /> {clock(i.lastAt)} · {t(i.versions === 1 ? 'insights.advisory.version1' : 'insights.advisory.versionsN', { n: i.versions })} · {t('insights.advisory.foreseen', { n: i.coming })}</small>
                       </span>
-                      {i.live ? <em className="is-live"><Radio aria-hidden /> Live</em> : <em>{i.state === 'removed' ? 'Cleared' : 'Closed'}</em>}
+                      {i.live ? <em className="is-live"><Radio aria-hidden /> {t('live.live')}</em> : <em>{i.state === 'removed' ? t('asg.state.cleared') : t('detail.inc.closed')}</em>}
                     </button>
                   </li>
                 ))}
@@ -143,15 +143,15 @@ export function AdvisoryTab() {
             )}
           </Card>
 
-          <Card title="Past incidents" subtitle="From the record — the forecast at dispatch vs what happened"
+          <Card title={t('insights.advisory.pastTitle')} subtitle={t('insights.advisory.pastSub')}
                 actions={(
-                  <div className="advisory__filter" role="group" aria-label="Priority">
+                  <div className="advisory__filter" role="group" aria-label={t('filter.priority')}>
                     {([null, 'P1', 'P2'] as const).map((p) => (
-                      <button key={p ?? 'all'} type="button" aria-pressed={prio === p} onClick={() => setPrio(p)}>{p ?? 'All'}</button>
+                      <button key={p ?? 'all'} type="button" aria-pressed={prio === p} onClick={() => setPrio(p)}>{p ?? t('incident.all')}</button>
                     ))}
                   </div>
                 )} flush>
-            {!past ? <Skeleton height={160} /> : past.length === 0 ? <p className="advisory__none">No attended incidents on record.</p> : (
+            {!past ? <Skeleton height={160} /> : past.length === 0 ? <p className="advisory__none">{t('insights.advisory.pastNone')}</p> : (
               <ul className="advisory__list advisory__list--past">
                 {past.map((i) => (
                   <li key={i.ref}>
@@ -160,9 +160,9 @@ export function AdvisoryTab() {
                       <span className="advisory__what">
                         <strong>{i.ref}</strong>
                         <span>{i.complaint ?? kindLabel(i.kind)}{i.zoneName ? ` · ${i.zoneName}` : ''}</span>
-                        <small><Clock aria-hidden /> {dayClock(i.reportedAt)} · {i.callsign ?? '—'} · on scene {mmss(i.responseSec)}</small>
+                        <small><Clock aria-hidden /> {dayClock(i.reportedAt)} · {i.callsign ?? '—'} · {t('insights.advisory.onScene', { time: mmss(i.responseSec) })}</small>
                       </span>
-                      <em className={i.withinTarget === false ? 'is-late' : 'is-ok'}>{i.withinTarget === false ? 'Late' : 'In target'}</em>
+                      <em className={i.withinTarget === false ? 'is-late' : 'is-ok'}>{i.withinTarget === false ? t('insights.advisory.late') : t('insights.advisory.inTarget')}</em>
                     </button>
                   </li>
                 ))}
@@ -172,7 +172,7 @@ export function AdvisoryTab() {
         </div>
 
         <div className="advisory__main">
-          {!selected && (list && past) && <EmptyState icon={<BrainCircuit aria-hidden />} title="Pick an incident" body="Choose a live or past incident on the left." />}
+          {!selected && (list && past) && <EmptyState icon={<BrainCircuit aria-hidden />} title={t('insights.advisory.pickTitle')} body={t('insights.advisory.pickBody')} />}
           {selected && !selected.past && <LiveAdvisory incident={list?.find((i) => i.ref === selected.ref) ?? null} refName={selected.ref} />}
           {selected?.past && <PastAdvisoryView refName={selected.ref} />}
         </div>
@@ -190,18 +190,18 @@ function LiveAdvisory({ incident: current, refName }: { incident: AdvisedInciden
       <header className="advisory__head">
         <TrendingUp aria-hidden />
         <div>
-          <strong>AI advisory · {refName}</strong>
-          {current && <span>{current.priority} · {current.complaint ?? kindLabel(current.kind)} · reported {clock(current.reportedAt)} GST</span>}
+          <strong>{t('insights.advisory.headTitle', { ref: refName })}</strong>
+          {current && <span>{current.priority} · {current.complaint ?? kindLabel(current.kind)} · {t('insights.advisory.reportedGst', { time: clock(current.reportedAt) })}</span>}
         </div>
       </header>
 
       {current?.live && (
-        <Card title="Forecast now" subtitle="Live — updates as the response moves" flush>
+        <Card title={t('insights.advisory.nowTitle')} subtitle={t('insights.advisory.nowSub')} flush>
           <div className="advisory__now"><Foresight incidentRef={current.ref} /></div>
         </Card>
       )}
 
-      <Card title="How the forecast changed" subtitle="Each version the AI issued, oldest first — what it added and why" flush>
+      <Card title={t('insights.advisory.changedTitle')} subtitle={t('insights.advisory.changedSub')} flush>
         {!history ? <Skeleton height={180} /> : (
           <ol className="advisory__versions">
             {history.versions.map((v, n) => (
@@ -216,7 +216,7 @@ function LiveAdvisory({ incident: current, refName }: { incident: AdvisedInciden
                     <li key={i.key} data-tone={i.tone} className={i.isNew ? 'is-new' : ''}>
                       <div className="advisory__itop">
                         <span>{i.likelihood === 'on_track' ? <CircleCheck aria-hidden /> : null}{i.title}</span>
-                        <em>{i.isNew ? 'New · ' : ''}{LIKELIHOOD[i.likelihood]}</em>
+                        <em>{i.isNew ? `${t('insights.advisory.new')} · ` : ''}{t(LIKELIHOOD[i.likelihood])}</em>
                       </div>
                       <p>{i.detail}</p>
                       {i.suggest && <p className="advisory__suggest"><Lightbulb aria-hidden /> {i.suggest}</p>}
@@ -227,7 +227,7 @@ function LiveAdvisory({ incident: current, refName }: { incident: AdvisedInciden
             ))}
           </ol>
         )}
-        <p className="pillar__footnote advisory__foot"><History aria-hidden /> Rules over the live state — not a trained model; no confidence is invented.</p>
+        <p className="pillar__footnote advisory__foot"><History aria-hidden /> {t('insights.advisory.rulesNote')}</p>
       </Card>
     </>
   );
@@ -238,7 +238,7 @@ function LiveAdvisory({ incident: current, refName }: { incident: AdvisedInciden
 function PastAdvisoryView({ refName }: { refName: string }) {
   const r = useRetro(refName);
   if (!r) return <Skeleton height={320} />;
-  if (r.error || !r.data) return <ErrorState title="No advisory for this incident" body={r.error ?? 'It was never dispatched or attended.'} />;
+  if (r.error || !r.data) return <ErrorState title={t('insights.advisory.noneTitle')} body={r.error ?? t('insights.advisory.noneBody')} />;
   const v = r.data.value;
   const s = v.score;
   return (
@@ -246,18 +246,18 @@ function PastAdvisoryView({ refName }: { refName: string }) {
       <header className="advisory__head">
         <History aria-hidden />
         <div>
-          <strong>AI advisory · {v.incident.ref} <small className="advisory__badge">Past · rebuilt from the record</small></strong>
-          <span>{v.incident.priority} · {v.incident.complaint ?? kindLabel(v.incident.kind)}{v.incident.zoneName ? ` · ${v.incident.zoneName}` : ''} · reported {dayClock(v.incident.reportedAt)} GST</span>
+          <strong>{t('insights.advisory.headTitle', { ref: v.incident.ref })} <small className="advisory__badge">{t('insights.advisory.pastBadge')}</small></strong>
+          <span>{v.incident.priority} · {v.incident.complaint ?? kindLabel(v.incident.kind)}{v.incident.zoneName ? ` · ${v.incident.zoneName}` : ''} · {t('insights.advisory.reportedGst', { time: dayClock(v.incident.reportedAt) })}</span>
         </div>
       </header>
 
       <div className="advisory__score">
-        <div><span>Forecast issued</span><strong>{clock(v.at)}</strong><small>at dispatch, GST</small></div>
-        <div><span>Items foreseen</span><strong>{v.items.length}</strong><small>{v.headline}</small></div>
-        <div data-good={s.checked > 0 && s.right === s.checked}><span>Checked against the record</span><strong>{s.right}/{s.checked}</strong><small>happened as forecast{s.partly ? ` · ${s.partly} partly` : ''}</small></div>
+        <div><span>{t('insights.advisory.issued')}</span><strong>{clock(v.at)}</strong><small>{t('insights.advisory.atDispatch')}</small></div>
+        <div><span>{t('insights.advisory.itemsForeseen')}</span><strong>{v.items.length}</strong><small>{v.headline}</small></div>
+        <div data-good={s.checked > 0 && s.right === s.checked}><span>{t('insights.advisory.checked')}</span><strong>{s.right}/{s.checked}</strong><small>{t('insights.advisory.happenedAsForecast')}{s.partly ? ` · ${t('insights.advisory.nPartly', { n: s.partly })}` : ''}</small></div>
       </div>
 
-      <Card title="What the AI forecast at dispatch — and what happened" subtitle="The live engine, re-run with what was known when the ambulance was sent" flush>
+      <Card title={t('insights.advisory.retroTitle')} subtitle={t('insights.advisory.retroSub')} flush>
         <ul className="advisory__retro">
           {v.items.map((i) => {
             const V = VERDICT[i.outcome.verdict];
@@ -265,12 +265,12 @@ function PastAdvisoryView({ refName }: { refName: string }) {
               <li key={i.key} data-tone={i.tone}>
                 <div className="advisory__itop">
                   <span>{i.likelihood === 'on_track' ? <CircleCheck aria-hidden /> : null}{i.title}</span>
-                  <em>{LIKELIHOOD[i.likelihood]}</em>
+                  <em>{t(LIKELIHOOD[i.likelihood])}</em>
                 </div>
                 <p>{i.detail}</p>
                 <div className="advisory__outcome" data-verdict={i.outcome.verdict}>
                   <V.icon aria-hidden />
-                  <div><b>{V.label}</b><span>{i.outcome.text}</span></div>
+                  <div><b>{t(V.label)}</b><span>{i.outcome.text}</span></div>
                 </div>
               </li>
             );
@@ -278,15 +278,15 @@ function PastAdvisoryView({ refName }: { refName: string }) {
         </ul>
       </Card>
 
-      <Card title="What happened" subtitle="The incident's own timeline, from the record" flush>
+      <Card title={t('insights.advisory.happenedTitle')} subtitle={t('insights.advisory.happenedSub')} flush>
         <ol className="advisory__timeline">
-          {v.timeline.map((t, n) => (
-            <li key={`${t.label}-${n}`} className={t.key ? 'is-key' : ''}>
-              <time>{clock(t.at)}</time><span>{t.label}</span>
+          {v.timeline.map((e, n) => (
+            <li key={`${e.label}-${n}`} className={e.key ? 'is-key' : ''}>
+              <time>{clock(e.at)}</time><span>{e.label}</span>
             </li>
           ))}
         </ol>
-        <p className="pillar__footnote advisory__foot"><History aria-hidden /> {r.data.caveats.at(-1)}. No confidence is invented.</p>
+        <p className="pillar__footnote advisory__foot"><History aria-hidden /> {r.data.caveats.at(-1)}. {t('insights.advisory.noConfidence')}</p>
       </Card>
     </>
   );

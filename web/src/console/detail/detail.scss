@@ -49,13 +49,14 @@
   z-index: var(--z-drawer);
   top: var(--app-header-h);
   bottom: var(--app-footer-h);
-  /* Beside the sidebar, which now holds the right edge (shell.scss --shell-nav-w). */
-  inset-inline-end: var(--shell-nav-w, 0px);
+  /* Beside the sidebar, which holds the RIGHT edge in every language (shell.scss
+     --shell-nav-w) — physical `right`, so Arabic does not swing it to the left. */
+  right: var(--shell-nav-w, 0px);
   width: min(460px, calc(100vw - var(--shell-nav-w, 0px)));
   height: auto;
   border-radius: var(--r-14) 0 0 var(--r-14);
   box-shadow: var(--app-shadow-lg), var(--app-edge-light);
-  border-inline-start: 1px solid var(--app-border);
+  border-left: 1px solid var(--app-border);
 
   /* The AI's hue along the leading edge — this is where the AI explains itself. */
   &::before {
@@ -73,6 +74,29 @@
   &.is-closing { animation: dtl-drawer-out 240ms var(--ease) both; pointer-events: none; }
 }
 
+/* The second live incident, mirrored onto the LEFT edge (DetailPanel SecondDrawer). Physical
+   left in every language: the right-hand drawer is pinned with physical right for the same
+   reason. Its width is published as --dtl-left-w for what must step out from under it. */
+:root { --dtl-left-w: 0px; }
+:root.has-dtl-left { --dtl-left-w: min(440px, 36vw); }
+
+.dtl-drawer--left {
+  left: 0;
+  right: auto;
+  width: var(--dtl-left-w);
+  border-radius: 0 var(--r-14) var(--r-14) 0;
+  border-left: 0;
+  border-right: 1px solid var(--app-border);
+
+  &::before { inset-inline-start: auto; right: 0; left: auto; border-radius: 0 var(--r-14) var(--r-14) 0; }
+  &.is-open { animation: dtl-drawer-in-left var(--dur-slow) var(--ease) both; }
+}
+
+@keyframes dtl-drawer-in-left {
+  from { transform: translateX(-104%); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
 @keyframes dtl-drawer-in {
   from { transform: translateX(104%); opacity: 0.4; }
   to { transform: none; opacity: 1; }
@@ -87,7 +111,7 @@
   position: fixed;
   z-index: var(--z-drawer);
   top: 50%;
-  inset-inline-end: var(--shell-nav-w, 0px);
+  right: var(--shell-nav-w, 0px);
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;

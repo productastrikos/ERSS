@@ -610,13 +610,16 @@ export type OpeningState = 'idle' | 'running' | 'done' | 'failed';
 
 // ── Camera detection ─────────────────────────────────────────────────────────
 
-export type DetectionType = 'rta_junction';
-export type DetectionStage = 'sensor' | 'validate' | 'confirm' | 'alert' | 'incident';
+export type DetectionType = 'rta_junction' | 'vehicle_fire' | 'person_down_mall' | 'person_down_home' | 'person_down_public';
+/** `still` only for a person down: they must stay down and not move before anything is raised. */
+export type DetectionStage = 'sensor' | 'still' | 'validate' | 'confirm' | 'alert' | 'incident';
+
+export type CameraKind = 'junction' | 'indoor' | 'park' | 'thermal';
 
 export interface Camera {
   id: string;
   name: string;
-  kind: 'junction' | 'indoor';
+  kind: CameraKind;
   agencyCode: string;
   lng: number;
   lat: number;
@@ -650,15 +653,22 @@ export interface Detection {
     title: string;
     leadAgency: string;
     supportingAgencies: string[];
-    advisory: { headline: string; clearTimeEstMin: number | null; signalPlan: string; diversion: string };
+    /** Road procedures carry a signal plan and a diversion; indoor ones carry their own rows. */
+    advisory: { headline: string; clearTimeEstMin: number | null; signalPlan?: string; diversion?: string; rows?: Array<{ label: string; value: string }> };
     steps: SopStep[];
   } | null;
   stage: DetectionStage | null;
   stageIndex: number;
   stageCount: number;
+  /** The stages this detection moves through, in order (a person down has `still`). */
+  stages?: DetectionStage[];
+  /** When the current stage began. */
+  stageAt?: string | null;
+  /** A person down: how long they must stay still; the clip's length and when in it they reach the floor. */
+  hold?: { stillSec: number; clipSec: number; downAtSec: number } | null;
   detectedAt: string;
   cameras: Array<{
-    id: string; name: string; kind: 'junction' | 'indoor';
+    id: string; name: string; kind: CameraKind; private?: boolean;
     lng: number; lat: number; bearing: number;
     floor: number | null; roomId: string | null;
     clipUrl: string; primary: boolean;
@@ -671,11 +681,14 @@ export interface Detection {
      *  what, because a floor number on its own is not a place anyone can be sent to. */
     building?: {
       id: string; name: string; floors: number;
+      /** How the building names its floors, bottom up (a mall's G, L1, L2) — else F1, F2… */
+      floorLabels?: string[];
       rooms: Array<{ id: string; name: string; floor: number }>;
       roomId: string;
     };
   };
-  evidence: Array<{ label: string; value: string; anomalous: boolean }>;
+  /** `stage`: a row that is only known once that stage has passed (e.g. "no movement 10 s"). */
+  evidence: Array<{ label: string; value: string; anomalous: boolean; stage?: DetectionStage }>;
   corroboration: Array<{ source: string; result: string }>;
   verdict: {
     label: string; severity: 'LOW' | 'MEDIUM' | 'HIGH'; confidence: number;
@@ -1295,6 +1308,8 @@ export interface ServerEvents {
   'alert:new': AlertItem;
   'sim:state': SimState;
   'detection:stage': Detection;
+  /** A 999 call the AI call-taker is on, each time a line is said. */
+  'call:update': CallRecord;
   'decision:update': DecisionPreview;
   'dispatch:rules': DispatchRulesState;
   notify: { level: 'info' | 'warning' | 'danger' | 'success'; title: string; body: string; link?: string };

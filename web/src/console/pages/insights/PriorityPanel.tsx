@@ -92,7 +92,7 @@ export function PriorityPanel({ rows, selected, onSelect }: PriorityPanelProps) 
               {delta != null && (
                 <span className={`priperf__delta${delta > 0.5 ? ' is-good' : delta < -0.5 ? ' is-bad' : ''}`}>
                   {delta > 0.5 ? <ArrowUp aria-hidden /> : delta < -0.5 ? <ArrowDown aria-hidden /> : <Minus aria-hidden />}
-                  {Math.abs(delta).toFixed(1)}pt {t('insights.prio.vsEmirate')}
+                  {t('insights.compare.deltaPt', { n: Math.abs(delta).toFixed(1) })} {t('insights.prio.vsEmirate')}
                 </span>
               )}
             </span>

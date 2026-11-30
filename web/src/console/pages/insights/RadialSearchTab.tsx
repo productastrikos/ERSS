@@ -37,8 +37,8 @@ function radialFindings(r: RadialResult): Finding[] {
       id: 'building-hotspot',
       tone: 'warning',
       icon: Building2,
-      headline: `${worst.name} generated ${count(worst.calls)} calls on its own.`,
-      detail: `${count(worst.urgent)} urgent${worst.floors ? ` · ${floorLabel(worst.floors)}` : ''} — one address worth a site visit.`,
+      headline: t('insights.radial.f.building', { name: worst.name, n: count(worst.calls) }),
+      detail: t('insights.radial.f.buildingDetail', { n: count(worst.urgent), floors: worst.floors ? ` · ${floorLabel(worst.floors)}` : '' }),
     });
   }
 
@@ -50,8 +50,8 @@ function radialFindings(r: RadialResult): Finding[] {
         id: 'vs-emirate',
         tone: diff > 0 ? 'critical' : 'success',
         icon: Timer,
-        headline: `Responses here run ${duration(Math.abs(diff))} ${diff > 0 ? 'slower' : 'faster'} than the emirate.`,
-        detail: `${duration(r.totals.p50Sec)} median against ${duration(r.emirate.p50Sec)} city-wide.`,
+        headline: t(diff > 0 ? 'insights.radial.f.slower' : 'insights.radial.f.faster', { time: duration(Math.abs(diff)) }),
+        detail: t('insights.radial.f.vsDetail', { time: duration(r.totals.p50Sec), city: duration(r.emirate.p50Sec) }),
       });
     }
   }
@@ -64,8 +64,8 @@ function radialFindings(r: RadialResult): Finding[] {
         id: 'highrise-share',
         tone: 'warning',
         icon: Building2,
-        headline: `${pct(share)} of calls here are above the 20th floor.`,
-        detail: 'Vertical access lands after the response clock has already stopped.',
+        headline: t('insights.radial.f.highrise', { pct: pct(share) }),
+        detail: t('insights.radial.f.highriseDetail'),
       });
     }
   }
@@ -76,8 +76,8 @@ function radialFindings(r: RadialResult): Finding[] {
       id: 'nearest-station',
       tone: 'info',
       icon: Route,
-      headline: `Nearest station is ${nearest.name}, ${(nearest.distanceM / 1000).toFixed(1)} km out.`,
-      detail: `${r.nearestStations.length} stations within reach of this circle.`,
+      headline: t('insights.radial.f.nearest', { name: nearest.name, km: (nearest.distanceM / 1000).toFixed(1) }),
+      detail: t('insights.radial.f.nearestDetail', { n: r.nearestStations.length }),
     });
   }
 
@@ -184,7 +184,7 @@ export function RadialSearchTab() {
           </Field>
           <Field label={t('create.makani')} error={makaniError ?? undefined}>
             <div className="insights__radial-makani">
-              <input value={makaniInput} onChange={(e) => setMakaniInput(e.target.value)} placeholder="e.g. 2797875860" inputMode="numeric" />
+              <input value={makaniInput} onChange={(e) => setMakaniInput(e.target.value)} placeholder={t('insights.radial.makaniPlaceholder')} inputMode="numeric" />
               <button type="button" className="u-btn u-btn--secondary u-btn--sm" disabled={locating || makaniInput.length < 8} onClick={() => void locateMakani()}>
                 {t('insights.radial.locate')}
               </button>
@@ -213,21 +213,21 @@ export function RadialSearchTab() {
       {centre && r && (
         <>
           <div className="insights__kpirow">
-            <Card><StatTile label={t('insights.radial.calls')} value={count(r.totals.calls)} unit="calls" sub={t('insights.radial.perWeek', { n: r.totals.perWeek })}
+            <Card><StatTile label={t('insights.radial.calls')} value={count(r.totals.calls)} unit={t('insights.common.calls')} sub={t('insights.radial.perWeek', { n: r.totals.perWeek })}
               spark={r.trend.map((x) => x.calls)}
               sparkForecast={f.predict ? r.forecast.map((x) => x.calls) : undefined}
-              predicted={f.predict && r.forecast.at(-1) ? `${count(r.forecast.at(-1)!.calls)} calls` : undefined}
+              predicted={f.predict && r.forecast.at(-1) ? t('insights.common.nCalls', { n: count(r.forecast.at(-1)!.calls) }) : undefined}
               predictedLabel={t('chart.nextMonths', { n: r.forecast.length })} /></Card>
             <Card><StatTile label={t('kpi.responseP50')} value={duration(r.totals.p50Sec)} unit={durationUnit(r.totals.p50Sec)}
-              delta={r.totals.p50Sec != null && r.emirate.p50Sec != null ? `${r.totals.p50Sec > r.emirate.p50Sec ? '+' : ''}${r.totals.p50Sec - r.emirate.p50Sec} sec ${t('insights.radial.vsSlice')}` : null}
+              delta={r.totals.p50Sec != null && r.emirate.p50Sec != null ? `${t('insights.compare.deltaSec', { n: `${r.totals.p50Sec > r.emirate.p50Sec ? '+' : ''}${r.totals.p50Sec - r.emirate.p50Sec}` })} ${t('insights.radial.vsSlice')}` : null}
               deltaGood={r.totals.p50Sec != null && r.emirate.p50Sec != null ? r.totals.p50Sec <= r.emirate.p50Sec : null} /></Card>
-            <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.totals.withinTargetPct)} unit="of responses"
-              delta={r.totals.withinTargetPct != null && r.emirate.withinTargetPct != null ? `${r.totals.withinTargetPct - r.emirate.withinTargetPct >= 0 ? '+' : ''}${(r.totals.withinTargetPct - r.emirate.withinTargetPct).toFixed(1)}pt ${t('insights.radial.vsSlice')}` : null}
+            <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.totals.withinTargetPct)} unit={t('insights.compare.ofResponses')}
+              delta={r.totals.withinTargetPct != null && r.emirate.withinTargetPct != null ? `${t('insights.compare.deltaPt', { n: `${r.totals.withinTargetPct - r.emirate.withinTargetPct >= 0 ? '+' : ''}${(r.totals.withinTargetPct - r.emirate.withinTargetPct).toFixed(1)}` })} ${t('insights.radial.vsSlice')}` : null}
               deltaGood={r.totals.withinTargetPct != null && r.emirate.withinTargetPct != null ? r.totals.withinTargetPct >= r.emirate.withinTargetPct : null} /></Card>
-            <Card><StatTile label={t('insights.radial.highrise')} value={count(r.totals.highriseCalls)} unit="calls" sub={t('insights.radial.highriseSub')} /></Card>
+            <Card><StatTile label={t('insights.radial.highrise')} value={count(r.totals.highriseCalls)} unit={t('insights.common.calls')} sub={t('insights.radial.highriseSub')} /></Card>
           </div>
 
-          <AdvisoryStrip findings={radialFindings(r)} note="Computed from this circle against the emirate." />
+          <AdvisoryStrip findings={radialFindings(r)} note={t('insights.radial.note')} />
 
           <Card title={t('insights.prio.title')} subtitle={t('insights.prio.subtitle')} flush>
             <PriorityPanel rows={r.byPriority} selected={f.priority}

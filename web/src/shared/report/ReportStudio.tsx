@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, FileSpreadsheet, FileText, Loader2, PenLine, RotateCcw, Save, X } from 'lucide-react';
 import type { ReportDraft } from '../../lib/types';
 import { api, ApiError } from '../../lib/api';
+import { t } from '../../lib/i18n';
 import { toast } from '../../lib/stores/toast';
 import { Button, ErrorState } from '../ui';
 import { docPalette, saveBlob } from './brand';
@@ -57,7 +58,7 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
           setDraft(editableFrom(d, null));
         }
       } catch (e) {
-        if (!cancelled) setError((e as ApiError).message ?? 'Could not prepare the report');
+        if (!cancelled) setError((e as ApiError).message ?? t('reports.studio.prepareFail'));
       }
     })();
     return () => { cancelled = true; };
@@ -84,9 +85,9 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
         ? await (await import('./pdf')).renderPdf(applied)
         : await (await import('./xlsx')).renderXlsx(applied);
       saveBlob(blob, fileName(applied, format));
-      toast({ level: 'success', title: format === 'pdf' ? 'PDF downloaded' : 'Excel workbook downloaded', body: fileName(applied, format) });
+      toast({ level: 'success', title: format === 'pdf' ? t('reports.studio.pdfDone') : t('reports.studio.xlsxDone'), body: fileName(applied, format) });
     } catch (e) {
-      toast({ level: 'danger', title: 'Could not create the file', body: (e as Error).message });
+      toast({ level: 'danger', title: t('reports.studio.createFail'), body: (e as Error).message });
     } finally {
       setBusy(null);
     }
@@ -100,9 +101,9 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
       void updatedBy; void updatedAt;
       const saved = await api.reports.saveDraft(source.ref, edits);
       setSavedDraft(saved);
-      toast({ level: 'success', title: 'Draft saved', body: 'Your edits are kept with the incident.' });
+      toast({ level: 'success', title: t('reports.studio.draftSaved'), body: t('reports.studio.draftSavedBody') });
     } catch (e) {
-      toast({ level: 'danger', title: 'Could not save the draft', body: (e as ApiError).message });
+      toast({ level: 'danger', title: t('reports.studio.saveFail'), body: (e as ApiError).message });
     } finally {
       setBusy(null);
     }
@@ -114,23 +115,23 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
   });
 
   return (
-    <div className="rs" role="dialog" aria-modal="true" aria-label={doc ? `${doc.eyebrow}: ${doc.title}` : 'Report'}
+    <div className="rs" role="dialog" aria-modal="true" aria-label={doc ? `${doc.eyebrow}: ${doc.title}` : t('reports.studio.report')}
          onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="rs__panel" ref={panel} tabIndex={-1}>
         <header className="rs__bar">
           <div className="rs__heading">
-            <span className="rs__eyebrow"><FileText aria-hidden /> {doc?.eyebrow ?? 'Report'}</span>
-            <strong className="rs__title">{applied?.title ?? 'Preparing…'}</strong>
+            <span className="rs__eyebrow"><FileText aria-hidden /> {doc?.eyebrow ?? t('reports.studio.report')}</span>
+            <strong className="rs__title">{applied?.title ?? t('reports.studio.preparing')}</strong>
           </div>
           <div className="rs__tools">
             {doc && (
               <Button variant={editing ? 'primary' : 'secondary'} size="sm" onClick={() => setEditing((v) => !v)} aria-pressed={editing}>
-                {editing ? <Check aria-hidden /> : <PenLine aria-hidden />} {editing ? 'Done' : 'Edit'}
+                {editing ? <Check aria-hidden /> : <PenLine aria-hidden />} {editing ? t('common.done') : t('detail.rules.edit')}
               </Button>
             )}
             {canSave && doc && (
-              <Button variant="ghost" size="sm" loading={busy === 'save'} disabled={!dirty} onClick={() => void save()} title={dirty ? 'Keep these edits with the incident' : 'No unsaved edits'}>
-                <Save aria-hidden /> <span className="rs__hide-sm">Save draft</span>
+              <Button variant="ghost" size="sm" loading={busy === 'save'} disabled={!dirty} onClick={() => void save()} title={dirty ? t('reports.studio.keepEdits') : t('reports.studio.noUnsaved')}>
+                <Save aria-hidden /> <span className="rs__hide-sm">{t('reports.studio.saveDraft')}</span>
               </Button>
             )}
             <Button variant="primary" size="sm" loading={busy === 'pdf'} disabled={!applied || !!busy} onClick={() => void download('pdf')}>
@@ -139,31 +140,31 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
             <Button variant="secondary" size="sm" loading={busy === 'xlsx'} disabled={!applied || !!busy} onClick={() => void download('xlsx')}>
               <FileSpreadsheet aria-hidden /> Excel
             </Button>
-            <button type="button" className="rs__close" onClick={onClose} aria-label="Close the report"><X aria-hidden /></button>
+            <button type="button" className="rs__close" onClick={onClose} aria-label={t('reports.studio.close')}><X aria-hidden /></button>
           </div>
         </header>
 
         <div className={`rs__body${editing ? ' is-editing' : ''}`}>
           {editing && doc && draft && (
-            <aside className="rs__edit" aria-label="Edit the report">
-              <p className="rs__hint">Edits change this document only. The record it was drafted from is not changed.</p>
+            <aside className="rs__edit" aria-label={t('reports.studio.editAria')}>
+              <p className="rs__hint">{t('reports.studio.editHint')}</p>
               <label className="rs__field">
-                <span>Title</span>
+                <span>{t('reports.studio.title')}</span>
                 <input value={draft.title ?? ''} onChange={(e) => set({ title: e.target.value })} maxLength={160} />
               </label>
               {doc.edits.map((k) => {
                 const sec = doc.sections.find((s) => s.kind === 'text' && s.edit === k) as Extract<DocSection, { kind: 'text' }> | undefined;
                 return (
                   <label key={k} className="rs__field">
-                    <span>{EDIT_LABEL[k]}</span>
+                    <span>{t(EDIT_LABEL[k])}</span>
                     <textarea value={draft[k] ?? ''} rows={k === 'summary' ? 7 : 5} maxLength={4000}
-                              placeholder={sec?.placeholder ?? 'Add notes to include in the document'}
+                              placeholder={sec?.placeholder ?? t('reports.studio.notesPlaceholder')}
                               onChange={(e) => set({ [k]: e.target.value })} />
                   </label>
                 );
               })}
               <fieldset className="rs__sections">
-                <legend>Include</legend>
+                <legend>{t('reports.studio.include')}</legend>
                 {doc.sections.filter((s) => s.kind !== 'text' || !s.edit).map((s) => (
                   <label key={s.id}>
                     <input type="checkbox" checked={!(draft.hidden ?? []).includes(s.id)} onChange={(e) => toggleSection(s.id, e.target.checked)} />
@@ -172,15 +173,15 @@ function ReportStudio({ source, onClose }: { source: StudioSource; onClose: () =
                 ))}
               </fieldset>
               <Button variant="ghost" size="sm" onClick={() => setDraft(editableFrom(doc, null))}>
-                <RotateCcw aria-hidden /> Back to the drafted version
+                <RotateCcw aria-hidden /> {t('reports.studio.backToDraft')}
               </Button>
-              {savedDraft?.updatedAt && <p className="rs__hint">Last saved {gstDateTime(savedDraft.updatedAt)}{savedDraft.updatedBy ? ` by ${savedDraft.updatedBy}` : ''}.</p>}
+              {savedDraft?.updatedAt && <p className="rs__hint">{savedDraft.updatedBy ? t('reports.studio.lastSavedBy', { time: gstDateTime(savedDraft.updatedAt), name: savedDraft.updatedBy }) : t('reports.studio.lastSaved', { time: gstDateTime(savedDraft.updatedAt) })}</p>}
             </aside>
           )}
 
           <div className="rs__desk">
-            {error ? <ErrorState title="Could not prepare the report" body={error} />
-              : !applied ? <div className="rs__loading"><Loader2 className="u-spin" aria-hidden /> Drafting the report…</div>
+            {error ? <ErrorState title={t('reports.studio.prepareFail')} body={error} />
+              : !applied ? <div className="rs__loading"><Loader2 className="u-spin" aria-hidden /> {t('reports.studio.drafting')}</div>
                 : <Paper doc={applied} editing={editing} />}
           </div>
         </div>
@@ -196,20 +197,20 @@ function Paper({ doc, editing }: { doc: ReportDoc; editing: boolean }) {
     <article className="rs-paper">
       <div className="rs-paper__sweep" aria-hidden />
       <div className="rs-paper__head">
-        <img className="rs-paper__logo" src="/dcas_logo.png" alt="Dubai Corporation for Ambulance Services" />
+        <img className="rs-paper__logo" src="/dcas_logo.png" alt={t('reports.file.org')} />
         {doc.classification && <span className="rs-paper__class">{doc.classification}</span>}
       </div>
       <div className="rs-paper__eyebrow">{doc.eyebrow}</div>
       <h1 className="rs-paper__title">{doc.title}</h1>
       <div className="rs-paper__sub">{doc.subtitle}</div>
       <div className="rs-paper__meta">
-        {doc.ref ? `${doc.ref} · ` : ''}Generated {gstDateTime(doc.generatedAt)}{doc.generatedBy ? ` by ${doc.generatedBy}` : ''}
+        {doc.ref ? `${doc.ref} · ` : ''}{doc.generatedBy ? t('reports.studio.generatedBy', { time: gstDateTime(doc.generatedAt), name: doc.generatedBy }) : t('reports.studio.generated', { time: gstDateTime(doc.generatedAt) })}
       </div>
       {doc.sections.map((s) => <PaperSection key={s.id} s={s} editing={editing} />)}
       <footer className="rs-paper__foot">
-        <span><b>Dubai Corporation for Ambulance Services</b> · Emergency Response Support System (ERSS)</span>
+        <span><b>{t('reports.file.org')}</b> · {t('reports.file.system')}</span>
         {(doc.confidential || doc.classification) && (
-          <span className="rs-paper__flags">{[doc.confidential ? 'Confidential — contains patient information' : null, doc.classification].filter(Boolean).join(' · ')}</span>
+          <span className="rs-paper__flags">{[doc.confidential ? t('reports.studio.confidential') : null, doc.classification].filter(Boolean).join(' · ')}</span>
         )}
       </footer>
     </article>
@@ -240,7 +241,7 @@ function PaperSection({ s, editing }: { s: DocSection; editing: boolean }) {
       return (
         <section className="rs-sec">
           <h2>{s.title}</h2>
-          {s.rows.length === 0 ? <p className="rs-sec__placeholder">No rows.</p> : (
+          {s.rows.length === 0 ? <p className="rs-sec__placeholder">{t('reports.file.noRows')}</p> : (
             <div className="rs-table__wrap">
               <table className="rs-table">
                 <thead><tr>{s.columns.map((c) => <th key={c.key} style={{ textAlign: c.align ?? 'left' }}>{c.label}</th>)}</tr></thead>
@@ -294,7 +295,7 @@ function ChartSection({ s }: { s: Extract<DocSection, { kind: 'chart' }> }) {
   return (
     <section className="rs-sec">
       <h2>{s.title}</h2>
-      <img className="rs-chart" src={png} alt="Heart rate and SpO₂ over time" />
+      <img className="rs-chart" src={png} alt={t('reports.studio.chartAlt')} />
       {s.caption && <p className="rs-sec__note">{s.caption}</p>}
     </section>
   );

@@ -56,7 +56,24 @@ export const COLLAPSE_BYSTANDER = {
   keepGoing: 'Keep pushing, do not stop until the crew takes over. If the defibrillator arrives, switch it on and follow its voice',
 };
 
-export const CALL_SCRIPTS = { collision_witness: COLLISION_WITNESS, collapse_bystander: COLLAPSE_BYSTANDER };
+/**
+ * A passer-by finds the jogger the park camera has already raised (demoScenarios DEMO-8).
+ * The AI links the call to the open incident; the caller's answers ("not breathing
+ * normally") are put to the same triage and checked against the priority already set.
+ * @type {CallScript}
+ */
+export const PLAZA_COLLAPSE_WITNESS = {
+  id: 'plaza_collapse_witness',
+  caller: { number: '+971 52 ••• 6613', language: 'English', offsetM: 30, bearingDeg: 150 },
+  turns: [
+    { say: "A man just collapsed on the plaza by the Burj Khalifa — he held his chest and went down! People are standing around him, he isn't moving!", gives: { what: 'collapse', patients: 1 } },
+    { ask: 'Is he awake — does he answer if you shout to him or tap his shoulders?', say: "No… I'm tapping him, nothing. His eyes are half open.", gives: { unresponsive: true } },
+    { ask: 'Is he breathing normally? Look at his chest for ten seconds.', say: "His chest is moving a little… but it's not normal, it's like gasping.", gives: { notBreathing: true } },
+  ],
+  closing: "Okay. A security guard is bringing a defibrillator and asking people to step back. I'm staying with him.",
+};
+
+export const CALL_SCRIPTS = { collision_witness: COLLISION_WITNESS, collapse_bystander: COLLAPSE_BYSTANDER, plaza_collapse_witness: PLAZA_COLLAPSE_WITNESS };
 
 /** The script for a call put through to an incident of this kind (the console's rehearsal button). */
 export const scriptFor = (kind) => (['cardiac_arrest', 'cardiac', 'medical_general', 'respiratory', 'stroke'].includes(kind) ? COLLISION_WITNESS_FOR_MEDICAL : COLLISION_WITNESS);

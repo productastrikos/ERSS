@@ -102,7 +102,7 @@ export function Chip({ tone = 'neutral', children, className = '', ...rest }:
  *  worth a great deal in front of an authority. */
 export function SimulatedChip({ label }: { label?: string }) {
   return (
-    <span className="u-chip u-chip--simulated" title="This panel is fed by synthesised data, not a live source">
+    <span className="u-chip u-chip--simulated" title={t('ui.simulatedTitle')}>
       {label ?? t('common.simulated')}
     </span>
   );
@@ -190,8 +190,8 @@ export function Predicted({ children, method, confidence, title }: {
   children: ReactNode; method?: string; confidence?: number | null; title?: string;
 }) {
   const detail = title ?? [
-    method && `Method: ${method}`,
-    confidence != null ? `Confidence: ${Math.round(confidence * 100)}%` : 'Confidence: not enough data',
+    method && t('ui.predictedMethod', { method }),
+    confidence != null ? t('ui.predictedConfidence', { pct: Math.round(confidence * 100) }) : t('ui.predictedNoConfidence'),
   ].filter(Boolean).join(' · ');
   return <span className="is-predicted" title={detail}>{children}</span>;
 }

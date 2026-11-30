@@ -15,6 +15,7 @@ import { PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { PathStyleExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
 import type { MajorIncident, PartnerVehicle } from '../../../lib/types';
+import { t } from '../../../lib/i18n';
 import { defineLayer, type LayerContext } from '../layerRegistry';
 import { rgba, type Rgba } from '../tokens';
 import { discMarker, label, pulsePhase } from './kit';
@@ -45,7 +46,7 @@ const mmss = (sec: number) => {
 
 function vehicleText(v: PartnerVehicle): string {
   if (v.state === 'enroute') return v.etaSec != null ? `${v.callsign} · ${mmss(v.etaSec)}` : v.callsign;
-  return `${v.callsign} · on scene`;
+  return t('map.vehicle.onScene', { callsign: v.callsign });
 }
 
 export const partnersLayer = defineLayer<PartnersLayerData>({
@@ -114,7 +115,7 @@ function rings(data: PartnersLayerData, ctx: LayerContext): Layer[] {
       data: live,
       ctx,
       position: (c) => c.centre,
-      text: (c) => `${c.level === 'major' ? 'MAJOR INCIDENT' : 'LINKED INCIDENTS'} · ${c.incidentCount} incidents · ${c.patients} patients`,
+      text: (c) => t(c.level === 'major' ? 'map.partners.major' : 'map.partners.linked', { n: c.incidentCount, p: c.patients }),
       offset: [0, -Math.max(120, clear)],
       size: 13,
       bold: true,

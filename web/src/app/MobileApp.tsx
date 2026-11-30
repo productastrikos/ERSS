@@ -31,7 +31,7 @@ export function MobileApp() {
   if (status === 'idle' || status === 'loading') {
     return (
       <div className="m-boot">
-        <img className="m-boot__logo" src="/brand/dubai-ambulance-logo.png" alt="Dubai Ambulance" />
+        <img className="m-boot__logo" src="/brand/dubai-ambulance-logo.png" alt={t('mobile.logoDcasAlt')} />
         <Loader2 className="u-spin" aria-hidden />
       </div>
     );
@@ -158,13 +158,13 @@ function DemoCredentials({ onPick }: { onPick: (a: { identifier: string; passwor
 
 export function EmergencyNumbers() {
   const numbers = [
-    { no: '998', label: 'Ambulance' },
-    { no: '999', label: 'Police' },
-    { no: '997', label: 'Civil Defence' },
-    { no: '996', label: 'Coastguard' },
+    { no: '998', label: t('agency.DCAS') },
+    { no: '999', label: t('agency.POLICE') },
+    { no: '997', label: t('agency.CIVIL_DEFENCE') },
+    { no: '996', label: t('agency.COASTGUARD') },
   ];
   return (
-    <div className="m-numbers" role="group" aria-label="Emergency numbers">
+    <div className="m-numbers" role="group" aria-label={t('mobile.emergencyNumbers')}>
       {numbers.map((n) => (
         <a key={n.no} className="m-numbers__btn" href={`tel:${n.no}`}>
           <Phone aria-hidden />
@@ -180,7 +180,7 @@ function ConsoleAccount() {
   return (
     <div className="m-boot">
       <AlertTriangle aria-hidden />
-      <div className="m-boot__title">Console account</div>
+      <div className="m-boot__title">{t('mobile.consoleAccount')}</div>
       <p className="m-boot__msg">{t('auth.consoleOnly')}</p>
       <Button variant="secondary" size="lg" onClick={() => void signOut()}>
         {t('auth.signOut')}

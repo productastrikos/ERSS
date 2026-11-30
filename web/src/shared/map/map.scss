@@ -428,6 +428,26 @@
     object-fit: cover;
   }
 
+  /* Under a person-down feed: fall seen → seconds of stillness → incident (IncidentCctvPopup). */
+  &__hold {
+    display: flex; flex-direction: column; gap: var(--sp-4);
+    width: 100%; margin-top: var(--sp-6); padding: var(--sp-6) var(--sp-8);
+    font: inherit; font-size: 11.5px; font-weight: 600; text-align: start;
+    color: var(--app-text); background: var(--app-surface-raised);
+    border: 1px solid var(--app-border-soft); border-radius: var(--r-8);
+    cursor: pointer;
+
+    &:hover { border-color: var(--app-accent); }
+    &.is-still { border-color: var(--app-warning-border, var(--app-warning)); }
+    &.is-alert, &.is-incident, &.is-confirm, &.is-validate { border-color: var(--app-danger-border, var(--app-danger)); }
+
+    i {
+      display: block; height: 4px; border-radius: var(--r-pill, 999px);
+      background: var(--app-border-soft); overflow: hidden;
+      b { display: block; height: 100%; background: var(--app-warning); transition: width 0.9s linear; }
+    }
+  }
+
   &__action {
     display: block;
     width: 100%;
@@ -509,5 +529,34 @@
     svg { width: 13px; height: 13px; }
     &:hover { color: var(--app-text); }
     &[aria-pressed='true'] { background: var(--app-accent); color: var(--app-on-accent); }
+  }
+}
+
+/* Two or more feeds at once, stacked down the left edge of the map rather than each standing
+   on its camera, where they would land on top of each other (IncidentCctvPopup). Two sites
+   in this city lie mostly north–south of each other, so the map keeps its full height for
+   them and gives up a strip of width instead. */
+.cctv-wall {
+  position: absolute;
+  z-index: var(--z-panel);
+  inset-block-start: 132px;
+  left: calc(var(--dtl-left-w, 0px) + var(--sp-12));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  max-height: calc(100% - 132px - 48px);
+  overflow-y: auto;
+
+  &__card.map-popup__card {
+    position: relative;
+    bottom: auto;
+    translate: none;
+    width: 240px;
+    min-width: 0;
+    flex: 0 0 auto;
+
+    /* Compact: the title names the place; the camera's own name is on the feed's caption. */
+    .map-popup__eyebrow, .map-popup__chips { display: none; }
+    .map-popup__title { padding-inline-end: var(--sp-20); font-size: 13px; }
   }
 }

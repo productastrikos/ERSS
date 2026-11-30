@@ -24,10 +24,11 @@ import '../pillar.scss';
 
 type Tab = 'demand' | 'risk' | 'anomaly' | 'equity' | 'coverage' | 'crowd' | 'preempt';
 
+// `label` is an i18n key, resolved with t() at render time.
 const TABS: Array<{ value: Tab; label: string }> = [
-  { value: 'demand', label: 'Demand' }, { value: 'risk', label: 'Risk' }, { value: 'anomaly', label: 'Anomaly' },
-  { value: 'equity', label: 'Equity' }, { value: 'coverage', label: 'Coverage' }, { value: 'crowd', label: 'Crowd' },
-  { value: 'preempt', label: 'Pre-empt' },
+  { value: 'demand', label: 'analytics.tab.demand' }, { value: 'risk', label: 'analytics.tab.risk' }, { value: 'anomaly', label: 'analytics.tab.anomaly' },
+  { value: 'equity', label: 'analytics.tab.equity' }, { value: 'coverage', label: 'analytics.tab.coverage' }, { value: 'crowd', label: 'analytics.tab.crowd' },
+  { value: 'preempt', label: 'analytics.tab.preempt' },
 ];
 
 /**
@@ -63,7 +64,7 @@ export function AnalyticsPage() {
     let cancelled = false;
     fetchTab(tab, f)
       .then((r) => { if (!cancelled) setCache((c) => ({ ...c, [request]: { data: r, error: null } })); })
-      .catch((e: { message?: string }) => { if (!cancelled) setCache((c) => ({ ...c, [request]: { data: null, error: e.message ?? 'Failed to load' } })); });
+      .catch((e: { message?: string }) => { if (!cancelled) setCache((c) => ({ ...c, [request]: { data: null, error: e.message ?? t('advisories.loadFailed') } })); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
@@ -82,7 +83,7 @@ export function AnalyticsPage() {
     <div className={`pillar${stale ? ' is-stale' : ''}`}>
       <div className="pillar__head">
         <h1 className="pillar__title"><MapIcon aria-hidden /> {t('analytics.title')}</h1>
-        <Segmented value={tab} onChange={setTab} ariaLabel="Analytics tab" options={TABS} />
+        <Segmented value={tab} onChange={setTab} ariaLabel={t('analytics.tabAria')} options={TABS.map((x) => ({ value: x.value, label: t(x.label) }))} />
       </div>
 
       <FilterBar hidden={hidden} note={t(HONOURS[tab].why)} />
@@ -139,7 +140,7 @@ function DemandTab({ data, f }: { data: DemandData; f: ChartFilters }) {
     key: z.zoneRef,
     label: z.zoneName,
     value: z.predicted,
-    detail: `80% interval ${decimal1(z.lower80)} – ${decimal1(z.upper80)} calls over ${z.buckets} hourly buckets`,
+    detail: t('analytics.demand.intervalDetail', { lo: decimal1(z.lower80), hi: decimal1(z.upper80), n: z.buckets }),
   }));
 
   // The whole forecast is the future, so there is no measured segment: the line is dashed
@@ -158,11 +159,11 @@ function DemandTab({ data, f }: { data: DemandData; f: ChartFilters }) {
         <Card title={t('analytics.demand.heldToAccount')} subtitle={t('analytics.demand.heldSub', { days: data.accuracyWindowDays })} simulated>
           {data.accuracy ? (
             <div className="pillar__kpirow">
-              <StatTile label="MAE" value={decimal1(data.accuracy.mae)} unit="calls/hr" />
-              <StatTile label={t('analytics.demand.bias')} value={decimal1(data.accuracy.bias)} unit="calls/hr" deltaGood={Math.abs(data.accuracy.bias) < 0.5} />
-              <StatTile label={t('analytics.demand.coverage')} value={pct(data.accuracy.intervalCoveragePct)} unit="inside interval"
+              <StatTile label="MAE" value={decimal1(data.accuracy.mae)} unit={t('analytics.unit.callsHr')} />
+              <StatTile label={t('analytics.demand.bias')} value={decimal1(data.accuracy.bias)} unit={t('analytics.unit.callsHr')} deltaGood={Math.abs(data.accuracy.bias) < 0.5} />
+              <StatTile label={t('analytics.demand.coverage')} value={pct(data.accuracy.intervalCoveragePct)} unit={t('exec.unit.insideInterval')}
                 sub={t('analytics.demand.coverageSub')} />
-              <StatTile label="Sample" value={fmtCount(data.accuracy.n)} unit="zone-hours" />
+              <StatTile label={t('analytics.demand.sample')} value={fmtCount(data.accuracy.n)} unit={t('analytics.demand.zoneHours')} />
             </div>
           ) : (
             <EmptyState title={t('analytics.demand.noHistory')} body={t('analytics.demand.noHistoryBody')} />
@@ -198,7 +199,7 @@ function DemandTab({ data, f }: { data: DemandData; f: ChartFilters }) {
 interface RiskCell { cellRef: string; zoneRef: string; zoneName: string; hourBand: number; score: number; factors: Record<string, number> }
 interface RiskData { cells: RiskCell[]; filters: Envelope; hourBand: number | null }
 
-const HOUR_BAND_LABEL = ['Weekday night', 'Weekday morning', 'Weekday day', 'Weekday evening', 'Weekend day', 'Weekend night'];
+const HOUR_BAND_LABEL = ['analytics.band.0', 'analytics.band.1', 'analytics.band.2', 'analytics.band.3', 'analytics.band.4', 'analytics.band.5'];
 
 function RiskTab({ data, f }: { data: RiskData; f: ChartFilters }) {
   if (!data) return null;
@@ -213,7 +214,7 @@ function RiskTab({ data, f }: { data: RiskData; f: ChartFilters }) {
 
   return (
     <div className="pillar__grid">
-      <Card title={t('analytics.risk.top')} subtitle={bandNow != null ? HOUR_BAND_LABEL[bandNow] : undefined} simulated>
+      <Card title={t('analytics.risk.top')} subtitle={bandNow != null && HOUR_BAND_LABEL[bandNow] ? t(HOUR_BAND_LABEL[bandNow]) : undefined} simulated>
         {top.length === 0 ? <EmptyState title={t('analytics.risk.none')} /> : (
           <BarList items={top} format={(v) => decimal1(v)}
                    selected={f.zone} onSelect={(v) => toggleValue(f, 'zone', v)} />
@@ -250,7 +251,7 @@ function AnomalyTab({ data, f }: { data: AnomalyData; f: ChartFilters }) {
     label: z.zoneName,
     value: z.result.value!.latestZ,
     tone: z.result.value!.sustained ? 'var(--app-danger)' : undefined,
-    detail: `now ${decimal1(z.result.value!.latestValue)} against a baseline of ${decimal1(z.result.value!.median)} calls/hour`,
+    detail: t('analytics.anomaly.detail', { now: decimal1(z.result.value!.latestValue), base: decimal1(z.result.value!.median) }),
   }));
 
   // The worst-deviating zone gets its own series and forecast: "is this about to persist"
@@ -285,7 +286,7 @@ function AnomalyTab({ data, f }: { data: AnomalyData; f: ChartFilters }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
               {sustained.map((z) => (
                 <Chip key={z.zoneRef} tone={Math.abs(z.result.value!.latestZ) > 5 ? 'danger' : 'warning'}>
-                  {z.zoneName}: {z.result.value!.direction === 'up' ? '↑' : '↓'} z={decimal1(z.result.value!.latestZ)} (now {decimal1(z.result.value!.latestValue)}, baseline {decimal1(z.result.value!.median)})
+                  {t('analytics.anomaly.chip', { zone: z.zoneName, arrow: z.result.value!.direction === 'up' ? '↑' : '↓', z: decimal1(z.result.value!.latestZ), now: decimal1(z.result.value!.latestValue), base: decimal1(z.result.value!.median) })}
                 </Chip>
               ))}
             </div>
@@ -327,7 +328,7 @@ function EquityTab({ data }: { data: EquityData }) {
           <EmptyState title={t('analytics.equity.none')} body={t('analytics.equity.noneBody')} />
         ) : (
           <table className="pillar__table">
-            <thead><tr><th>Zone</th><th>Actual p90</th><th>Expected (by distance)</th><th>Excess</th></tr></thead>
+            <thead><tr><th>{t('ranking.col.zone')}</th><th>{t('analytics.equity.colActual')}</th><th>{t('analytics.equity.colExpected')}</th><th>{t('analytics.equity.colExcess')}</th></tr></thead>
             <tbody>
               {flagged.map((z) => (
                 <tr key={z.zoneRef}>
@@ -357,13 +358,13 @@ function CoverageTab({ data }: { data: CoverageData }) {
   if (!data?.value) return <EmptyState title={t('analytics.coverage.insufficient')} />;
   const v = data.value;
   const worst = [...v.perZone].sort((a, b) => a.coverageFrac - b.coverageFrac).slice(0, 12)
-    .map((z) => ({ key: z.zoneRef, label: z.zoneRef, value: z.coverageFrac * 100, detail: `${z.unitsInRange} unit(s) in range` }));
+    .map((z) => ({ key: z.zoneRef, label: z.zoneRef, value: z.coverageFrac * 100, detail: t('analytics.coverage.unitsInRange', { n: z.unitsInRange }) }));
   return (
     <div className="pillar__grid">
       <Card title={t('analytics.coverage.title')} simulated>
         <div className="pillar__kpirow">
-          <StatTile label={t('analytics.coverage.current')} value={pct(v.currentPct)} unit="of demand" />
-          <StatTile label={t('analytics.coverage.achievable')} value={pct(v.optimalPct)} unit="of demand"
+          <StatTile label={t('analytics.coverage.current')} value={pct(v.currentPct)} unit={t('analytics.coverage.ofDemand')} />
+          <StatTile label={t('analytics.coverage.achievable')} value={pct(v.optimalPct)} unit={t('analytics.coverage.ofDemand')}
             predicted={pct(v.optimalPct)} predictedLabel={t('analytics.coverage.afterMove')} />
           <StatTile label={t('analytics.coverage.gap')} value={`${decimal1(v.gapPp)} pp`} deltaGood={v.gapPp < 5} />
         </div>
@@ -399,9 +400,9 @@ function CrowdTab({ data }: { data: CrowdData }) {
           {e.result.value ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
               <Chip tone={e.result.value.emergency ? 'danger' : e.result.value.los >= 'D' ? 'warning' : 'success'}>
-                LoS {e.result.value.los} — {e.result.value.losLabel}
+                {t('analytics.crowd.los', { los: e.result.value.los, label: e.result.value.losLabel })}
               </Chip>
-              <div>{decimal1(e.result.value.densityPersonsPerM2)} persons/m²</div>
+              <div>{t('analytics.crowd.density', { n: decimal1(e.result.value.densityPersonsPerM2) })}</div>
               {e.result.value.leadTimeMin != null && (
                 <div className="is-bad">{t('analytics.crowd.lead', { min: decimal1(e.result.value.leadTimeMin) })}</div>
               )}
@@ -426,14 +427,14 @@ function PreemptTab({ data }: { data: PreemptData }) {
   const items = v.byCorridor.slice(0, 12).map((c) => ({
     label: c.corridor ?? c.signalRef,
     value: c.meanSavedSec,
-    detail: `${c.grantPct.toFixed(0)}% granted, ${c.requests} requests`,
+    detail: t('analytics.preempt.grantedRequests', { pct: c.grantPct.toFixed(0), n: c.requests }),
   }));
   return (
     <div className="pillar__grid">
       <Card title={t('analytics.preempt.title')} subtitle={t('analytics.preempt.sub')} simulated>
         <div className="pillar__kpirow">
-          <StatTile label={t('analytics.preempt.requests')} value={fmtCount(v.requests)} unit="requests" sub={v.pctOfTotal != null ? `${decimal1(v.pctOfTotal)}% of assignments` : undefined} />
-          <StatTile label={t('analytics.preempt.grantRate')} value={pct(v.grantPct)} unit="granted" />
+          <StatTile label={t('analytics.preempt.requests')} value={fmtCount(v.requests)} unit={t('analytics.preempt.unitRequests')} sub={v.pctOfTotal != null ? t('analytics.preempt.ofAssignments', { n: decimal1(v.pctOfTotal) }) : undefined} />
+          <StatTile label={t('analytics.preempt.grantRate')} value={pct(v.grantPct)} unit={t('exec.unit.granted')} />
           <StatTile label={t('analytics.preempt.meanSaved')} value={durationLong(v.meanSavedSec)} />
         </div>
         <FilterNote filters={data.filters} />

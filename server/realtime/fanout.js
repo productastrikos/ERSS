@@ -172,6 +172,12 @@ export function detection(payload) {
   emitTo(room.consoleFleet, 'detection:stage', payload);
 }
 
+/** A 999 call the AI call-taker is on, line by line (services/callTaker.js) — the dashboard
+ *  shows the conversation as it happens. Console-wide, like a detection. */
+export function callUpdate(payload) {
+  emitTo(room.consoleFleet, 'call:update', payload);
+}
+
 /**
  * The PoC was restarted. To EVERY socket — consoles, crew phones and citizen phones — because
  * every one of them is holding state the reset just deleted: an open incident, an offer, a job

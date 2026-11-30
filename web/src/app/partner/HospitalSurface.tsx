@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertTriangle, BedDouble, Building2, Check, Clock, Hospital, MapPin, Menu, Minus, Plus, Siren, Stethoscope, Users } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { connectSocket, disconnectSocket, onResync, onSocket } from '../../lib/socket';
 import { tone } from '../../lib/sound';
 import { useNow } from '../../lib/stores/now';
@@ -175,7 +176,7 @@ function PrealertTakeover({ alert: a, hospital, onDone }: { alert: PartnerAlert;
   return (
     <div className="m-offer p-takeover">
       <div className="m-offer__prio">{a.priority} · {t('partner.hospital.incoming')}</div>
-      <div className="m-offer__kind">{a.kindLabel}</div>
+      <div className="m-offer__kind">{kindText(a.kind, a.kindLabel)}</div>
 
       <div className="p-eta" aria-live="polite">
         <span>{t('partner.hospital.etaLabel')}</span>
@@ -247,7 +248,7 @@ function AlertCard({ alert: a, hospital, onDone, showMap, onShowMap }: {
     <article className={`p-card ${heads ? 'p-card--heads' : 'p-card--inbound'}`} data-priority={a.priority}>
       <header className="p-card__head">
         <span className={`prio prio--${a.priority}`}>{a.priority}</span>
-        <h3>{a.kindLabel}</h3>
+        <h3>{kindText(a.kind, a.kindLabel)}</h3>
         <StateChip state={a.state} />
       </header>
 
@@ -351,7 +352,7 @@ function HistoryTab({ board }: { board: HospitalBoard }) {
         {board.history.map((a) => (
           <li key={a.ref}>
             <span className={`prio prio--${a.priority}`}>{a.priority}</span>
-            <span><b>{a.kindLabel}</b><small>{a.payload?.unit ?? placeLine(a)}{a.payload?.bay ? ` · ${a.payload.bay}` : ''}</small></span>
+            <span><b>{kindText(a.kind, a.kindLabel)}</b><small>{a.payload?.unit ?? placeLine(a)}{a.payload?.bay ? ` · ${a.payload.bay}` : ''}</small></span>
             <StateChip state={a.state} />
           </li>
         ))}

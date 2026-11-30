@@ -12,6 +12,7 @@
 import { Building2, Crosshair, Radio, Target } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { t } from '../../../lib/i18n';
+import { serverText } from '../../../lib/serverText';
 import { Card, ErrorState, Skeleton, EmptyState, AdvisoryStrip, type Finding } from '../../../shared/ui';
 import { BarList, Histogram, LineChart, StatTile, ForecastNote, FilterNote, PredictionLegend } from '../../../shared/charts';
 import { buildTrend, shortDay } from '../../../shared/charts/series';
@@ -41,8 +42,8 @@ function performanceFindings(r: PerformanceResult, roadOnly: boolean): Finding[]
       id: 'dominant-stage',
       tone: share >= 45 ? 'warning' : 'info',
       icon: Target,
-      headline: `${worst.label} is ${share}% of the response — the largest stage.`,
-      detail: `${durationLong(worst.meanSec)} of ${durationLong(sum)} measured end to end.`,
+      headline: t('insights.performance.f.dominant', { label: worst.label, share }),
+      detail: t('insights.performance.f.dominantDetail', { time: durationLong(worst.meanSec), sum: durationLong(sum) }),
     });
   }
 
@@ -53,8 +54,8 @@ function performanceFindings(r: PerformanceResult, roadOnly: boolean): Finding[]
       id: 'vertical-access',
       tone: 'critical',
       icon: Building2,
-      headline: `Lobby-to-patient adds ${durationLong(vertical.meanSec)} after the ambulance arrives.`,
-      detail: 'The standard response clock stops at the entrance, so this time is invisible in compliance reporting.',
+      headline: t('insights.performance.f.vertical', { time: durationLong(vertical.meanSec) }),
+      detail: t('insights.performance.f.verticalDetail'),
     });
   }
 
@@ -67,9 +68,9 @@ function performanceFindings(r: PerformanceResult, roadOnly: boolean): Finding[]
       tone: saved < 5 ? 'critical' : 'success',
       icon: Radio,
       headline: saved < 5
-        ? `${count(r.preempt.requests)} pre-empt requests returned ${Math.round(saved)}s of measured saving.`
-        : `Signal pre-emption recovered ${Math.round(saved)}s per granted run.`,
-      detail: `${pct(grant)} of requests granted · ${durationLong(r.preempt.totalSavedSec)} recovered in total.`,
+        ? t('insights.performance.f.preemptLow', { n: count(r.preempt.requests), sec: Math.round(saved) })
+        : t('insights.performance.f.preemptGood', { sec: Math.round(saved) }),
+      detail: t('insights.performance.f.preemptDetail', { pct: pct(grant), time: durationLong(r.preempt.totalSavedSec) }),
     });
   }
 
@@ -79,8 +80,8 @@ function performanceFindings(r: PerformanceResult, roadOnly: boolean): Finding[]
       id: 'eta-accuracy',
       tone: r.eta.maeSec > 90 ? 'warning' : 'success',
       icon: Crosshair,
-      headline: `ETA predictions are out by ${Math.round(r.eta.maeSec)}s on average.`,
-      detail: `${pct(r.eta.within60Pct)} land inside a minute, measured across ${count(r.eta.samples)} arrivals.`,
+      headline: t('insights.performance.f.eta', { sec: Math.round(r.eta.maeSec) }),
+      detail: t('insights.performance.f.etaDetail', { pct: pct(r.eta.within60Pct), n: count(r.eta.samples) }),
     });
   }
 
@@ -137,20 +138,20 @@ export function PerformanceTab() {
         return (
           <>
             <div className="insights__kpirow">
-              <Card><StatTile label={t('kpi.calls')} value={count(r.totals.calls)} unit="calls"
+              <Card><StatTile label={t('kpi.calls')} value={count(r.totals.calls)} unit={t('insights.common.calls')}
                 spark={r.trend.map((x) => x.calls)}
                 sparkForecast={f.predict ? r.forecast.calls.map((x) => x.calls) : undefined} /></Card>
               <Card><StatTile label={t('kpi.responseP50')} value={duration(r.totals.p50Sec)} unit={durationUnit(r.totals.p50Sec)}
                 predicted={f.predict && nextP50 ? `${duration(nextP50.p50Sec)} ${durationUnit(nextP50.p50Sec)}` : undefined}
                 predictedLabel={nextP50 ? t('chart.by', { day: shortDay(nextP50.day) }) : undefined} /></Card>
               <Card><StatTile label={t('kpi.responseP90')} value={duration(r.totals.p90Sec)} unit={durationUnit(r.totals.p90Sec)} /></Card>
-              <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.totals.withinTargetPct)} unit="of responses"
+              <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.totals.withinTargetPct)} unit={t('insights.compare.ofResponses')}
                 predicted={f.predict && nextWithin ? pct(nextWithin.withinTargetPct) : undefined}
                 predictedLabel={nextWithin ? t('chart.by', { day: shortDay(nextWithin.day) }) : undefined} /></Card>
             </div>
 
             <AdvisoryStrip findings={performanceFindings(r, poc.enabled && poc.roadOnly)}
-                           note={`Stage decomposition over the last ${windowDays(f)} days.`} />
+                           note={t('insights.performance.note', { days: windowDays(f) })} />
 
             <Card title={t('insights.performance.trend')}
                   subtitle={r.partialDay
@@ -185,15 +186,15 @@ export function PerformanceTab() {
               <Card title={t('insights.performance.byPriority')} subtitle={t('chart.clickToFilter')}>
                 <BarList items={r.byPriority.map((p) => ({
                   key: p.priority, label: p.priority, value: p.p50Sec ?? 0,
-                  detail: `${count(p.calls)} calls · ${pct(p.withinTargetPct)} within target`,
+                  detail: t('insights.performance.rowDetail', { n: count(p.calls), pct: pct(p.withinTargetPct) }),
                 }))} format={(v) => duration(v)} selected={f.priority} onSelect={(v) => toggleValue(f, 'priority', v)} />
               </Card>
 
               <Card title={t('insights.performance.byZoneClass')} subtitle={t('chart.clickToFilter')}>
                 {r.byZoneClass.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byZoneClass.map((z) => ({
-                    key: z.class, label: z.class, value: z.p50Sec ?? 0,
-                    detail: `${count(z.calls)} calls · p90 ${duration(z.p90Sec)} · ${pct(z.withinTargetPct)} within target`,
+                    key: z.class, label: serverText(z.class), value: z.p50Sec ?? 0,
+                    detail: t('insights.performance.zoneDetail', { n: count(z.calls), time: duration(z.p90Sec), pct: pct(z.withinTargetPct) }),
                   }))} format={(v) => duration(v)} tone="var(--series-4)"
                     selected={f.zoneClass} onSelect={(v) => toggleValue(f, 'zoneClass', v)} />
                 )}
@@ -203,7 +204,7 @@ export function PerformanceTab() {
                 {r.byUnitKind.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byUnitKind.map((u) => ({
                     key: u.unitKind, label: UNIT_KIND_LABEL[u.unitKind] ?? u.unitKind, value: u.p50Sec ?? 0,
-                    detail: `${count(u.calls)} calls · ${pct(u.withinTargetPct)} within target`,
+                    detail: t('insights.performance.rowDetail', { n: count(u.calls), pct: pct(u.withinTargetPct) }),
                   }))} format={(v) => duration(v)} tone="var(--series-5)"
                     selected={f.unitKind} onSelect={(v) => toggleValue(f, 'unitKind', v)} />
                 )}
@@ -213,7 +214,7 @@ export function PerformanceTab() {
                 {r.byStation.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byStation.map((s) => ({
                     key: s.stationRef, label: s.station, value: s.p50Sec ?? 0,
-                    detail: `${count(s.calls)} calls · ${pct(s.withinTargetPct)} within target`,
+                    detail: t('insights.performance.rowDetail', { n: count(s.calls), pct: pct(s.withinTargetPct) }),
                   }))} format={(v) => duration(v)} tone="var(--series-6)"
                     selected={f.station} onSelect={(v) => toggleValue(f, 'station', v)} />
                 )}
@@ -240,9 +241,9 @@ export function PerformanceTab() {
               <Card title={t('insights.performance.preempt')} subtitle={t('insights.performance.preemptSub')}>
                 {r.preempt.requests === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <div className="insights__kpirow insights__kpirow--tight">
-                    <StatTile label={t('insights.performance.preemptRequests')} value={count(r.preempt.requests)} unit="requests" />
-                    <StatTile label={t('insights.performance.preemptGranted')} value={pct(r.preempt.grantPct)} unit="granted" sub={`${count(r.preempt.granted)} of ${count(r.preempt.requests)} requests`} />
-                    <StatTile label={t('insights.performance.preemptSaved')} value={r.preempt.meanSavedSec != null ? String(r.preempt.meanSavedSec) : '—'} unit={r.preempt.meanSavedSec != null ? 'sec' : undefined} sub={t('insights.performance.preemptSavedSub')} />
+                    <StatTile label={t('insights.performance.preemptRequests')} value={count(r.preempt.requests)} unit={t('insights.performance.unitRequests')} />
+                    <StatTile label={t('insights.performance.preemptGranted')} value={pct(r.preempt.grantPct)} unit={t('insights.performance.unitGranted')} sub={t('insights.performance.grantedOf', { n: count(r.preempt.granted), total: count(r.preempt.requests) })} />
+                    <StatTile label={t('insights.performance.preemptSaved')} value={r.preempt.meanSavedSec != null ? String(r.preempt.meanSavedSec) : '—'} unit={r.preempt.meanSavedSec != null ? t('insights.performance.unitSec') : undefined} sub={t('insights.performance.preemptSavedSub')} />
                     <StatTile label={t('insights.performance.preemptTotal')} value={durationLong(r.preempt.totalSavedSec)} />
                   </div>
                 )}
@@ -252,14 +253,14 @@ export function PerformanceTab() {
                 {r.eta.samples === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <>
                     <div className="insights__kpirow insights__kpirow--tight">
-                      <StatTile label={t('insights.performance.etaMae')} value={String(r.eta.maeSec)} unit="sec"
+                      <StatTile label={t('insights.performance.etaMae')} value={String(r.eta.maeSec)} unit={t('insights.performance.unitSec')}
                         spark={r.eta.trend.map((x) => x.maeSec ?? 0)}
                         sparkForecast={f.predict ? r.eta.forecast.map((x) => x.maeSec) : undefined}
-                        predicted={f.predict && r.eta.forecast.at(-1) ? `${r.eta.forecast.at(-1)!.maeSec} sec` : undefined}
+                        predicted={f.predict && r.eta.forecast.at(-1) ? t('insights.compare.deltaSec', { n: r.eta.forecast.at(-1)!.maeSec ?? 0 }) : undefined}
                         predictedLabel={r.eta.forecast.at(-1) ? t('chart.by', { day: shortDay(r.eta.forecast.at(-1)!.day) }) : undefined} />
-                      <StatTile label={t('insights.performance.etaWithin1')} value={pct(r.eta.within60Pct)} unit="of arrivals" />
-                      <StatTile label={t('insights.performance.etaWithin2')} value={pct(r.eta.within120Pct)} unit="of arrivals" />
-                      <StatTile label={t('insights.performance.etaEarly')} value={pct(r.eta.earlyPct)} unit="of arrivals" />
+                      <StatTile label={t('insights.performance.etaWithin1')} value={pct(r.eta.within60Pct)} unit={t('insights.performance.unitArrivals')} />
+                      <StatTile label={t('insights.performance.etaWithin2')} value={pct(r.eta.within120Pct)} unit={t('insights.performance.unitArrivals')} />
+                      <StatTile label={t('insights.performance.etaEarly')} value={pct(r.eta.earlyPct)} unit={t('insights.performance.unitArrivals')} />
                     </div>
                     <Histogram bins={histBins} zeroLabel="0" />
                     <p className="pillar__footnote">{t('insights.performance.etaAxis')}</p>

@@ -271,7 +271,7 @@ export function ConsoleApp() {
             <AlertBell />
 
             <Button variant="ghost" size="sm" iconOnly onClick={toggleTheme}
-                    aria-label="Toggle theme" title="Toggle theme">
+                    aria-label={t('console.toggleTheme')} title={t('console.toggleTheme')}>
               <ThemeIcon />
             </Button>
 
@@ -290,7 +290,7 @@ export function ConsoleApp() {
         {/* On a narrow screen an expanded sidebar is a drawer over the page; tapping the
             page behind it closes it, as a drawer should. */}
         {!collapsed && <div className="shell-nav__scrim" aria-hidden onClick={() => setCollapsed(true)} />}
-        <nav className="shell-nav" id="shell-nav" aria-label="Main">
+        <nav className="shell-nav" id="shell-nav" aria-label={t('console.navMain')}>
           {/* The sidebar opens and closes from its own top, just above "Dashboard". */}
           <div className="shell-nav__top">
             <button type="button" className="shell-nav__toggle"
@@ -401,7 +401,7 @@ function StatusBar() {
       <Dot tone={dbOk ? 'success' : 'danger'} />
       <span>{dbOk ? t('app.systemOnline') : t('app.systemDegraded')}</span>
       <span className="shell-status__sep">|</span>
-      <span>DB {dbOk ? 'ok' : 'down'}</span>
+      <span>{dbOk ? t('console.dbOk') : t('console.dbDown')}</span>
       <span className="shell-status__sep">|</span>
       {/* Liveness, stated: a dropped socket degrades liveness, never correctness. */}
       <span title={t(`live.${live}`)}>
@@ -413,7 +413,7 @@ function StatusBar() {
         <>
           <span className="shell-status__sep">|</span>
           <span>
-            {Object.entries(boot.integrations).filter(([, v]) => !v.live).length} simulated sources
+            {t('console.simSources', { n: Object.entries(boot.integrations).filter(([, v]) => !v.live).length })}
           </span>
         </>
       )}
@@ -615,9 +615,9 @@ function WrongSurface() {
     <div className="boot">
       <div className="boot__inner">
         <AlertTriangle aria-hidden />
-        <div className="boot__title">Mobile account</div>
+        <div className="boot__title">{t('console.mobileTitle')}</div>
         <div className="boot__msg">
-          This account is for the field application. Open <code>/app</code> on a phone.
+          {t('console.mobileBody').split('{path}').flatMap((part, i) => (i === 0 ? [part] : [<code key={i}>/app</code>, part]))}
         </div>
         <Button variant="secondary" onClick={() => void signOut()}>{t('auth.signOut')}</Button>
       </div>
@@ -654,13 +654,13 @@ function ThemeIcon() {
 /** The Government of Dubai logo in its approved colours — always shown on white. The file
  *  is trimmed to its artwork, so a CSS height is the logo's own height, not its padding's. */
 function GovLogo({ className }: { className: string }) {
-  return <img className={className} src="/brand/gov-dubai-logo.svg" alt="Government of Dubai" />;
+  return <img className={className} src="/brand/gov-dubai-logo.svg" alt={t('console.logo.gov')} />;
 }
 
 /** The Dubai Ambulance logo in its approved colours — always shown on white, trimmed to its
  *  artwork like the Government of Dubai's. */
 function AmbulanceLogo({ className }: { className: string }) {
-  return <img className={className} src="/brand/dubai-ambulance-logo.png" alt="Dubai Ambulance" />;
+  return <img className={className} src="/brand/dubai-ambulance-logo.png" alt={t('console.logo.dcas')} />;
 }
 
 /**

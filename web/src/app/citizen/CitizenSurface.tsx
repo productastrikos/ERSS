@@ -26,12 +26,13 @@ import { api, ApiError } from '../../lib/api';
 import { connectSocket, disconnectSocket, onSocket, watchSos } from '../../lib/socket';
 import { toast } from '../../lib/stores/toast';
 import { t } from '../../lib/i18n';
+import { kindText } from '../../lib/feedText';
 import { makani as fmtMakani, relative, distance as fmtDistance, UNIT_KIND_LABEL } from '../../lib/format';
 import { Card, Button, Field, ErrorState, Skeleton } from '../../shared/ui';
 import { EmergencyNumbers } from '../MobileApp';
 import { TrackMap, type TrackUnit } from '../TrackMap';
 import { citizenMap, inDubai } from '../mobileMap';
-import { CONCERN_KIND, CONCERN_SHORT, formatFor, formatValue, sosNote } from './health';
+import { CONCERN_KIND, concernShort, formatFor, formatValue, sosNote } from './health';
 import { useHealthMonitor } from './useHealthMonitor';
 import { HealthPanel, VitalsStrip } from './HealthPanel';
 import { SosAlert } from './SosAlert';
@@ -87,14 +88,14 @@ export function CitizenSurface() {
       setTab('home');
       setResetKey((k) => k + 1);
       if (monitorRef.current.trigger) monitorRef.current.dismiss(60_000);
-      toast({ level: 'info', title: 'The demo was restarted', body: 'Ready for a new SOS.' });
+      toast({ level: 'info', title: t('citizen.toast.resetTitle'), body: t('citizen.toast.resetBody') });
     });
     return () => { off(); disconnectSocket(); };
   }, []);
 
   const send = useCallback(async (req: SendRequest): Promise<boolean> => {
     const p = posRef.current;
-    if (!p) { setSendError('No location fix yet — try again in a moment, or call 998.'); return false; }
+    if (!p) { setSendError(t('citizen.err.noFix')); return false; }
     setSending(true);
     setSendError(null);
     // The readings that led up to the SOS go with it — the crew, the hospital pre-alert and
@@ -112,7 +113,7 @@ export function CitizenSurface() {
       setTab('home');
       return true;
     } catch (e) {
-      setSendError((e as ApiError).message ?? 'Could not send — call 998 directly.');
+      setSendError((e as ApiError).message ?? t('citizen.err.sendFailed'));
       return false;
     } finally {
       setSending(false);
@@ -143,7 +144,7 @@ export function CitizenSurface() {
       kind: CONCERN_KIND[alarm.concern],
       silent: true,
       note: sosNote(alarm, monitor.rules, monitor.deviceName ?? 'health monitor'),
-      auto: `${CONCERN_SHORT[alarm.concern]}, ${formatValue(alarm.concern, alarm.value)} for ${formatFor(alarm.forSec)}`,
+      auto: t('citizen.autoSummary', { concern: concernShort(alarm.concern), value: formatValue(alarm.concern, alarm.value), duration: formatFor(alarm.forSec) }),
     });
     if (ok) monitor.consume(10 * 60_000);
   }
@@ -176,8 +177,8 @@ export function CitizenSurface() {
             <HealthPanel monitor={monitor} />
             {monitor.readings.length > 1 && (
               <div className="c-export">
-                <ExportButton label="Export my readings" build={() => vitalsDoc({ readings: monitor.readings, device: deviceLabel(monitor), person: user?.name ?? null })} />
-                <span>Heart rate and SpO₂ as PDF or Excel — to share with your doctor.</span>
+                <ExportButton label={t('citizen.export.label')} build={() => vitalsDoc({ readings: monitor.readings, device: deviceLabel(monitor), person: user?.name ?? null })} />
+                <span>{t('citizen.export.note')}</span>
               </div>
             )}
           </>
@@ -188,7 +189,7 @@ export function CitizenSurface() {
         {tab === 'more' && (
           <>
             <MyReports resetKey={resetKey} />
-            <Card title="More">
+            <Card title={t('partner.tab.more')}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-12)' }}>
                 <AppearanceSetting />
                 <Button variant="secondary" size="lg" block onClick={() => void signOut()}>
@@ -200,12 +201,12 @@ export function CitizenSurface() {
         )}
       </main>
 
-      <nav className="m-tabs" aria-label="Sections">
-        <TabButton current={tab} value="home"    onSelect={setTab} icon={Home}          label="Home" />
-        <TabButton current={tab} value="health"  onSelect={setTab} icon={Activity}      label="Health" />
-        <TabButton current={tab} value="medical" onSelect={setTab} icon={ClipboardPlus} label="Medical" />
-        <TabButton current={tab} value="guide"   onSelect={setTab} icon={BookOpen}      label="Guide" />
-        <TabButton current={tab} value="more"    onSelect={setTab} icon={Menu}          label="More" />
+      <nav className="m-tabs" aria-label={t('partner.sections')}>
+        <TabButton current={tab} value="home"    onSelect={setTab} icon={Home}          label={t('mobile.tab.home')} />
+        <TabButton current={tab} value="health"  onSelect={setTab} icon={Activity}      label={t('citizen.tab.health')} />
+        <TabButton current={tab} value="medical" onSelect={setTab} icon={ClipboardPlus} label={t('citizen.tab.medical')} />
+        <TabButton current={tab} value="guide"   onSelect={setTab} icon={BookOpen}      label={t('citizen.tab.guide')} />
+        <TabButton current={tab} value="more"    onSelect={setTab} icon={Menu}          label={t('partner.tab.more')} />
       </nav>
 
       {alarm && (
@@ -220,7 +221,7 @@ export function CitizenSurface() {
 
 /** What the readings came from, said the way a person would. */
 function deviceLabel(m: { deviceName: string | null; source: string }): string | null {
-  return m.deviceName ?? (m.source === 'demo' ? 'Demo sensor' : m.source === 'phone' ? 'Phone health data' : null);
+  return m.deviceName ?? (m.source === 'demo' ? t('citizen.health.demoSensor') : m.source === 'phone' ? t('citizen.device.phone') : null);
 }
 
 /** The caller's own SOS history — each one's report, to keep or share with a doctor. */
@@ -233,15 +234,15 @@ function MyReports({ resetKey }: { resetKey: number }) {
   }, [resetKey]);
   if (!rows?.length) return null;
   return (
-    <Card title="My emergency reports" subtitle="What happened, who came, where you were taken — and your wearable readings.">
+    <Card title={t('citizen.reports.title')} subtitle={t('citizen.reports.subtitle')}>
       <ul className="c-reports">
         {rows.slice(0, 8).map((r) => (
           <li key={r.ref}>
             <button type="button" onClick={() => openReport({ kind: 'incident', ref: r.ref })}>
               <FileText aria-hidden />
               <span>
-                <strong>{r.kindLabel}</strong>
-                <small>{gstDateTime(r.reportedAt)}{r.hospital ? ` · ${r.hospital}` : r.live ? ' · in progress' : ''}</small>
+                <strong>{kindText(r.kind, r.kindLabel)}</strong>
+                <small>{gstDateTime(r.reportedAt)}{r.hospital ? ` · ${r.hospital}` : r.live ? ` · ${t('citizen.reports.inProgress')}` : ''}</small>
               </span>
             </button>
           </li>
@@ -266,15 +267,22 @@ const DEMO_PLACES = [
 
 /** "What is happening?" — four plain choices a frightened caller can make in a second. */
 const SOS_KINDS = [
-  { key: 'medical_general', label: 'Unwell' },
-  { key: 'cardiac', label: 'Chest pain' },
-  { key: 'cardiac_arrest', label: 'Not breathing' },
-  { key: 'trauma_fall', label: 'Injury / fall' },
+  { key: 'medical_general', label: 'citizen.kind.unwell' },
+  { key: 'cardiac', label: 'citizen.kind.chest' },
+  { key: 'cardiac_arrest', label: 'citizen.kind.notBreathing' },
+  { key: 'trauma_fall', label: 'citizen.kind.injury' },
 ] as const;
 
 interface Position { lng: number; lat: number; accuracy: number }
 
 interface DemoSpot { key: string; label: string; lng: number; lat: number }
+
+const DEMO_PLACE_KEY: Record<string, string> = {
+  dso: 'citizen.place.dso', intl: 'citizen.place.intl', academic: 'citizen.place.academic', mirdif: 'citizen.place.mirdif',
+};
+
+/** The demonstration places are named at render time; a crew road name from the server is data. */
+const spotLabel = (s: DemoSpot) => (DEMO_PLACE_KEY[s.key] ? t(DEMO_PLACE_KEY[s.key]) : s.label);
 
 interface SosLocation {
   pos: Position | null;
@@ -319,7 +327,7 @@ function useSosLocation(demo: SosDemoPlace | null): [SosLocation, React.RefObjec
   // A fix outside Dubai (a tester elsewhere) cannot be served by DCAS: use a Dubai place.
   const gpsUsable = gpsPos != null && inDubai(gpsPos.lng, gpsPos.lat);
   const crewPlace: DemoSpot | null = demo
-    ? { key: 'crew', label: demo.road ?? `Near ${demo.crew.callsign}`, lng: demo.lng, lat: demo.lat }
+    ? { key: 'crew', label: demo.road ?? t('citizen.nearCallsign', { callsign: demo.crew.callsign }), lng: demo.lng, lat: demo.lat }
     : null;
   // The default is beside the paired crew: the demonstration's two phones are each other's
   // call, and the response the room watches is a short one. Then this phone's GPS, if it is
@@ -340,15 +348,15 @@ function useSosLocation(demo: SosDemoPlace | null): [SosLocation, React.RefObjec
       (p) => { setGpsPos({ lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy }); setGeoError(null); },
       (err) => setGeoError(
         err.code === err.PERMISSION_DENIED
-          ? 'Location permission is off. Turn it on, or call 998 directly.'
-          : 'Waiting for a location fix…',
+          ? t('citizen.loc.denied')
+          : t('citizen.loc.waiting'),
       ),
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 },
     );
     return () => navigator.geolocation.clearWatch(id);
   }, []);
 
-  const message = place ? null : !HAS_GEOLOCATION ? 'This device cannot provide a location.' : geoError;
+  const message = place ? null : !HAS_GEOLOCATION ? t('citizen.loc.unsupported') : geoError;
   return [{ pos, gps: gpsPos, place, crewPlace, crew: demo?.crew ?? null, gpsUsable, message, choose: setChoice }, posRef];
 }
 
@@ -371,20 +379,20 @@ function SosPanel({ location, sending, error, crew, vitals, onSend, onMedical }:
       {vitals}
       {error && <ErrorState body={error} />}
 
-      <div className="c-kinds" role="group" aria-label="What is happening?">
+      <div className="c-kinds" role="group" aria-label={t('citizen.whatHappening')}>
         {SOS_KINDS.map((k) => (
-          <button key={k.key} type="button" aria-pressed={kind === k.key} onClick={() => setKind(k.key)}>{k.label}</button>
+          <button key={k.key} type="button" aria-pressed={kind === k.key} onClick={() => setKind(k.key)}>{t(k.label)}</button>
         ))}
       </div>
 
-      <section className="c-sos" aria-label="Emergency">
-        <SosSlider label={sending ? 'Sending…' : 'Emergency SOS'} knob="SOS" disabled={sending}
+      <section className="c-sos" aria-label={t('severity.emergency')}>
+        <SosSlider label={sending ? t('citizen.sending') : t('citizen.emergencySos')} knob="SOS" disabled={sending}
                    onComplete={() => onSend(kind, silent)} />
-        <SosSlider tone="light" label="Medical info" knob={<Asterisk aria-hidden />} onComplete={onMedical} />
+        <SosSlider tone="light" label={t('citizen.medicalInfo')} knob={<Asterisk aria-hidden />} onComplete={onMedical} />
         <div className="c-sos__foot">
-          <span>Slide to call an ambulance. Your location and medical info go with it.</span>
+          <span>{t('citizen.sos.hint')}</span>
           <button type="button" className="c-sos__silent" aria-pressed={silent} onClick={() => setSilent((s) => !s)}>
-            <VolumeX aria-hidden /> Silent SOS {silent ? 'on' : 'off'}
+            <VolumeX aria-hidden /> {t(silent ? 'citizen.silentOn' : 'citizen.silentOff')}
           </button>
         </div>
       </section>
@@ -411,17 +419,17 @@ function CrewPairing({ crew, pairedHere }: { crew: SosDemoPlace['crew'] | null; 
       <span className="c-pair__text">
         {crew.online ? (
           <>
-            <strong>Paramedic app online · {crew.callsign}</strong>
-            <span>{pairedHere ? 'You are a short drive away — ' : ''}your SOS goes straight to their phone.</span>
+            <strong>{t('citizen.pair.online', { callsign: crew.callsign })}</strong>
+            <span>{t(pairedHere ? 'citizen.pair.goesNear' : 'citizen.pair.goes')}</span>
           </>
         ) : (
           <>
-            <strong>Paramedic app offline</strong>
-            <span>The AI sends the nearest free ambulance.</span>
+            <strong>{t('citizen.pair.offline')}</strong>
+            <span>{t('citizen.pair.aiSends')}</span>
           </>
         )}
       </span>
-      <span className="c-pair__tag">Demo</span>
+      <span className="c-pair__tag">{t('citizen.pair.demoTag')}</span>
     </div>
   );
 }
@@ -452,15 +460,15 @@ function useNearest(places: PlaceOption[]): Map<string, NearestAmbulance | null>
   return out;
 }
 
-const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
+const minutes = (sec: number) => t('mobile.unit.min', { n: Math.max(1, Math.round(sec / 60)) });
 
 function PlacePicker({ location }: { location: SosLocation }) {
   const [open, setOpen] = useState(false);
   const { pos, place, gpsUsable, message, crewPlace, crew } = location;
   const options: PlaceOption[] = [
-    ...(crewPlace && crew ? [{ key: 'crew', label: `Near ${crew.callsign}${crew.online ? ' (paramedic app)' : ''}`, detail: crewPlace.label, lng: crewPlace.lng, lat: crewPlace.lat }] : []),
-    ...(gpsUsable && location.gps ? [{ key: 'gps', label: 'My GPS position', detail: `±${Math.round(location.gps.accuracy)} m`, lng: location.gps.lng, lat: location.gps.lat }] : []),
-    ...DEMO_PLACES.map((p) => ({ key: p.key, label: p.label, detail: null, lng: p.lng, lat: p.lat })),
+    ...(crewPlace && crew ? [{ key: 'crew', label: t(crew.online ? 'citizen.nearCrewApp' : 'citizen.nearCallsign', { callsign: crew.callsign }), detail: crewPlace.label, lng: crewPlace.lng, lat: crewPlace.lat }] : []),
+    ...(gpsUsable && location.gps ? [{ key: 'gps', label: t('citizen.myGps'), detail: `±${Math.round(location.gps.accuracy)} m`, lng: location.gps.lng, lat: location.gps.lat }] : []),
+    ...DEMO_PLACES.map((p) => ({ key: p.key, label: spotLabel(p), detail: null, lng: p.lng, lat: p.lat })),
   ];
   const nearest = useNearest(options);
   const currentKey = place?.key ?? 'gps';
@@ -475,23 +483,23 @@ function PlacePicker({ location }: { location: SosLocation }) {
           <div className="c-where__place">
             <MapPin aria-hidden />
             <span>
-              <small>{t('citizen.yourLocation')}{place ? ' (demo)' : ''}</small>
-              <strong>{place ? place.label : `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</strong>
-              {place?.key === 'crew' && crew && <small>A short drive from {crew.callsign}</small>}
-              {!place && <small>±{Math.round(pos.accuracy)} m · Makani {fmtMakani(null)}</small>}
+              <small>{place ? t('citizen.yourLocationDemo') : t('citizen.yourLocation')}</small>
+              <strong>{place ? spotLabel(place) : `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</strong>
+              {place?.key === 'crew' && crew && <small>{t('citizen.shortDriveFrom', { callsign: crew.callsign })}</small>}
+              {!place && <small>±{Math.round(pos.accuracy)} m · {t('mobile.makani', { m: fmtMakani(null) })}</small>}
             </span>
             <button type="button" className="c-where__change" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-              {open ? 'Done' : 'Change'}
+              {open ? t('common.done') : t('citizen.change')}
             </button>
           </div>
           <NearestLine n={current} />
         </div>
       ) : (
-        <span>Getting your location…</span>
+        <span>{t('citizen.gettingLocation')}</span>
       )}
 
       {open && (
-        <ul className="c-places" role="listbox" aria-label="Send the SOS from">
+        <ul className="c-places" role="listbox" aria-label={t('citizen.sendFrom')}>
           {options.map((o) => {
             const n = nearest.get(o.key);
             return (
@@ -511,12 +519,12 @@ function PlacePicker({ location }: { location: SosLocation }) {
 }
 
 function NearestLine({ n, compact }: { n: NearestAmbulance | null | undefined; compact?: boolean }) {
-  if (n === undefined) return <span className="c-near is-loading">Finding the nearest ambulance…</span>;
-  if (n === null) return <span className="c-near is-none">No free ambulance nearby — call 998</span>;
+  if (n === undefined) return <span className="c-near is-loading">{t('citizen.finding')}</span>;
+  if (n === null) return <span className="c-near is-none">{t('citizen.noneNearby')}</span>;
   return (
     <span className={`c-near${compact ? ' is-compact' : ''}`}>
       <Ambulance aria-hidden />
-      {!compact && <span>{n.paired ? 'Ambulance for you' : 'Nearest ambulance'}</span>}
+      {!compact && <span>{t(n.paired ? 'citizen.ambForYou' : 'citizen.nearestAmb')}</span>}
       <strong>{n.callsign}</strong>
       <span>{fmtDistance(n.distanceM)}</span>
       <span className="c-near__eta">~{minutes(n.etaSec)}</span>
@@ -527,18 +535,18 @@ function NearestLine({ n, compact }: { n: NearestAmbulance | null | undefined; c
 // ── Tracking ─────────────────────────────────────────────────────────────────
 
 const STEPS = [
-  { key: 'received', label: 'Received' },
-  { key: 'assigned', label: 'Ambulance assigned' },
-  { key: 'onway', label: 'On the way' },
-  { key: 'arrived', label: 'Arrived' },
+  { key: 'received', label: 'citizen.step.received' },
+  { key: 'assigned', label: 'citizen.step.assigned' },
+  { key: 'onway', label: 'citizen.step.onway' },
+  { key: 'arrived', label: 'partner.state.arrived' },
 ] as const;
 
 /** While-you-wait advice, matched to what the caller said is happening. */
 const WAIT_TIP: Record<string, string> = {
-  cardiac_arrest: 'Push hard and fast in the centre of the chest — 100 to 120 a minute. Do not stop until the crew takes over.',
-  cardiac: 'Sit the person down and keep them still. Loosen tight clothing. If they stop breathing, start CPR.',
-  trauma_fall: 'Do not move them unless they are in danger. Press firmly on any bleeding with a clean cloth.',
-  medical_general: 'Stay with the person. Unlock the door and switch on a light so the crew finds you fast.',
+  cardiac_arrest: 'citizen.tip.cardiac_arrest',
+  cardiac: 'citizen.tip.cardiac',
+  trauma_fall: 'citizen.tip.trauma_fall',
+  medical_general: 'citizen.tip.medical_general',
 };
 
 interface LivePosition { unitRef: string; lng: number; lat: number; heading: number | null }
@@ -591,17 +599,17 @@ function TrackingPanel({ sosRef, kind, auto, onDone }: { sosRef: string; kind: s
   const toHospital = asg === 'transporting';
   const atHospital = !!hospital && (asg === 'at_hospital' || !!status?.atHospitalAt);
   // Two more steps once the patient is going in: the road to hospital, and the arrival.
-  const steps = hospital ? [...STEPS, { key: 'transport', label: 'To hospital' }, { key: 'hospital', label: 'At hospital' }] : STEPS;
+  const steps = hospital ? [...STEPS, { key: 'transport', label: 'citizen.step.transport' }, { key: 'hospital', label: 'responder.atHospital' }] : STEPS;
   const step = !status ? 0 : atHospital ? 5 : toHospital ? 4 : arrived ? 3 : onWay ? 2 : asg ? 1 : 0;
 
-  const headline = !status ? 'Sending your SOS…'
-    : atHospital ? `Arrived at ${hospital.name}`
-    : closed ? 'This request is closed'
-    : toHospital ? `On the way to ${hospital?.name ?? 'hospital'}`
-    : arrived ? 'The ambulance is with you'
-    : onWay ? 'Ambulance on the way'
-    : asg ? 'Ambulance assigned — preparing to leave'
-    : 'Finding the nearest ambulance…';
+  const headline = !status ? t('citizen.head.sending')
+    : atHospital ? t('citizen.head.atHospital', { name: hospital.name })
+    : closed ? t('citizen.head.closed')
+    : toHospital ? t('citizen.head.toHospital', { name: hospital?.name ?? t('citizen.head.hospitalGeneric') })
+    : arrived ? t('citizen.head.withYou')
+    : onWay ? t('citizen.head.onWay')
+    : asg ? t('citizen.head.assigned')
+    : t('citizen.finding');
 
   // The pushed position wins over the polled one — it is at most a second old.
   const here = live && live.unitRef === status?.unitRef ? live : null;
@@ -644,14 +652,14 @@ function TrackingPanel({ sosRef, kind, auto, onDone }: { sosRef: string; kind: s
 
         <div className="c-track__card">
           {auto && (
-            <div className="c-track__auto"><Activity aria-hidden /> Sent automatically · {auto}</div>
+            <div className="c-track__auto"><Activity aria-hidden /> {t('citizen.sentAuto', { auto })}</div>
           )}
           <div className="c-track__headline">{headline}</div>
           {status && !closed && (!arrived || toHospital) && etaSec != null && (
             <div className="c-track__eta" aria-live="polite">
               <span className="c-track__eta-value">{Math.max(1, Math.round(etaSec / 60))}</span>
-              <span className="c-track__eta-unit">min</span>
-              {distM != null && <span className="c-track__eta-dist">{fmtDistance(distM)} {toHospital ? 'to the hospital' : 'away'}</span>}
+              <span className="c-track__eta-unit">{t('citizen.unitMin')}</span>
+              {distM != null && <span className="c-track__eta-dist">{t(toHospital ? 'citizen.distToHospital' : 'citizen.distAway', { d: fmtDistance(distM) })}</span>}
             </div>
           )}
           {status?.unitCallsign && (
@@ -666,7 +674,7 @@ function TrackingPanel({ sosRef, kind, auto, onDone }: { sosRef: string; kind: s
             {steps.map((s, i) => (
               <li key={s.key} data-state={i < step ? 'done' : i === step ? 'current' : 'todo'}>
                 <span className="c-steps__dot" aria-hidden />
-                <span>{s.label}</span>
+                <span>{t(s.label)}</span>
               </li>
             ))}
           </ol>
@@ -677,13 +685,13 @@ function TrackingPanel({ sosRef, kind, auto, onDone }: { sosRef: string; kind: s
       {error && <ErrorState body={error} />}
 
       {!closed && !arrived && (
-        <Card title="While you wait" variant="flat">
-          <p className="c-track__tip">{WAIT_TIP[kind] ?? WAIT_TIP.medical_general}</p>
+        <Card title={t('citizen.whileWait')} variant="flat">
+          <p className="c-track__tip">{t(WAIT_TIP[kind] ?? WAIT_TIP.medical_general)}</p>
         </Card>
       )}
 
       {status?.timeline && status.timeline.length > 0 && (
-        <Card title="Timeline">
+        <Card title={t('timeline.title')}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
             {status.timeline.slice().reverse().map((row, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--sp-10)', fontSize: 12.5 }}>
@@ -697,15 +705,15 @@ function TrackingPanel({ sosRef, kind, auto, onDone }: { sosRef: string; kind: s
 
       {!closed && (
         <Button variant="danger" size="lg" block loading={cancelling} onClick={() => void cancel()}>
-          <X aria-hidden /> Cancel SOS
+          <X aria-hidden /> {t('citizen.cancelSos')}
         </Button>
       )}
       {(arrived || closed) && (
         <Button variant="secondary" size="lg" block onClick={() => openReport({ kind: 'incident', ref: sosRef })}>
-          <FileText aria-hidden /> View &amp; download my report
+          <FileText aria-hidden /> {t('citizen.viewReport')}
         </Button>
       )}
-      {closed && <Button variant="secondary" size="lg" block onClick={onDone}>Done</Button>}
+      {closed && <Button variant="secondary" size="lg" block onClick={onDone}>{t('common.done')}</Button>}
 
       <EmergencyNumbers />
     </>
@@ -770,32 +778,32 @@ function MedicalProfilePanel() {
   const fromCsv = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
   return (
-    <Card title={t('citizen.medicalProfile')} subtitle="Sent with an SOS, shown only to the responding crew.">
+    <Card title={t('citizen.medicalProfile')} subtitle={t('citizen.medical.subtitle')}>
       {error && <ErrorState body={error} />}
       {!profile ? <Skeleton height={200} /> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-12)' }}>
-          <Field label="Blood group">
-            <input value={profile.bloodGroup ?? ''} placeholder="e.g. O+"
+          <Field label={t('citizen.medical.bloodGroup')}>
+            <input value={profile.bloodGroup ?? ''} placeholder={t('citizen.medical.bloodPlaceholder')}
                    onChange={(e) => setProfile({ ...profile, bloodGroup: e.target.value })} />
           </Field>
-          <Field label="Allergies" help="Comma-separated">
+          <Field label={t('citizen.medical.allergies')} help={t('citizen.medical.commaSeparated')}>
             <input value={csv(profile.allergies)} onChange={(e) => setProfile({ ...profile, allergies: fromCsv(e.target.value) })} />
           </Field>
-          <Field label="Conditions" help="Comma-separated">
+          <Field label={t('citizen.medical.conditions')} help={t('citizen.medical.commaSeparated')}>
             <input value={csv(profile.conditions)} onChange={(e) => setProfile({ ...profile, conditions: fromCsv(e.target.value) })} />
           </Field>
-          <Field label="Medications" help="Comma-separated">
+          <Field label={t('citizen.medical.medications')} help={t('citizen.medical.commaSeparated')}>
             <input value={csv(profile.medications)} onChange={(e) => setProfile({ ...profile, medications: fromCsv(e.target.value) })} />
           </Field>
-          <Field label="Emergency contact name">
+          <Field label={t('citizen.medical.contactName')}>
             <input value={profile.emergencyContact?.name ?? ''}
                    onChange={(e) => setProfile({ ...profile, emergencyContact: { name: e.target.value, phone: profile.emergencyContact?.phone ?? '' } })} />
           </Field>
-          <Field label="Emergency contact phone">
+          <Field label={t('citizen.medical.contactPhone')}>
             <input value={profile.emergencyContact?.phone ?? ''}
                    onChange={(e) => setProfile({ ...profile, emergencyContact: { name: profile.emergencyContact?.name ?? '', phone: e.target.value } })} />
           </Field>
-          <Button variant="primary" size="lg" block loading={saving} onClick={() => void save()}>{saved ? 'Saved' : 'Save'}</Button>
+          <Button variant="primary" size="lg" block loading={saving} onClick={() => void save()}>{saved ? t('citizen.medical.saved') : t('common.save')}</Button>
         </div>
       )}
     </Card>
@@ -804,26 +812,27 @@ function MedicalProfilePanel() {
 
 // ── First-aid guide — static, offline-readable ──────────────────────────────
 
+/** Keys, not text: this list is built at module load, before the language is set. */
 const GUIDE = [
-  { title: 'Cardiac arrest / CPR', body: 'Call 998. Push hard and fast in the centre of the chest, 100–120 compressions per minute, at least 5cm deep. Let the chest fully rise between compressions. Continue until help arrives or an AED is available.' },
-  { title: 'Choking (adult)', body: '5 back blows between the shoulder blades, then 5 abdominal thrusts (Heimlich). Repeat until the object clears or the person becomes unresponsive — then begin CPR.' },
-  { title: 'Severe bleeding', body: 'Apply firm, direct pressure with a clean cloth. Do not remove an embedded object. Keep pressure until help arrives; elevate the limb if possible.' },
-  { title: 'Stroke — F.A.S.T.', body: 'Face drooping, Arm weakness, Speech difficulty — Time to call 998. Note the time symptoms started; it changes treatment options.' },
-  { title: 'Heat illness', body: 'Move to shade or cooling, remove excess clothing, cool with water or ice packs at neck/armpits/groin. Call 998 if confusion, no sweating, or loss of consciousness.' },
+  { id: 'cpr', title: 'citizen.guide.cpr.title', body: 'citizen.guide.cpr.body' },
+  { id: 'choking', title: 'citizen.guide.choking.title', body: 'citizen.guide.choking.body' },
+  { id: 'bleeding', title: 'citizen.guide.bleeding.title', body: 'citizen.guide.bleeding.body' },
+  { id: 'stroke', title: 'citizen.guide.stroke.title', body: 'citizen.guide.stroke.body' },
+  { id: 'heat', title: 'citizen.guide.heat.title', body: 'citizen.guide.heat.body' },
 ];
 
 function FirstAidGuide() {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <Card title="First aid" subtitle="Available without a connection — read while help is on the way.">
+    <Card title={t('citizen.guide.title')} subtitle={t('citizen.guide.subtitle')}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
         {GUIDE.map((g, i) => (
-          <div key={g.title}>
+          <div key={g.id}>
             <button type="button" onClick={() => setOpen(open === i ? null : i)}
               style={{ width: '100%', textAlign: 'start', background: 'var(--app-surface-raised)', borderRadius: 'var(--r-10)', padding: 'var(--sp-12)', fontWeight: 700 }}>
-              {g.title}
+              {t(g.title)}
             </button>
-            {open === i && <p style={{ padding: 'var(--sp-10) var(--sp-4)', fontSize: 13.5, color: 'var(--app-text-muted)' }}>{g.body}</p>}
+            {open === i && <p style={{ padding: 'var(--sp-10) var(--sp-4)', fontSize: 13.5, color: 'var(--app-text-muted)' }}>{t(g.body)}</p>}
           </div>
         ))}
       </div>

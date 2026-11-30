@@ -126,7 +126,7 @@ function CoverageCard() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
           <Meter value={state.currentPct / 100} />
           <div className="board__muted">
-            {decimal1(state.currentPct)}% current, {decimal1(state.optimalPct)}% achievable with one relocation — gap {decimal1(state.gapPp)}pp.
+            {t('ops.coverageLine', { cur: decimal1(state.currentPct), opt: decimal1(state.optimalPct), gap: decimal1(state.gapPp) })}
           </div>
         </div>
       )}
@@ -141,14 +141,14 @@ export function KpiStrip() {
 
   // Every figure with its unit on its face: "4:32" alone is a clock time to half the room.
   const tiles: Array<{ label: string; value: string; unit?: string; title?: string; predicted?: boolean }> = data ? [
-    { label: t('kpi.incidentsToday'), value: count(data.calls), unit: 'incidents' },
+    { label: t('kpi.incidentsToday'), value: count(data.calls), unit: t('dash.noun.incidents') },
     { label: t('kpi.responseP50'), value: duration(data.responseP50Sec), unit: durationUnit(data.responseP50Sec) },
     { label: t('kpi.responseP90'), value: duration(data.responseP90Sec), unit: durationUnit(data.responseP90Sec) },
-    { label: t('kpi.withinTarget'), value: pct(data.withinTargetPct, 1), unit: 'on time', title: `${count(data.responded)} responses, each against its priority's target` },
+    { label: t('kpi.withinTarget'), value: pct(data.withinTargetPct, 1), unit: t('dash.ofResponsesUnit'), title: t('ops.kpi.withinTitle', { n: count(data.responded) }) },
     { label: t('kpi.ackP50'), value: duration(data.acknowledgeP50Sec), unit: durationUnit(data.acknowledgeP50Sec) },
     { label: t('kpi.turnout'), value: duration(data.turnoutMeanSec), unit: durationUnit(data.turnoutMeanSec) },
     { label: t('kpi.vrt'), value: duration(data.vrtP50Sec), unit: durationUnit(data.vrtP50Sec), title: t('kpi.ackSample', { n: data.vrtSamples }) },
-    { label: t('kpi.unitsOnDuty'), value: `${count(data.unitsOnDuty)} / ${count(data.unitsTotal)}`, unit: 'ambulances' },
+    { label: t('kpi.unitsOnDuty'), value: `${count(data.unitsOnDuty)} / ${count(data.unitsTotal)}`, unit: t('dash.noun.ambulances') },
   ] : [];
 
   return (

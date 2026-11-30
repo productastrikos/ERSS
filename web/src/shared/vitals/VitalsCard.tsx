@@ -14,6 +14,7 @@ import { HeartPulse } from 'lucide-react';
 import type { VitalsPack, VitalsPoint } from '../../lib/types';
 import { api } from '../../lib/api';
 import { onSocket, watchIncident } from '../../lib/socket';
+import { t, dateLocale } from '../../lib/i18n';
 import { ExportButton } from '../report/ExportButton';
 import { tableDoc } from '../report/doc';
 import './vitals.scss';
@@ -68,35 +69,35 @@ export function VitalsCard({ incidentRef, compact = false, exportable = false }:
   const worst = a?.findings.find((f) => f.tone === 'bad') ?? a?.findings.find((f) => f.tone === 'warn') ?? null;
 
   return (
-    <section className={`vit${compact ? ' vit--compact' : ''}`} aria-label="Patient's wearable readings">
+    <section className={`vit${compact ? ' vit--compact' : ''}`} aria-label={t('vitals.aria')}>
       <header className="vit__head">
         <HeartPulse aria-hidden />
-        <span className="vit__title">Patient's wearable</span>
-        {streaming && <span className="vit__live"><span aria-hidden /> Live</span>}
+        <span className="vit__title">{t('vitals.title')}</span>
+        {streaming && <span className="vit__live"><span aria-hidden /> {t('vitals.live')}</span>}
         <span className="vit__device">{pack?.device ?? ''}</span>
-        {exportable && <ExportButton iconOnly label="Download the vitals" build={() => tableDoc({
-            key: `${incidentRef}_vitals`, eyebrow: 'Patient vitals', title: `Wearable readings — ${incidentRef}`,
-            columns: [{ key: 'ts', label: 'Time' }, { key: 'hr', label: 'Heart rate (bpm)', align: 'right' }, { key: 'spo2', label: 'SpO₂ (%)', align: 'right' }],
-            rows: series.map((p) => ({ ts: new Date(p.ts).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dubai' }), hr: p.hr, spo2: p.spo2 })),
-            facts: a ? [{ label: 'Pattern', value: a.headline }] : undefined, confidential: true,
+        {exportable && <ExportButton iconOnly label={t('vitals.download')} build={() => tableDoc({
+            key: `${incidentRef}_vitals`, eyebrow: t('vitals.eyebrow'), title: t('vitals.docTitle', { ref: incidentRef }),
+            columns: [{ key: 'ts', label: t('vitals.col.time') }, { key: 'hr', label: t('vitals.col.hr'), align: 'right' }, { key: 'spo2', label: t('vitals.col.spo2'), align: 'right' }],
+            rows: series.map((p) => ({ ts: new Date(p.ts).toLocaleTimeString(dateLocale(), { timeZone: 'Asia/Dubai' }), hr: p.hr, spo2: p.spo2 })),
+            facts: a ? [{ label: t('vitals.fact.pattern'), value: a.headline }] : undefined, confidential: true,
           })} />}
       </header>
       <div className="vit__now">
         <div className="vit__num" data-tone={hrTone}>
           <span className="vit__value">{hr ?? '—'}</span>
-          <span className="vit__unit">bpm{a?.hr ? ` · from ${a.hr.baseline}` : ''}</span>
+          <span className="vit__unit">bpm{a?.hr ? t('vitals.from', { n: a.hr.baseline }) : ''}</span>
         </div>
         <div className="vit__num vit__num--spo2" data-tone={spTone}>
           <span className="vit__value">{spo2 ?? '—'}<small>%</small></span>
-          <span className="vit__unit">SpO₂{a?.spo2 ? ` · from ${a.spo2.baseline}%` : ''}</span>
+          <span className="vit__unit">SpO₂{a?.spo2 ? t('vitals.from', { n: `${a.spo2.baseline}%` }) : ''}</span>
         </div>
         <Sparkline points={recent} />
       </div>
       {a?.headline && <p className="vit__headline" data-tone={a.severity}>{a.headline}</p>}
       {!compact && a?.sequence.text && <p className="vit__text">{a.sequence.text}</p>}
       {!compact && !a?.sequence.text && worst && <p className="vit__text">{worst.text}</p>}
-      {!compact && a?.prepare.length ? <p className="vit__prepare"><b>Have ready:</b> {a.prepare.join(' · ')}</p> : null}
-      <p className="vit__caveat">Consumer wearable — for context, not a diagnosis.</p>
+      {!compact && a?.prepare.length ? <p className="vit__prepare"><b>{t('vitals.haveReady')}</b> {a.prepare.join(' · ')}</p> : null}
+      <p className="vit__caveat">{t('vitals.caveat')}</p>
     </section>
   );
 }

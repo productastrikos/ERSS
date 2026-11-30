@@ -13,6 +13,7 @@
  * convention exists to prevent.
  */
 
+import { t } from '../../lib/i18n';
 import type { LineSeries } from './index';
 
 export interface BandFields {
@@ -58,7 +59,7 @@ const field = (row: object, key: string): unknown => (row as Record<string, unkn
  */
 export function buildTrend(
   specs: TrendSpec[],
-  { forecastSuffix = 'forecast' }: { forecastSuffix?: string } = {},
+  { forecastSuffix = t('chart.legend.forecast') }: { forecastSuffix?: string } = {},
 ): Trend {
   // One shared axis: measured labels in order, then any forecast label not already on it.
   const labels: string[] = [];
@@ -130,6 +131,10 @@ export function buildTrend(
   };
 }
 
+/** i18n keys, resolved at call time (never at module load). */
+const DOW_KEYS = ['filter.dow.sun', 'filter.dow.mon', 'filter.dow.tue', 'filter.dow.wed', 'filter.dow.thu', 'filter.dow.fri', 'filter.dow.sat'];
+const MONTH_KEYS = ['chart.month.jan', 'chart.month.feb', 'chart.month.mar', 'chart.month.apr', 'chart.month.may', 'chart.month.jun', 'chart.month.jul', 'chart.month.aug', 'chart.month.sep', 'chart.month.oct', 'chart.month.nov', 'chart.month.dec'];
+
 /** The x-label accessor a LineChart wants, from a label array. */
 export const labelAt = (labels: string[]) => (x: number) => labels[x] ?? '';
 
@@ -137,13 +142,13 @@ export const labelAt = (labels: string[]) => (x: number) => labels[x] ?? '';
 export function shortDay(label: string): string {
   const d = new Date(`${label}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return label;
-  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()}`;
+  return `${t(DOW_KEYS[d.getUTCDay()])} ${d.getUTCDate()}`;
 }
 
 /** 'YYYY-MM' → 'Mar 26'. */
 export function shortMonth(label: string): string {
   const d = new Date(`${label}-01T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return label;
-  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
+  const m = t(MONTH_KEYS[d.getUTCMonth()]);
   return `${m} ${String(d.getUTCFullYear()).slice(2)}`;
 }

@@ -42,6 +42,10 @@ export const poc = {
     'AMB-21',    // Medic 21    · BLS  · International City Standby Point 93
     'AMB-07',    // Medic 7     · BLS  · Mirdif Station
     'AMB-101',   // Medic 1     · ALS  · Mirdif Ambulance Point 83
+    // Downtown: the demonstration's plaza collapse (demoScenarios DEMO-8) is under the Burj
+    // Khalifa, 15 km west of the rest of the trial; without a crew there it would be answered
+    // from Mirdif.
+    'AMB-117',   // Medic 17    · ALS  · Downtown Station
   ],
 
   /**
@@ -59,6 +63,7 @@ export const poc = {
     'AMB-21': 'STN-DCAS-108',
     'AMB-07': 'STN-DCAS-09',
     'AMB-101': 'STN-DCAS-98',
+    'AMB-117': 'STN-DCAS-06',
   },
 
   /**

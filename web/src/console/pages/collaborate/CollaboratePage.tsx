@@ -48,11 +48,11 @@ interface ResponseTimeResult {
 
 /** The camelCase keys the engine returns, against the snake_case trend columns. */
 const STAGES: Array<{ engine: string; trend: string; label: string }> = [
-  { engine: 'callHandling', trend: 'call_handling', label: 'Call handling' },
-  { engine: 'dispatch', trend: 'dispatch', label: 'Dispatch decision' },
-  { engine: 'acknowledge', trend: 'acknowledge', label: 'Acknowledge' },
-  { engine: 'turnout', trend: 'turnout', label: 'Turnout' },
-  { engine: 'travel', trend: 'travel', label: 'En-route travel' },
+  { engine: 'callHandling', trend: 'call_handling', label: 'collab.stage.callHandling' },
+  { engine: 'dispatch', trend: 'dispatch', label: 'collab.stage.dispatch' },
+  { engine: 'acknowledge', trend: 'acknowledge', label: 'collab.stage.acknowledge' },
+  { engine: 'turnout', trend: 'turnout', label: 'collab.stage.turnout' },
+  { engine: 'travel', trend: 'travel', label: 'collab.stage.travel' },
 ];
 
 interface RtState { request: string; data: ResponseTimeResult | null; insufficient: boolean; error: string | null }
@@ -77,7 +77,7 @@ export function CollaboratePage() {
           : { request, data: res, insufficient: false, error: null });
       })
       .catch((e: { message?: string }) => {
-        if (!cancelled) setResult({ request, data: null, insufficient: false, error: e.message ?? 'Failed to load' });
+        if (!cancelled) setResult({ request, data: null, insufficient: false, error: e.message ?? t('advisories.loadFailed') });
       });
     return () => { cancelled = true; };
     // `request` is this component's own summary of everything the closure depends on.
@@ -93,7 +93,7 @@ export function CollaboratePage() {
   const error = result?.request === request ? result.error : null;
 
   const stageBars = data ? STAGES.filter((s) => data.value.stages[s.engine]).map((s) => ({
-    label: s.label,
+    label: t(s.label),
     value: data.value.stages[s.engine].p50,
     detail: `p90 ${data.value.stages[s.engine].p90}s, n=${data.value.stages[s.engine].n}`,
   })) : [];
@@ -101,7 +101,7 @@ export function CollaboratePage() {
   const focusKey = focus === 'response' ? 'response' : STAGES.find((s) => s.engine === focus)?.trend ?? 'response';
   const focusForecast = data?.forecast?.[focusKey] ?? null;
   const trend = buildTrend([{
-    name: focusForecast?.label ?? t('collab.response'),
+    name: focus === 'response' ? t('collab.response') : (() => { const st = STAGES.find((s) => s.engine === focus); return st ? t(st.label) : focusForecast?.label ?? t('collab.response'); })(),
     actual: data?.trend ?? [],
     forecast: f.predict ? focusForecast?.points : undefined,
     labelKey: 'day', valueKey: focusKey, forecastValueKey: 'value',
@@ -123,7 +123,7 @@ export function CollaboratePage() {
       {loading ? <Skeleton height={240} /> : data && (
         <>
           <div className="pillar__kpirow">
-            <Card><StatTile label={t('collab.medianResponse')} value={duration(data.value.response?.p50 ?? null)} unit={durationUnit(data.value.response?.p50 ?? null)} sub={`from ${count(data.value.response?.n ?? 0)} responses`} /></Card>
+            <Card><StatTile label={t('collab.medianResponse')} value={duration(data.value.response?.p50 ?? null)} unit={durationUnit(data.value.response?.p50 ?? null)} sub={t('collab.fromN', { n: count(data.value.response?.n ?? 0) })} /></Card>
             <Card><StatTile label={t('kpi.responseP90')} value={duration(data.value.response?.p90 ?? null)} unit={durationUnit(data.value.response?.p90 ?? null)} /></Card>
             <Card><StatTile label={t('collab.mean')} value={duration(data.value.response?.mean ?? null)} unit={durationUnit(data.value.response?.mean ?? null)} /></Card>
             <Card><StatTile label={t('collab.confidence')} value={data.confidence != null ? `${Math.round(data.confidence * 100)}%` : '—'}
@@ -139,7 +139,7 @@ export function CollaboratePage() {
                 <Segmented value={focus} ariaLabel={t('collab.pickStage')} onChange={setFocus}
                   options={[
                     { value: 'response', label: t('collab.response') },
-                    ...STAGES.map((s) => ({ value: s.engine, label: s.label })),
+                    ...STAGES.map((s) => ({ value: s.engine, label: t(s.label) })),
                   ]} />
               </div>
             )}>
@@ -162,9 +162,9 @@ export function CollaboratePage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-10)' }}>
                   {data.value.biggestContributors.map((c) => (
                     <div key={c.stage} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--sp-8)' }}>
-                      <span>{c.label}</span>
+                      <span>{STAGES.some((s) => s.engine === c.stage) ? t(STAGES.find((s) => s.engine === c.stage)!.label) : c.label}</span>
                       <Chip tone={c.excessSec > 0 ? 'warning' : 'success'}>
-                        {c.excessSec > 0 ? '+' : ''}{Math.round(c.excessSec)}s vs baseline {Math.round(c.baselineP50)}s
+                        {t('collab.vsBaseline', { excess: `${c.excessSec > 0 ? '+' : ''}${Math.round(c.excessSec)}`, base: Math.round(c.baselineP50) })}
                       </Chip>
                     </div>
                   ))}

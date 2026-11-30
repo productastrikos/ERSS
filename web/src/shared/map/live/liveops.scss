@@ -456,3 +456,129 @@
   &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
 }
 .demochip__go--major { background: var(--app-danger); color: var(--app-on-color); }
+
+/* Out from under the second incident's drawer on the left (detail.scss --dtl-left-w). */
+.liveops .map-control--top-left { margin-left: var(--dtl-left-w, 0px); transition: margin-left var(--dur-slow, 300ms) var(--ease, ease); }
+
+/* ── A 999 call, live (LiveCallCard.tsx) ──────────────────────────────────────
+   Under the ticker and the chips in the top-left stack, so it never sits on the ride-along
+   card or the response rail. */
+.livecall {
+  width: min(380px, calc(100vw - 2 * var(--sp-16)));
+  display: flex; flex-direction: column; gap: var(--sp-8);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--r-12);
+  background: var(--app-panel);
+  border: 1px solid var(--app-border-soft);
+  box-shadow: var(--app-shadow-md, var(--app-shadow-sm)), var(--app-edge-light);
+  pointer-events: auto;
+
+  &.is-live { border-color: var(--app-warning-border, var(--app-warning)); }
+
+  &__head {
+    display: flex; align-items: center; gap: var(--sp-8);
+    > svg { width: 16px; height: 16px; color: var(--app-warning); flex-shrink: 0; }
+  }
+  &.is-live &__head > svg { animation: livecall-ring 1.4s ease-in-out infinite; }
+  &__who {
+    display: flex; flex-direction: column; min-width: 0; flex: 1;
+    strong { font-family: var(--font-display); font-size: 13px; color: var(--app-text); line-height: 1.15; }
+    span { font-family: var(--font-mono); font-size: 10.5px; color: var(--app-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  &__close {
+    display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+    background: none; border: 0; border-radius: var(--r-6, 6px); color: var(--app-text-faint); cursor: pointer;
+    svg { width: 14px; height: 14px; }
+    &:hover { color: var(--app-text); background: var(--app-surface-raised); }
+  }
+
+  &__link {
+    display: flex; align-items: flex-start; gap: var(--sp-8);
+    padding: var(--sp-6) var(--sp-8);
+    border-radius: var(--r-8);
+    background: var(--app-accent-bg, var(--app-surface-raised));
+    border: 1px solid var(--app-accent-border, var(--app-border-soft));
+    animation: livecall-in 0.35s ease-out;
+    > svg { width: 14px; height: 14px; margin-top: 2px; color: var(--app-accent); flex-shrink: 0; }
+    div { display: flex; flex-direction: column; min-width: 0; }
+    strong { font-size: 12px; color: var(--app-text); }
+    span { font-size: 11px; color: var(--app-text-muted); }
+    &.is-new { background: var(--app-warning-bg, var(--app-surface-raised)); border-color: var(--app-warning-border, var(--app-border-soft)); > svg { color: var(--app-warning); } }
+  }
+
+  &__lines {
+    display: flex; flex-direction: column; gap: var(--sp-6);
+    margin: 0; padding: 0; list-style: none;
+    max-height: 210px; overflow: hidden;
+  }
+  &__line {
+    display: flex; gap: var(--sp-6);
+    font-size: 12px; line-height: 1.4; color: var(--app-text);
+    animation: livecall-in 0.3s ease-out;
+    > svg { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; color: var(--app-text-faint); }
+    &.is-ai > svg { color: var(--app-accent); }
+    &.is-caller > svg { color: var(--app-warning); }
+    &.is-system { font-family: var(--font-mono); font-size: 10.5px; color: var(--app-text-faint); padding-inline-start: 19px; }
+  }
+  &__tags {
+    display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-2);
+    em {
+      font-style: normal; font-size: 10px; font-weight: 700; padding: 0 var(--sp-6);
+      border-radius: var(--r-pill, 999px); background: var(--app-surface-raised); color: var(--app-text-muted);
+      &.is-bad { color: var(--app-danger); }
+      &.is-warn { color: var(--app-warning); }
+      &.is-good { color: var(--app-success); }
+      &.is-ai { color: var(--app-accent); }
+    }
+  }
+
+  &__handled {
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    margin: 0; padding: var(--sp-6) 0 0; list-style: none;
+    border-top: 1px solid var(--app-border-soft);
+    li { display: flex; gap: var(--sp-6); font-size: 11px; color: var(--app-text); }
+    svg { width: 12px; height: 12px; margin-top: 2px; flex-shrink: 0; color: var(--app-success); }
+  }
+
+  &__open {
+    align-self: flex-start;
+    font: inherit; font-size: 11px; font-weight: 700; color: var(--app-accent);
+    background: none; border: 0; padding: 0; cursor: pointer;
+    &:hover { text-decoration: underline; }
+  }
+}
+
+@keyframes livecall-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes livecall-ring { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .livecall, .livecall * { animation: none !important; }
+}
+
+/* ── The dashboard's dock (LiveDock.tsx) ──────────────────────────────────────
+   Feeds and the live call card over the page, bottom-left above the status bar, so the
+   dashboard's small map card never cuts them off. Out from under a left-hand drawer. */
+.live-dock {
+  position: fixed;
+  z-index: calc(var(--z-drawer) - 1);
+  left: calc(var(--dtl-left-w, 0px) + var(--sp-16));
+  bottom: calc(var(--app-footer-h) + var(--sp-12));
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-10);
+  max-width: calc(100vw - var(--dtl-left-w, 0px) - var(--shell-nav-w, 0px) - 2 * var(--sp-16));
+  pointer-events: none;
+
+  > * { pointer-events: auto; }
+  &:empty { display: none; }
+
+  .cctv-wall {
+    position: static;
+    flex-direction: row;
+    max-height: none;
+    overflow: visible;
+    left: auto;
+  }
+  .cctv-wall__card { box-shadow: var(--app-shadow-lg), var(--app-edge-light); }
+  .livecall { max-height: calc(100vh - var(--app-header-h) - var(--app-footer-h) - 48px); overflow: auto; }
+}

@@ -25,6 +25,8 @@ import type {
   CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
 } from './types';
 import { getToken } from './authToken';
+import { t } from './i18n';
+import { ensureServerText, localizeServerText } from './serverText';
 
 /** In dev, Vite proxies /api to the backend so the browser sees ONE origin — cookies
  *  and CORS then behave exactly as they do behind nginx in production. */
@@ -97,7 +99,7 @@ async function request<T>(
   } catch {
     // Network failure, not an HTTP error. Status 0 lets callers distinguish
     // "offline" from "the server said no".
-    throw new ApiError(0, null, 'Cannot reach the server');
+    throw new ApiError(0, null, t('common.offline'));
   }
 
   if (res.status === 204) return undefined as T;
@@ -105,8 +107,10 @@ async function request<T>(
   const isJson = res.headers.get('content-type')?.includes('application/json');
   const body = isJson ? await res.json().catch(() => null) : null;
 
-  if (!res.ok) throw new ApiError(res.status, body, res.statusText || 'Request failed');
-  return body as T;
+  if (!res.ok) throw new ApiError(res.status, body, res.statusText || t('api.requestFailed'));
+  // What the server wrote, in the reader's language (lib/serverText.ts).
+  await ensureServerText();
+  return localizeServerText(body) as T;
 }
 
 const get  = <T>(p: string, query?: Query) => request<T>(p, { method: 'GET', query });

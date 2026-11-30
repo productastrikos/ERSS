@@ -191,6 +191,19 @@
   }
 }
 
+/* ── Arabic ─────────────────────────────────────────────────────────────────── */
+
+/* Right-to-left mirrors what is READ — every page, the toolbar's text, the nav's own labels —
+   but not the frame: the Dubai Ambulance logo stays top-left, the Government of Dubai logo
+   top-right, and the sidebar stays under it on the RIGHT, as the Dubai Government layout
+   puts it. So the two frame grids are held left-to-right and their contents are handed
+   back to right-to-left. Drawers that open beside the sidebar (detail, detection, toasts)
+   are pinned with physical `right` for the same reason. */
+[dir='rtl'] {
+  .logo-band, .shell-header, .shell-body { direction: ltr; }
+  .shell-header__bar, .shell-main, .shell-nav { direction: rtl; }
+}
+
 /* ── Body ───────────────────────────────────────────────────────────────────── */
 
 /* The sidebar is on the RIGHT (Dubai Government layout — see ConsoleApp). Placed by grid
@@ -229,7 +242,7 @@
      (--app-brand-ink*, theme.css) replaces --app-text* for this panel, fixed in both
      themes because the brand colour is. */
   background: var(--app-brand-blue);
-  border-inline-start: 1px solid var(--app-brand-divider);
+  border-left: 1px solid var(--app-brand-divider);
   overflow-y: auto;
   overflow-x: hidden;
 
@@ -292,7 +305,7 @@
       font-weight: 800;
       &::before {
         content: '';
-        position: absolute; inset-block: 0; inset-inline-end: 0;
+        position: absolute; inset-block: 0; right: 0; left: auto;
         width: 3px;
         background: var(--app-brand-ink);
       }

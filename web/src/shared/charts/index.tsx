@@ -19,6 +19,7 @@
  */
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { t } from '../../lib/i18n';
 import { seriesColor } from './palette';
 import './charts.scss';
 
@@ -35,16 +36,16 @@ export function StatTile({ label, value, unit, delta, deltaGood, sub, simulated,
 }) {
   return (
     <div className="c-stat">
-      <div className="c-stat__label">{label}{simulated && <span className="c-stat__sim" title="Simulated data">•</span>}</div>
+      <div className="c-stat__label">{label}{simulated && <span className="c-stat__sim" title={t('chart.simulatedData')}>•</span>}</div>
       <div className="c-stat__value">{value}{unit && <span className="c-stat__unit">{unit}</span>}</div>
       {delta != null && (
         <div className={`c-stat__delta ${deltaGood == null ? '' : deltaGood ? 'is-good' : 'is-bad'}`}>{delta}</div>
       )}
       {spark && spark.length > 1 && <Sparkline values={spark} forecast={sparkForecast} width={120} height={26} />}
       {predicted != null && (
-        <div className="c-stat__pred" title="A forecast, not a measurement">
+        <div className="c-stat__pred" title={t('chart.forecastNotMeasure')}>
           <span className="c-stat__pred-dash" aria-hidden />
-          {predictedLabel ?? 'forecast'} {predicted}
+          {predictedLabel ?? t('chart.legend.forecast')} {predicted}
         </div>
       )}
       {sub && <div className="c-stat__sub">{sub}</div>}
@@ -73,7 +74,9 @@ export function Sparkline({ values, forecast, tone = 'var(--app-accent)', height
     : [];
   return (
     <svg className="c-spark" viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img"
-         aria-label={`Trend from ${values[0]} to ${values.at(-1)}${forecast?.length ? `, forecast to ${forecast.at(-1)}` : ''}`}>
+         aria-label={forecast?.length
+           ? t('chart.trendAriaForecast', { from: String(values[0]), to: String(values.at(-1)), fc: String(forecast.at(-1)) })
+           : t('chart.trendAria', { from: String(values[0]), to: String(values.at(-1)) })}>
       <polyline points={solid.join(' ')} fill="none" stroke={tone} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       {dashed.length > 1 && (
         <polyline points={dashed.join(' ')} fill="none" stroke={tone} strokeWidth={1.75} strokeDasharray="3 3"
@@ -147,8 +150,8 @@ export function BarList({ items, format = (v: number) => String(v), tone, showPr
         );
         const title = [
           it.detail,
-          withPred && it.predicted != null ? `Forecast next window: ${format(it.predicted)}` : null,
-          onSelect ? (on ? 'Click to remove this filter' : 'Click to filter to this') : null,
+          withPred && it.predicted != null ? t('chart.forecastNextWindow', { v: format(it.predicted) }) : null,
+          onSelect ? (on ? t('chart.clickRemoveFilter') : t('chart.clickFilterTo')) : null,
         ].filter(Boolean).join(' · ');
 
         return onSelect ? (
@@ -202,8 +205,8 @@ export function Bullet({
   const clamp = (v: number) => Math.min(100, Math.max(0, (v / ceiling) * 100));
   const met = value == null ? null : lowerIsBetter ? value <= target : value >= target;
   const title = [
-    value == null ? null : `${format(value)} against a target of ${format(target)}`,
-    compare != null ? `${compareLabel ?? 'Comparison'}: ${format(compare)}` : null,
+    value == null ? null : t('chart.againstTarget', { value: format(value), target: format(target) }),
+    compare != null ? `${compareLabel ?? t('insights.tab.compare')}: ${format(compare)}` : null,
   ].filter(Boolean).join(' · ');
 
   return (
@@ -392,7 +395,7 @@ export function LineChart({
                 {!dense && drawn.map((p, j) => (
                   <circle key={j} cx={sx(p.x)} cy={sy(p.y)} r={s.dashed ? 2 : 2.5} fill={s.dashed ? 'var(--app-surface)' : tone}
                           stroke={tone} strokeWidth={s.dashed ? 1.5 : 0}>
-                    <title>{`${s.name}: ${yFormat(p.y)}${xLabels ? ` at ${xLabels(p.x)}` : ''}${s.dashed ? ' (forecast)' : ''}`}</title>
+                    <title>{`${s.name}: ${yFormat(p.y)}${xLabels ? ` ${t('chart.pointAt', { x: xLabels(p.x) })}` : ''}${s.dashed ? ` ${t('chart.pointForecast')}` : ''}`}</title>
                   </circle>
                 ))}
               </g>
@@ -447,7 +450,7 @@ export function LineChart({
           {series.map((s, i) => (
             <button type="button" className={`c-line__legend-item${muted[s.name] ? ' is-muted' : ''}`} role="listitem" key={s.name}
                     aria-pressed={!muted[s.name]}
-                    title={muted[s.name] ? 'Show this series' : 'Hide this series'}
+                    title={muted[s.name] ? t('chart.showSeries') : t('chart.hideSeries')}
                     onClick={() => setMuted((m) => ({ ...m, [s.name]: !m[s.name] }))}>
               <span className={`c-line__swatch${s.dashed ? ' is-dashed' : ''}`} style={{ background: s.tone ?? seriesColor(i) }} />
               {s.name}
@@ -497,7 +500,7 @@ export function HeatGrid({
 
   return (
     <div className={`c-heatgrid${showPredicted ? ' is-predicted' : ''}`} role="img"
-         aria-label={`${showPredicted ? 'Forecast' : 'Measured'} grid of ${rows.length} by ${cols.length}`}>
+         aria-label={t('chart.gridAria', { kind: showPredicted ? t('chart.forecast') : t('chart.measured'), rows: rows.length, cols: cols.length })}>
       <div className="c-heatgrid__grid" style={{ gridTemplateColumns: `auto repeat(${cols.length}, 1fr)` }}>
         <div className="c-heatgrid__corner" />
         {cols.map((c, ci) => <div key={c} className="c-heatgrid__collabel">{colLabel ? colLabel(ci) : c}</div>)}
@@ -509,15 +512,15 @@ export function HeatGrid({
               const v = read(cell);
               const title = [
                 `${r} · ${c}`,
-                `measured ${format(cell?.value ?? 0)}`,
-                cell?.predicted != null ? `forecast ${format(cell.predicted)}` : null,
+                t('chart.cellMeasured', { v: format(cell?.value ?? 0) }),
+                cell?.predicted != null ? t('chart.cellForecast', { v: format(cell.predicted) }) : null,
                 cell?.detail,
               ].filter(Boolean).join(' · ');
               const on = selected?.(ri, ci) ?? false;
               const style = { background: v ? `var(${stepOf(v)})` : undefined };
               return onSelectCell ? (
                 <button type="button" key={c} className={`c-heatgrid__cell${on ? ' is-on' : ''}`} style={style}
-                        title={`${title} · click to filter`} onClick={() => onSelectCell(ri, ci)} />
+                        title={`${title} · ${t('chart.clickToFilterShort')}`} onClick={() => onSelectCell(ri, ci)} />
               ) : (
                 <div key={c} className={`c-heatgrid__cell${on ? ' is-on' : ''}`} style={style} title={title} />
               );
@@ -543,11 +546,11 @@ export function Histogram({ bins, format = (v: number) => String(v), tone = 'var
   const withPred = showPredicted && bins.some((b) => b.predicted != null);
   const max = Math.max(1e-9, ...bins.map((b) => Math.max(b.value, withPred ? (b.predicted ?? 0) : 0)));
   return (
-    <div className="c-hist" role="img" aria-label="Distribution">
+    <div className="c-hist" role="img" aria-label={t('chart.distribution')}>
       {bins.map((b) => {
         const title = [
           `${b.label}: ${format(b.value)}`,
-          withPred && b.predicted != null ? `forecast ${format(b.predicted)}` : null,
+          withPred && b.predicted != null ? t('chart.cellForecast', { v: format(b.predicted) }) : null,
         ].filter(Boolean).join(' · ');
         const body = (
           <>
@@ -565,7 +568,7 @@ export function Histogram({ bins, format = (v: number) => String(v), tone = 'var
           </>
         );
         return onSelect ? (
-          <button type="button" className="c-hist__col" key={b.label} title={`${title} · click to filter`}
+          <button type="button" className="c-hist__col" key={b.label} title={`${title} · ${t('chart.clickToFilterShort')}`}
                   onClick={() => onSelect(b.key ?? b.label)}>{body}</button>
         ) : (
           <div className="c-hist__col" key={b.label} title={title}>{body}</div>
@@ -620,7 +623,7 @@ export interface ForecastMetaLike {
  * band actually contained the next observation — 80 is the honest answer, far from it
  * means the band is lying.
  */
-export function ForecastNote({ meta, horizon, unit = 'steps', show = true }: {
+export function ForecastNote({ meta, horizon, unit = t('chart.unitSteps'), show = true }: {
   meta?: ForecastMetaLike | null;
   horizon?: number;
   unit?: string;
@@ -629,14 +632,14 @@ export function ForecastNote({ meta, horizon, unit = 'steps', show = true }: {
 }) {
   if (!meta || !show) return null;
   const bits: string[] = [];
-  if (horizon) bits.push(`${horizon} ${unit} ahead`);
+  if (horizon) bits.push(t('chart.horizonAhead', { h: horizon, unit }));
   bits.push(meta.method);
-  if (meta.mape != null) bits.push(`backtest error ${meta.mape.toFixed(1)}% (MAE ${meta.mae?.toFixed(1) ?? '—'})`);
-  if (meta.coverage80Pct != null) bits.push(`80% band held ${meta.coverage80Pct.toFixed(0)}% of the time`);
-  if (meta.n != null) bits.push(`fitted on ${meta.n} points`);
+  if (meta.mape != null) bits.push(t('chart.backtest', { mape: meta.mape.toFixed(1), mae: meta.mae?.toFixed(1) ?? '—' }));
+  if (meta.coverage80Pct != null) bits.push(t('chart.bandHeld', { pct: meta.coverage80Pct.toFixed(0) }));
+  if (meta.n != null) bits.push(t('chart.fittedOn', { n: meta.n }));
   return (
     <p className="c-note c-note--forecast">
-      <span className="c-note__dash" aria-hidden /> Forecast · {bits.join(' · ')}
+      <span className="c-note__dash" aria-hidden /> {t('chart.forecastPrefix')}{bits.join(' · ')}
       {!!meta.caveats?.length && <span className="c-note__caveat"> ⚠ {meta.caveats.join(' · ')}</span>}
     </p>
   );
@@ -651,10 +654,10 @@ export function FilterNote({ filters }: {
   if (!filters.active && !hasIgnored) return null;
   return (
     <p className="c-note c-note--filter">
-      {filters.active && <>Filtered · {filters.describe.map((d) => `${d.label}: ${d.value}`).join(' · ')}</>}
+      {filters.active && <>{t('chart.filteredPrefix')}{filters.describe.map((d) => `${d.label}: ${d.value}`).join(' · ')}</>}
       {hasIgnored && (
         <span className="c-note__caveat">
-          {filters.active ? ' · ' : ''}Not applicable on this panel: {filters.ignored!.join(', ')}
+          {filters.active ? ' · ' : ''}{t('chart.notApplicable')}{filters.ignored!.join(', ')}
         </span>
       )}
     </p>
@@ -665,9 +668,9 @@ export function FilterNote({ filters }: {
 export function PredictionLegend({ interval }: { interval?: number }) {
   return (
     <span className="c-predlegend">
-      <span className="c-predlegend__item"><span className="c-predlegend__solid" aria-hidden /> measured</span>
-      <span className="c-predlegend__item"><span className="c-predlegend__dash" aria-hidden /> forecast</span>
-      {!!interval && <span className="c-predlegend__item"><span className="c-predlegend__band" aria-hidden /> {interval}% interval</span>}
+      <span className="c-predlegend__item"><span className="c-predlegend__solid" aria-hidden /> {t('chart.legend.measured')}</span>
+      <span className="c-predlegend__item"><span className="c-predlegend__dash" aria-hidden /> {t('chart.legend.forecast')}</span>
+      {!!interval && <span className="c-predlegend__item"><span className="c-predlegend__band" aria-hidden /> {t('chart.intervalLegend', { n: interval })}</span>}
     </span>
   );
 }

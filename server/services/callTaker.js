@@ -221,6 +221,7 @@ function say(call, speaker, text, { tags = [], gives = null } = {}) {
   call.transcript.push(row);
   if (gives) call.turns.push({ gives });
   if (speaker === 'caller') call.facts = factRows(collectFacts(call.turns));
+  fanout.callUpdate(publicCall(call));
   return row;
 }
 
@@ -393,6 +394,9 @@ async function announceLink(call, ctx, link, first) {
     body: `${link.distanceM} m from the ${inc.source === 'sensor' ? 'camera event' : 'incident'}, ${first} after it was raised. The AI is taking the call and has linked it: no second incident, no second ambulance.`,
     actions: [{ kind: 'open_incident', label: 'Open call log', payload: { incidentRef: ref } }],
     speech: 'Second report. A nine nine nine caller is describing the incident already open. The call has been linked, no new incident.',
+    // Bell and feed, not a popup: the dashboard's live call card (web LiveCallCard) already
+    // shows the match as it is made, and a centred popup over it hid the conversation.
+    popup: false,
     cooldownMs: 30_000,
   });
 }
@@ -495,6 +499,7 @@ async function end(call, ctx) {
 
   const snapshot = publicCall(call);
   keep(snapshot);
+  fanout.callUpdate(snapshot);   // the handling list, now that it is known
   const row = await incidents.insertTimeline(pool, ctx.id, {
     ts: call.endedAt, stage: 'call_ended', actorKind: 'system', actorId: AI_CALL.ref, agencyCode: 'DCAS',
     label: `AI took the 999 call (${clock(call.durationSec)}) — ${added.length ? `caller reported ${added.join(', ')}` : 'confirms what the camera saw'}`,

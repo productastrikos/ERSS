@@ -9,6 +9,7 @@
 
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { ScatterplotLayer } from '@deck.gl/layers';
+import { t } from '../../../lib/i18n';
 import { defineLayer } from '../layerRegistry';
 import { SEQUENTIAL, ramp, rgba } from '../tokens';
 import { label } from './kit';
@@ -87,8 +88,8 @@ export const crowdLayer = defineLayer<CrowdData>({
       ctx,
       position: (c) => [c.lng, c.lat],
       text: (c) => (c.leadTimeMin != null && c.los !== 'F'
-        ? `${c.name} · LoS F in ${Math.round(c.leadTimeMin)} min`
-        : `${c.name} · LoS ${c.los}`),
+        ? t('map.crowd.labelLosFIn', { name: c.name, min: Math.round(c.leadTimeMin) })
+        : t('map.crowd.labelLos', { name: c.name, los: c.los })),
       offset: [0, 22],
       size: 10.5,
       bold: true,

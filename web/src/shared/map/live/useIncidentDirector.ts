@@ -22,6 +22,11 @@
  *                on it, re-framing as they arrive, and the panel shows the event, not one
  *                of its parts
  *
+ * …and two emergencies at once that are NOT one event (a mall in Mirdif, a flat in DSO): the
+ * camera does not pick one and lose the other. While both are still waiting for, or driving
+ * to, their crews, it holds both scenes and both crews in one frame (`concurrent`), and
+ * goes back to the single story once only one is left on the road.
+ *
  * Every step reads the live model (useLiveOps) and the AI's preview (decision:update);
  * the camera moves once per step, not on every poll. A person always wins: dragging the
  * map pauses the director for this story (lib/stores/director.ts), and the panel keeps
@@ -60,6 +65,10 @@ const SETTLE_MS = 18_000;
  */
 const SCENE_DWELL_MS = 6_000;
 const SCENE_ZOOM = 16;
+/** A second detection within this of the first is framed together with it. */
+const BOTH_WINDOW_MS = 90_000;
+/** How wide the docked feed wall is (IncidentCctvPopup CctvFeedWall), to frame the map beside it. */
+const FEED_WALL_PX = 270;
 
 export interface DirectorOptions {
   live: LiveOpsModel;
@@ -73,9 +82,11 @@ export interface DirectorOptions {
   /** Frame everything happening. */
   frameAll: () => void;
   chasing: string | null;
+  /** How much of the map's left edge the docked feeds take (0 when they dock outside the map). */
+  feedInset?: number;
 }
 
-export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase; ref: string | null; paused: boolean; cluster: MajorIncident | null } {
+export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase; ref: string | null; paused: boolean; cluster: MajorIncident | null; concurrent: number } {
   const director = useDirector();
   const preview = usePreview(director.ref);
   const { live } = o;
@@ -152,15 +163,20 @@ export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase;
   // ── …and a camera alert before the incident even exists ────────────────────
   // The five-stage detection raises its alert before it creates the incident; the room's
   // eyes go to the alert, so the map goes to where the camera is looking at the same moment.
-  const seenDetections = useRef(new Set<string>());
+  // A second camera raising something elsewhere while the first is still being handled frames
+  // BOTH places: the room keeps the first story in view while the second one starts.
+  const seenDetections = useRef(new Map<string, { at: LngLat; t: number }>());
   useEffect(() => onSocket('detection:stage', (d) => {
     if (!d?.id || !d.place || seenDetections.current.has(d.id)) return;
-    seenDetections.current.add(d.id);
+    const center: LngLat = [d.place.lng, d.place.lat];
+    const others = [...seenDetections.current.values()].filter((x) => Date.now() - x.t < BOTH_WINDOW_MS).map((x) => x.at);
+    seenDetections.current.set(d.id, { at: center, t: Date.now() });
     const { o: opts } = latest.current;
     const map = opts.mapRef.current?.map();
     if (!map) return;
     if (opts.chasing) opts.releaseChase();
-    const center: LngLat = [d.place.lng, d.place.lat];
+    // Room down the left edge for the feeds, which dock there one above the other.
+    if (others.length) { opts.focus.fitTo([...others, center], { padding: 80, left: opts.feedInset ?? FEED_WALL_PX, maxZoom: 15 }); return; }
     const padding = occlusion(map);
     if (prefersReducedMotion()) map.jumpTo({ center, zoom: SCENE_ZOOM, pitch: opts.is3D ? 52 : 0, padding });
     else map.flyTo({ center, zoom: SCENE_ZOOM, pitch: opts.is3D ? 52 : 0, padding, duration: 1800, essential: true });
@@ -201,13 +217,27 @@ export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase;
   ] : [];
   const sceneRef = useRef(scenePoints);
   useEffect(() => { sceneRef.current = scenePoints; });
+
+  // Two (or more) separate emergencies still waiting for, or driving to, a crew.
+  const onTheRoad = live.responses.filter((r) => r.leg === 'scene' && !r.onsceneAt && r.state !== 'onscene');
+  const storyRefs = new Set([...live.alerts.map((a) => a.ref), ...onTheRoad.map((r) => r.incidentRef)]);
+  const concurrent = cluster ? 0 : storyRefs.size;
+  const bothPoints: LngLat[] = concurrent >= 2 ? [
+    ...live.alerts.map((a) => a.position),
+    ...onTheRoad.flatMap((r) => (r.unit ? [r.incident, r.unit as LngLat] : [r.incident])),
+  ] : [];
+  // Room for the docked feeds only while one is still up (an incident nobody is driving to yet).
+  const bothLeft = live.alerts.length ? (o.feedInset ?? FEED_WALL_PX) : 0;
+  const bothRef = useRef({ points: bothPoints, left: bothLeft });
+  useEffect(() => { bothRef.current = { points: bothPoints, left: bothLeft }; });
+  const bothKey = concurrent >= 2 ? `both:${live.alerts.length}:${onTheRoad.length}` : '';
   // The camera moves when who is converging changes, not as each of them moves a metre.
   const sceneKey = cluster
     ? `${cluster.incidentCount}:${live.responses.filter((r) => r.leg === 'scene').length}:${vehicles.filter((v) => v.state === 'enroute').length}`
     : '';
 
   // ── The camera, once per step ──────────────────────────────────────────────
-  const step = `${director.ref}|${phase}|${phase === 'deciding' ? (weighing ? 'weighing' : 'scene') : ''}|${sceneKey}|${director.paused}`;
+  const step = `${director.ref}|${phase}|${phase === 'deciding' ? (weighing ? 'weighing' : 'scene') : ''}|${sceneKey}|${bothKey}|${director.paused}`;
   useEffect(() => {
     if (!director.ref || director.paused) return undefined;
     const { o: opts, response: r, incidentAt: at, candidateAt: cands } = latest.current;
@@ -220,7 +250,10 @@ export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase;
       else map.flyTo({ center, zoom, pitch, padding, duration: 1600, essential: true });
     };
 
-    if (phase === 'cluster') {
+    if (bothRef.current.points.length >= 2 && phase !== 'cluster') {
+      if (opts.chasing) opts.releaseChase();
+      opts.focus.fitTo(bothRef.current.points, { padding: 80, left: bothRef.current.left, maxZoom: 14.5 });
+    } else if (phase === 'cluster') {
       if (opts.chasing) opts.releaseChase();
       if (sceneRef.current.length) opts.focus.fitTo(sceneRef.current, { padding: 130, maxZoom: 14.8 });
       else opts.frameAll();
@@ -269,5 +302,5 @@ export function useIncidentDirector(o: DirectorOptions): { phase: DirectorPhase;
     }
   }, [director.followRequest, live.responses, o]);
 
-  return { phase, ref: director.ref, paused: director.paused, cluster };
+  return { phase, ref: director.ref, paused: director.paused, cluster, concurrent };
 }

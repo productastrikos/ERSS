@@ -23,9 +23,9 @@ import { useInsight } from './useInsight';
 import { CallLogCard } from './CallLogCard';
 
 const CLASS_LABEL: Record<string, string> = {
-  transported: 'Transported', treated_on_scene: 'Treated on scene', refused_care: 'Refused care',
-  non_actionable: 'Non-actionable (false alarm, duplicate, cancelled)', non_emergency: 'Non-emergency',
-  in_progress: 'In progress',
+  transported: 'outcome.transported', treated_on_scene: 'asg.state.resolved_on_scene', refused_care: 'outcome.refused',
+  non_actionable: 'insights.callcentre.class.nonActionable', non_emergency: 'kind.non_emergency',
+  in_progress: 'detection.inProgress',
 };
 /** The complaints list is chief-complaint free text, falling back to the kind key when a
  *  call has none recorded — translate only the latter, so free text never round-trips
@@ -45,8 +45,8 @@ function callCentreFindings(r: CallCentreResult): Finding[] {
       id: 'channel-mix',
       tone: appShare < 20 ? 'warning' : 'success',
       icon: Smartphone,
-      headline: `Only ${Math.round(appShare)}% of calls arrive through the app.`,
-      detail: 'Voice calls need the location established by interrogation; app calls carry exact coordinates.',
+      headline: t('insights.callcentre.f.appShare', { pct: Math.round(appShare) }),
+      detail: t('insights.callcentre.f.appShareDetail'),
     });
   }
 
@@ -61,11 +61,11 @@ function callCentreFindings(r: CallCentreResult): Finding[] {
       tone: deadPct >= 10 ? 'warning' : deadPct < 1 ? 'success' : 'info',
       icon: PhoneOff,
       headline: deadPct < 1
-        ? `Only ${count(dead)} of ${count(total)} calls ended with no patient to treat.`
-        : `${pct(deadPct)} of calls ended with no patient to treat.`,
+        ? t('insights.callcentre.f.deadFew', { n: count(dead), total: count(total) })
+        : t('insights.callcentre.f.deadPct', { pct: pct(deadPct) }),
       detail: deadPct < 1
-        ? 'False alarms, duplicates and cancellations are under 1% of the call-taker load.'
-        : `${count(dead)} false alarms, duplicates and cancellations still occupied a call-taker.`,
+        ? t('insights.callcentre.f.deadFewDetail')
+        : t('insights.callcentre.f.deadDetail', { n: count(dead) }),
     });
   }
 
@@ -76,8 +76,8 @@ function callCentreFindings(r: CallCentreResult): Finding[] {
       id: 'handling-tail',
       tone: r.totals.callHandlingP90Sec > 180 ? 'warning' : 'info',
       icon: Clock,
-      headline: `The slowest tenth of calls take ${duration(r.totals.callHandlingP90Sec)} to triage.`,
-      detail: `${duration(tail)} longer than the median — every second here is before an ambulance moves.`,
+      headline: t('insights.callcentre.f.tail', { time: duration(r.totals.callHandlingP90Sec) }),
+      detail: t('insights.callcentre.f.tailDetail', { time: duration(tail) }),
     });
   }
 
@@ -87,8 +87,8 @@ function callCentreFindings(r: CallCentreResult): Finding[] {
       id: 'intake-peak',
       tone: 'info',
       icon: Filter,
-      headline: `Intake peaks at ${String(peak.hour).padStart(2, '0')}:00 with ${count(peak.calls)} calls.`,
-      detail: `${count(peak.urgent)} of them P1 or P2 — the hour that decides call-taker rostering.`,
+      headline: t('insights.callcentre.f.peak', { hour: String(peak.hour).padStart(2, '0'), n: count(peak.calls) }),
+      detail: t('insights.callcentre.f.peakDetail', { n: count(peak.urgent) }),
     });
   }
 
@@ -146,12 +146,12 @@ export function CallCentreTab() {
         return (
           <>
             <div className="insights__kpirow">
-              <Card><StatTile label={t('insights.callcentre.total')} value={count(r.totals.calls)} unit="calls" sub={`${count(r.totals.perDay)} calls a day`}
+              <Card><StatTile label={t('insights.callcentre.total')} value={count(r.totals.calls)} unit={t('insights.common.calls')} sub={t('insights.common.callsADay', { n: count(r.totals.perDay) })}
                 spark={r.daily.map((x) => x.calls)}
                 sparkForecast={f.predict ? r.forecastDaily.map((x) => x.calls) : undefined}
-                predicted={f.predict && r.forecastDaily[0] ? `${count(r.forecastDaily[0].calls)} calls` : undefined}
+                predicted={f.predict && r.forecastDaily[0] ? t('insights.common.nCalls', { n: count(r.forecastDaily[0].calls) }) : undefined}
                 predictedLabel={t('insights.callcentre.fullDay')} /></Card>
-              <Card><StatTile label={t('insights.callcentre.dispatched')} value={count(r.totals.dispatched)} unit="calls"
+              <Card><StatTile label={t('insights.callcentre.dispatched')} value={count(r.totals.dispatched)} unit={t('insights.common.calls')}
                 sub={r.totals.untriaged ? t('insights.callcentre.untriaged', { n: r.totals.untriaged }) : undefined} /></Card>
               <Card><StatTile label={t('insights.callcentre.handlingP50')} value={duration(r.totals.callHandlingP50Sec)} unit={durationUnit(r.totals.callHandlingP50Sec)} /></Card>
               <Card><StatTile label={t('insights.callcentre.peakHour')}
@@ -160,7 +160,7 @@ export function CallCentreTab() {
                 predictedLabel={t('chart.tomorrow')} /></Card>
             </div>
 
-            <AdvisoryStrip findings={callCentreFindings(r)} note="Computed from this page's own intake mix." />
+            <AdvisoryStrip findings={callCentreFindings(r)} note={t('insights.callcentre.note')} />
 
             <Card title={t('insights.callcentre.hourly')} subtitle={t('insights.callcentre.hourlySub')}
                   actions={<PredictionLegend interval={f.predict ? f.interval : 0} />}>
@@ -187,7 +187,7 @@ export function CallCentreTab() {
                          format={count} selected={f.source} onSelect={(v) => toggleValue(f, 'source', v)} />
               </Card>
               <Card title={t('insights.callcentre.classes')} subtitle={t('insights.callcentre.classesSub')}>
-                <BarList items={r.classes.map((c) => ({ label: CLASS_LABEL[c.bucket] ?? c.bucket, value: c.calls }))}
+                <BarList items={r.classes.map((c) => ({ label: CLASS_LABEL[c.bucket] ? t(CLASS_LABEL[c.bucket]) : c.bucket, value: c.calls }))}
                          format={count} tone="var(--series-3)" />
               </Card>
               <Card title={t('insights.callcentre.complaints')} subtitle={t('chart.clickToFilter')} className="pillar__span2">

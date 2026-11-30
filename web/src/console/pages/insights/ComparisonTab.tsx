@@ -35,8 +35,8 @@ function comparisonFindings(r: CompareResult, days: number): Finding[] {
       id: 'biggest-mover',
       tone: rising ? 'warning' : 'success',
       icon: rising ? TrendingUp : TrendingDown,
-      headline: `${kindLabel(top.key)} ${rising ? 'up' : 'down'} ${Math.abs(top.deltaPct as number)}% — the largest move.`,
-      detail: `${count(top.calls)} against ${count(top.priorCalls)} in the previous ${days} days.`,
+      headline: t(rising ? 'insights.compare.f.moverUp' : 'insights.compare.f.moverDown', { kind: kindLabel(top.key), pct: Math.abs(top.deltaPct as number) }),
+      detail: t('insights.compare.f.moverDetail', { n: count(top.calls), prior: count(top.priorCalls), days }),
     });
   }
 
@@ -49,9 +49,9 @@ function comparisonFindings(r: CompareResult, days: number): Finding[] {
       id: 'zone-surge',
       tone: 'warning',
       icon: MapPin,
-      headline: `${hottest.key} is up ${hottest.deltaPct}% on the prior window.`,
-      detail: `${count(hottest.calls)} calls, median response ${duration(hottest.p50Sec)}.`,
-      action: { label: 'Search this area', run: () => navigate('/insights/radial') },
+      headline: t('insights.compare.f.zoneUp', { zone: hottest.key, pct: hottest.deltaPct as number }),
+      detail: t('insights.compare.f.zoneDetail', { n: count(hottest.calls), time: duration(hottest.p50Sec) }),
+      action: { label: t('insights.compare.f.searchArea'), run: () => navigate('/insights/radial') },
     });
   }
 
@@ -61,9 +61,9 @@ function comparisonFindings(r: CompareResult, days: number): Finding[] {
       id: 'slower-on-less',
       tone: 'critical',
       icon: Timer,
-      headline: `Response slowed ${r.delta.p50Sec}s while demand fell ${Math.abs(r.delta.callsPct)}%.`,
-      detail: 'Fewer calls did not buy faster responses — the cause is unlikely to be workload.',
-      action: { label: 'Open performance', run: () => navigate('/insights/performance') },
+      headline: t('insights.compare.f.slower', { sec: r.delta.p50Sec, pct: Math.abs(r.delta.callsPct) }),
+      detail: t('insights.compare.f.slowerDetail'),
+      action: { label: t('insights.compare.f.openPerformance'), run: () => navigate('/insights/performance') },
     });
   }
 
@@ -119,30 +119,30 @@ export function ComparisonTab() {
       {r && (
         <>
           <div className="insights__kpirow">
-            <Card><StatTile label={t('insights.compare.calls')} value={count(r.current.calls)} unit="calls"
+            <Card><StatTile label={t('insights.compare.calls')} value={count(r.current.calls)} unit={t('insights.common.calls')}
               delta={`${r.delta.calls >= 0 ? '+' : ''}${count(r.delta.calls)} (${r.delta.callsPct != null ? `${r.delta.callsPct >= 0 ? '+' : ''}${r.delta.callsPct}%` : '—'})`}
-              sub={`was ${count(r.prior.calls)} calls`}
-              predicted={f.predict && r.next.calls ? `${count(r.next.calls.predicted)} calls` : undefined}
+              sub={t('insights.compare.wasCalls', { n: count(r.prior.calls) })}
+              predicted={f.predict && r.next.calls ? t('insights.common.nCalls', { n: count(r.next.calls.predicted) }) : undefined}
               predictedLabel={t('chart.nextWindow', { days })} /></Card>
             <Card><StatTile label={t('kpi.responseP50')} value={duration(r.current.p50Sec)} unit={durationUnit(r.current.p50Sec)}
-              delta={r.delta.p50Sec != null ? `${r.delta.p50Sec >= 0 ? '+' : ''}${r.delta.p50Sec} sec` : null}
+              delta={r.delta.p50Sec != null ? t('insights.compare.deltaSec', { n: `${r.delta.p50Sec >= 0 ? '+' : ''}${r.delta.p50Sec}` }) : null}
               deltaGood={r.delta.p50Sec != null ? r.delta.p50Sec <= 0 : null}
-              sub={`was ${duration(r.prior.p50Sec)} ${durationUnit(r.prior.p50Sec)}`}
+              sub={t('insights.compare.was', { value: `${duration(r.prior.p50Sec)} ${durationUnit(r.prior.p50Sec)}` })}
               predicted={f.predict && r.next.p50Sec ? duration(r.next.p50Sec.predicted) : undefined}
               predictedLabel={t('chart.nextWindow', { days })} /></Card>
-            <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.current.withinTargetPct)} unit="of responses"
-              delta={r.delta.withinTargetPp != null ? `${r.delta.withinTargetPp >= 0 ? '+' : ''}${r.delta.withinTargetPp}pt` : null}
+            <Card><StatTile label={t('kpi.withinTarget')} value={pct(r.current.withinTargetPct)} unit={t('insights.compare.ofResponses')}
+              delta={r.delta.withinTargetPp != null ? t('insights.compare.deltaPt', { n: `${r.delta.withinTargetPp >= 0 ? '+' : ''}${r.delta.withinTargetPp}` }) : null}
               deltaGood={r.delta.withinTargetPp != null ? r.delta.withinTargetPp >= 0 : null}
-              sub={`was ${pct(r.prior.withinTargetPct)}`}
+              sub={t('insights.compare.was', { value: pct(r.prior.withinTargetPct) })}
               predicted={f.predict && r.next.withinTargetPct ? pct(r.next.withinTargetPct.predicted) : undefined}
               predictedLabel={t('chart.nextWindow', { days })} /></Card>
-            <Card><StatTile label="P1 calls" value={count(r.current.p1)} unit="calls" sub={`was ${count(r.prior.p1)} calls`}
-              predicted={f.predict && r.next.p1 ? `${count(r.next.p1.predicted)} calls` : undefined}
+            <Card><StatTile label={t('insights.compare.p1Calls')} value={count(r.current.p1)} unit={t('insights.common.calls')} sub={t('insights.compare.wasCalls', { n: count(r.prior.p1) })}
+              predicted={f.predict && r.next.p1 ? t('insights.common.nCalls', { n: count(r.next.p1.predicted) }) : undefined}
               predictedLabel={t('chart.nextWindow', { days })} /></Card>
           </div>
 
           <AdvisoryStrip findings={comparisonFindings(r, days)}
-                         note={`This ${days}-day window against the one before it.`} />
+                         note={t('insights.compare.note', { days })} />
 
           <div className="pillar__grid">
             <Card title={t('insights.compare.callsTrend')} subtitle={t('insights.compare.threeWindows', { days })}
@@ -172,7 +172,7 @@ export function ComparisonTab() {
                 key: u.key, label: UNIT_KIND_LABEL[u.key] ?? u.key, value: u.calls,
                 predicted: f.predict ? u.predictedCalls : null,
                 changePct: f.predict ? u.predictedChangePct : null,
-                detail: `was ${count(u.priorCalls)} · ${duration(u.p50Sec)} median`,
+                detail: t('insights.compare.wasMedian', { n: count(u.priorCalls), time: duration(u.p50Sec) }),
               }))} format={count} showPredicted={f.predict}
                 selected={f.unitKind} onSelect={(v) => toggleValue(f, 'unitKind', v)} />
             </Card>

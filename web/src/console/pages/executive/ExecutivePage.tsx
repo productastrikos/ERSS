@@ -123,7 +123,7 @@ export function ExecutivePage() {
           marked live, because a fleet count has no historical window to be filtered by. */}
       {loading || !s?.performance ? <Skeleton height={90} /> : (
         <div className="pillar__kpirow">
-          <Card><StatTile label={t('exec.calls')} value={fmtCount(s.performance.totals.calls)} unit="calls"
+          <Card><StatTile label={t('exec.calls')} value={fmtCount(s.performance.totals.calls)} unit={t('exec.unit.calls')}
             sub={s.daily?.partialDay ? t('exec.todaySoFar', { n: fmtCount(s.daily.partialDay.calls) }) : undefined}
             spark={s.daily?.series.map((x) => x.calls)}
             sparkForecast={f.predict ? s.daily?.forecast.map((x) => x.calls) : undefined} /></Card>
@@ -131,10 +131,10 @@ export function ExecutivePage() {
             sub={s.performance.partialDay ? t('exec.todayRunning', { time: `${duration(s.performance.partialDay.p50Sec)} ${durationUnit(s.performance.partialDay.p50Sec)}` }) : undefined}
             predicted={f.predict && s.performance.forecast.p50Sec.at(-1) ? `${duration(s.performance.forecast.p50Sec.at(-1)!.p50Sec)} ${durationUnit(s.performance.forecast.p50Sec.at(-1)!.p50Sec)}` : undefined}
             predictedLabel={s.performance.forecast.p50Sec.at(-1) ? t('chart.by', { day: shortDay(s.performance.forecast.p50Sec.at(-1)!.day) }) : undefined} /></Card>
-          <Card><StatTile label={t('kpi.withinTarget')} value={pct(s.performance.totals.withinTargetPct)} unit="of responses"
+          <Card><StatTile label={t('kpi.withinTarget')} value={pct(s.performance.totals.withinTargetPct)} unit={t('exec.unit.ofResponses')}
             predicted={f.predict && s.performance.forecast.withinTargetPct.at(-1) ? pct(s.performance.forecast.withinTargetPct.at(-1)!.withinTargetPct) : undefined}
             predictedLabel={s.performance.forecast.withinTargetPct.at(-1) ? t('chart.by', { day: shortDay(s.performance.forecast.withinTargetPct.at(-1)!.day) }) : undefined} /></Card>
-          <Card><StatTile label={t('exec.unitsOnDuty')} value={fmtCount(s.kpi?.unitsOnDuty ?? 0)} unit={`of ${fmtCount(s.kpi?.unitsTotal ?? 0)} ambulances`} sub={t('exec.liveNow')} /></Card>
+          <Card><StatTile label={t('exec.unitsOnDuty')} value={fmtCount(s.kpi?.unitsOnDuty ?? 0)} unit={t('exec.unit.ofAmbulances', { n: fmtCount(s.kpi?.unitsTotal ?? 0) })} sub={t('exec.liveNow')} /></Card>
         </div>
       )}
 
@@ -166,8 +166,8 @@ export function ExecutivePage() {
         <Card title={t('exec.advisories')} subtitle={t('exec.advisoriesSub')}>
           {loading ? <Skeleton height={80} /> : (
             <div style={{ display: 'flex', gap: 'var(--sp-8)', alignItems: 'center' }}>
-              <StatTile label={t('exec.open')} value={fmtCount(openCount)} unit="advisories" />
-              {emergencyCount > 0 && <Chip tone="danger">{emergencyCount} emergency</Chip>}
+              <StatTile label={t('exec.open')} value={fmtCount(openCount)} unit={t('exec.unit.advisories')} />
+              {emergencyCount > 0 && <Chip tone="danger">{t('exec.emergencyN', { n: emergencyCount })}</Chip>}
             </div>
           )}
         </Card>
@@ -185,22 +185,22 @@ export function ExecutivePage() {
 
         <Card title={t('exec.coverage')} subtitle={t('exec.coverageSub')}>
           {loading ? <Skeleton height={80} /> : !s?.coverage?.value ? <EmptyState title={t('analytics.coverage.insufficient')} /> : (
-            <StatTile label={t('exec.currentVsAchievable')} value={pct(s.coverage.value.currentPct)} unit="of demand covered"
-                      sub={`gap ${decimal1(s.coverage.value.gapPp)}pp`} deltaGood={s.coverage.value.gapPp < 5} />
+            <StatTile label={t('exec.currentVsAchievable')} value={pct(s.coverage.value.currentPct)} unit={t('exec.unit.ofDemand')}
+                      sub={t('exec.gapPp', { n: decimal1(s.coverage.value.gapPp) })} deltaGood={s.coverage.value.gapPp < 5} />
           )}
         </Card>
 
         <Card title={t('exec.preempt')} subtitle={t('exec.preemptSub')}>
           {loading ? <Skeleton height={80} /> : !s?.preempt?.value ? <EmptyState title={t('analytics.preempt.none')} /> : (
-            <StatTile label={t('analytics.preempt.grantRate')} value={pct(s.preempt.value.grantPct)} unit="granted"
+            <StatTile label={t('analytics.preempt.grantRate')} value={pct(s.preempt.value.grantPct)} unit={t('exec.unit.granted')}
                       sub={t('exec.meanSaving', { n: Math.round(s.preempt.value.meanSavedSec) })} />
           )}
         </Card>
 
         <Card title={t('exec.demand')} subtitle={t('exec.demandSub')}>
           {loading ? <Skeleton height={80} /> : !s?.demand?.accuracy ? <EmptyState title={t('analytics.demand.noHistory')} /> : (
-            <StatTile label={t('analytics.demand.coverage')} value={pct(s.demand.accuracy.intervalCoveragePct)} unit="inside interval"
-                      sub={`MAE ${decimal1(s.demand.accuracy.mae)} calls/hr`} />
+            <StatTile label={t('analytics.demand.coverage')} value={pct(s.demand.accuracy.intervalCoveragePct)} unit={t('exec.unit.insideInterval')}
+                      sub={t('exec.mae', { n: decimal1(s.demand.accuracy.mae) })} />
           )}
         </Card>
       </div>

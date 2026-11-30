@@ -74,11 +74,12 @@ async function runAction(action: Action): Promise<boolean> {
 
 const LEVEL_ICON = { critical: CircleAlert, warning: AlertTriangle, info: Info } as const;
 
+/** Category → i18n key; resolved with t() at render time. */
 const CATEGORY_LABEL: Record<string, string> = {
-  p1: 'New life-threatening call', waiting: 'Waiting for an ambulance', offer: 'Offer not taken',
-  breach: 'Response target', arrival: 'Arrival', coverage: 'Coverage gap', hospital: 'Hospital load',
-  redispatch: 'Dispatcher needed',
-  duplicate: 'Same incident · second report', call: 'Incoming 999 call', forecast: 'AI advisory',
+  p1: 'alerts.cat.p1', waiting: 'alerts.cat.waiting', offer: 'alerts.cat.offer',
+  breach: 'alerts.cat.breach', arrival: 'alerts.cat.arrival', coverage: 'alerts.cat.coverage', hospital: 'alerts.cat.hospital',
+  redispatch: 'alerts.cat.redispatch',
+  duplicate: 'alerts.cat.duplicate', call: 'alerts.cat.call', forecast: 'alerts.cat.forecast',
 };
 const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall, open_advisory: TrendingUp } as const;
 
@@ -98,7 +99,7 @@ export function AlertBell() {
 
   return (
     <>
-      <Button variant="ghost" size="sm" iconOnly aria-label={sound ? 'Mute alert sound' : 'Turn alert sound on'}
+      <Button variant="ghost" size="sm" iconOnly aria-label={sound ? t('alerts.soundMute') : t('alerts.soundOn')}
         title={t('alerts.sound')} onClick={() => setAlertSound(!sound)}>
         {sound ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
       </Button>
@@ -183,7 +184,7 @@ function PopupCard({ alert }: { alert: AlertItem }) {
       <div className="alert-popup__stripe" aria-hidden />
       <Icon className="alert-popup__icon" aria-hidden />
       <div className="alert-popup__body">
-        <div className="alert-popup__eyebrow">{alert.priority ? `${alert.priority} · ` : ''}{CATEGORY_LABEL[alert.category] ?? alert.category.replace(/_/g, ' ')}</div>
+        <div className="alert-popup__eyebrow">{alert.priority ? `${alert.priority} · ` : ''}{CATEGORY_LABEL[alert.category] ? t(CATEGORY_LABEL[alert.category]) : alert.category.replace(/_/g, ' ')}</div>
         <div className="alert-popup__title">{alert.title}</div>
         {alert.body && <div className="alert-popup__text">{alert.body}</div>}
         <div className="alert-popup__actions">

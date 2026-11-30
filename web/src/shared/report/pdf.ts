@@ -8,6 +8,7 @@
  */
 
 import type { jsPDF as JsPdf } from 'jspdf';
+import { t, dateLocale } from '../../lib/i18n';
 import { docPalette, logoImage, mix, pdfFonts, rgb, type DocPalette } from './brand';
 import { vitalsChartPng } from './chart';
 import type { DocSection, ReportDoc, Tone } from './doc';
@@ -113,22 +114,22 @@ export async function renderPdf(doc: ReportDoc): Promise<Blob> {
       y += 2;
     },
     table: (s) => {
-      const t = s as Extract<DocSection, { kind: 'table' }>;
-      heading(t.title, 30);
-      if (!t.rows.length) { paragraph('No rows.', 9, pal.faint); y += 3; return; }
-      const total = t.columns.reduce((a, c) => a + (c.width ?? 1), 0);
-      table(t.columns.map((c) => c.label), t.rows.map((r) => t.columns.map((c) => (r[c.key] ?? '') as string | number)), {
-        columnStyles: Object.fromEntries(t.columns.map((c, i) => [i, { cellWidth: (CONTENT_W * (c.width ?? 1)) / total, halign: c.align ?? 'left' }])),
+      const tb = s as Extract<DocSection, { kind: 'table' }>;
+      heading(tb.title, 30);
+      if (!tb.rows.length) { paragraph(t('reports.file.noRows'), 9, pal.faint); y += 3; return; }
+      const total = tb.columns.reduce((a, c) => a + (c.width ?? 1), 0);
+      table(tb.columns.map((c) => c.label), tb.rows.map((r) => tb.columns.map((c) => (r[c.key] ?? '') as string | number)), {
+        columnStyles: Object.fromEntries(tb.columns.map((c, i) => [i, { cellWidth: (CONTENT_W * (c.width ?? 1)) / total, halign: c.align ?? 'left' }])),
         didParseCell: (d) => {
           if (d.section !== 'body') return;
-          const tone = t.tones?.[d.row.index];
+          const tone = tb.tones?.[d.row.index];
           if (tone && d.column.index === 0) {
             d.cell.styles.textColor = rgb(toneColour(tone));
             d.cell.styles.fontStyle = 'bold';
           }
         },
       });
-      if (t.note) { paragraph(t.note, 7.8, pal.faint); y += 1; }
+      if (tb.note) { paragraph(tb.note, 7.8, pal.faint); y += 1; }
       y += 2;
     },
     findings: (s) => {
@@ -237,15 +238,16 @@ function drawFoot(pdf: JsPdf, pal: DocPalette, doc: ReportDoc, page: number, pag
   pdf.setLineWidth(0.2);
   pdf.line(PAGE.m, y - 3.5, PAGE.w - PAGE.m, y - 3.5);
   font('body', 'bold', 7.2, pal.ink);
-  pdf.text('Dubai Corporation for Ambulance Services', PAGE.m, y);
+  const org = t('reports.file.org');
+  pdf.text(safe(org), PAGE.m, y);
   font('body', 'normal', 7.2, pal.muted);
-  pdf.text('  ·  Emergency Response Support System (ERSS)', PAGE.m + pdf.getTextWidth('Dubai Corporation for Ambulance Services ') - 1, y);
+  pdf.text(safe(`  ·  ${t('reports.file.system')}`), PAGE.m + pdf.getTextWidth(`${safe(org)} `) - 1, y);
   font('body', 'bold', 7.2, pal.muted);
-  pdf.text(`Page ${page} of ${pages}`, PAGE.w - PAGE.m, y, { align: 'right' });
-  const generated = new Date(doc.generatedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
+  pdf.text(safe(t('reports.file.pageOf', { page, pages })), PAGE.w - PAGE.m, y, { align: 'right' });
+  const generated = new Date(doc.generatedAt).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
   font('body', 'normal', 6.8, pal.faint);
-  pdf.text(safe(`${doc.ref ? `${doc.ref} · ` : ''}Generated ${generated} GST${doc.generatedBy ? ` by ${doc.generatedBy}` : ''}`), PAGE.m, y + 4);
-  const flags = [doc.confidential ? 'CONFIDENTIAL — PATIENT DATA' : null, doc.classification ? (/trial|simulat/i.test(doc.classification) ? 'TRIAL DATA' : doc.classification.toUpperCase()) : null].filter(Boolean).join('  ·  ');
+  pdf.text(safe(`${doc.ref ? `${doc.ref} · ` : ''}${doc.generatedBy ? t('reports.file.generatedBy', { time: generated, name: doc.generatedBy }) : t('reports.file.generated', { time: generated })}`), PAGE.m, y + 4);
+  const flags = [doc.confidential ? t('reports.file.confidentialPdf') : null, doc.classification ? (/trial|simulat/i.test(doc.classification) ? t('reports.file.trialData') : doc.classification.toUpperCase()) : null].filter(Boolean).join('  ·  ');
   if (flags) {
     font('body', 'black', 6.8, pal.bad);
     pdf.text(safe(flags), PAGE.w - PAGE.m, y + 4, { align: 'right' });

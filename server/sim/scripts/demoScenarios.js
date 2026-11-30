@@ -40,15 +40,174 @@
 
 /** @typedef {{ id: string, title: string, short: string, place: { name: string, lng: number, lat: number, detail: string }, cameraIds: string[], spec: object }} DemoScenario */
 
-const base = (s) => ({
-  type: s.type ?? 'rta_junction',
-  cameraIds: s.cameraIds,
-  place: { name: s.place.name, lng: s.place.lng, lat: s.place.lat, floor: null, roomName: null, buildingName: null, detail: s.place.detail },
-  evidence: s.evidence,
-  corroboration: s.corroboration,
-  verdict: s.verdict,
-  incident: { ...s.incident, lng: s.place.lng, lat: s.place.lat, detectedBy: s.cameraIds[0] },
+import { buildingFor } from '../../data/reference/cameras.js';
+
+const base = (s) => {
+  const building = s.place.building ? buildingFor(s.place.building, s.place.roomId) : null;
+  const room = building?.rooms.find((r) => r.id === s.place.roomId) ?? null;
+  return {
+    type: s.type ?? 'rta_junction',
+    cameraIds: s.cameraIds,
+    place: {
+      name: s.place.name, lng: s.place.lng, lat: s.place.lat, detail: s.place.detail,
+      floor: room?.floor ?? null, roomName: room?.name ?? null, buildingName: building?.name ?? null,
+      ...(building ? { building } : {}),
+    },
+    evidence: s.evidence,
+    corroboration: s.corroboration,
+    verdict: s.verdict,
+    hold: s.hold ?? null,
+    stageMs: s.stageMs ?? null,
+    incident: { ...s.incident, lng: s.place.lng, lat: s.place.lat, detectedBy: s.cameraIds[0] },
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  A PERSON DOWN — a mall, a home, a park
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The same detection as the road, from cameras that are not the RTA's, with one stage more:
+// the person must stay down and STILL for ten seconds (`hold.stillSec`) before anything is
+// raised. Each clip is ~8 s — walking, hand to chest, down, still — and the console plays it
+// once and holds the last frame, so the stillness the engine is counting is the stillness the
+// room is watching. `stageMs.sensor` is when, in the clip, the person reaches the floor: the
+// count starts there.
+
+/**
+ * Ten seconds down and not moving. `downAtSec` is when, in that scenario's 10 s clip, the
+ * person reaches the floor (web/public/media): the sensor stage is held until then, so the
+ * "No movement" count starts as the room sees them land.
+ */
+const holdAt = (downAtSec) => ({
+  hold: { stillSec: 10, clipSec: 10, downAtSec },
+  stageMs: { sensor: Math.round(downAtSec * 1000), validate: 2600, confirm: 2400, alert: 1600 },
 });
+
+const MALL = {
+  type: 'person_down_mall',
+  place: {
+    // The north-east corner, by Gate 3: the Mirdif crew's road in is 0.7 km and two turns.
+    // The middle of the mall snapped to the service road on the far side — a 3.3 km loop.
+    name: 'City Centre Mirdif — Level 1 concourse', lng: 55.41050, lat: 25.21850,
+    detail: 'Adult down on the concourse floor · not moving · nobody with them',
+    building: 'CCM', roomId: 'CCM-L1-CONC',
+  },
+  cameraIds: ['CCM-L1-CAM-14'],
+  ...holdAt(6),
+  evidence: [
+    { label: 'Location', value: 'City Centre Mirdif · Level 1 · east concourse', anomalous: false },
+    { label: 'Before the fall', value: 'Stopped walking · hand held to the chest 2 s', anomalous: true },
+    { label: 'Posture', value: 'Standing → slumped on the floor in 2 s', anomalous: true },
+    { label: 'Person', value: 'Adult, est. 50–60 y', anomalous: false },
+    { label: 'Movement since', value: 'None for 10 s', anomalous: true, stage: 'still' },
+    { label: 'People within 5 m', value: '0 — nobody attending', anomalous: true, stage: 'still' },
+    { label: 'Calls received', value: '0', anomalous: false },
+  ],
+  corroboration: [
+    { source: 'Mall CCTV AI · CCM-L1-CAM-14', result: 'Person down, no movement after the fall' },
+    { source: 'Mall people-counting', result: 'Normal footfall on L1 — not a crowd, not a fight' },
+    { source: 'Mall security control', result: 'Alarm acknowledged · no patrol within 60 m' },
+    { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
+  ],
+  verdict: {
+    label: 'Person collapsed — possible cardiac', severity: 'HIGH', confidence: 0.91,
+    ruledOut: [
+      { label: 'Sat down to rest', answer: false },
+      { label: 'Got up again', answer: false },
+      { label: 'Hand to chest first', answer: true },
+      { label: 'Sudden descent', answer: true },
+      { label: 'No movement 10 s', answer: true },
+    ],
+  },
+  incident: {
+    kind: 'cardiac', priority: 'P1', patientsCount: 1, floor: 1,
+    chiefComplaint: 'Adult collapsed on the mall concourse after holding his chest — not moving',
+    accessNote: 'Person collapsed — City Centre Mirdif, Level 1 east concourse · Gate 3 ambulance bay, service lift 2',
+  },
+};
+
+const HOME = {
+  type: 'person_down_home',
+  place: {
+    name: 'DSO Residence Block C — apt 704', lng: 55.38287, lat: 25.12170,
+    detail: 'Resident down in the living room · lives alone · not moving',
+    building: 'DSO-RC', roomId: 'DSO-RC-704-LIV',
+  },
+  cameraIds: ['HOME-TH-0704'],
+  ...holdAt(6),
+  evidence: [
+    { label: 'Location', value: 'Apt 704, floor 7 · living room', anomalous: false },
+    { label: 'Heat signatures', value: '1 person in the flat', anomalous: false },
+    { label: 'Before the fall', value: 'Stopped, hand to the chest, swayed', anomalous: true },
+    { label: 'Posture', value: 'Upright → on the floor in 1.6 s', anomalous: true },
+    { label: 'Movement since', value: 'None for 10 s', anomalous: true, stage: 'still' },
+    { label: 'Floor under the body', value: 'Warming — lying in one place', anomalous: true, stage: 'still' },
+    { label: 'Calls received', value: '0', anomalous: false },
+  ],
+  corroboration: [
+    { source: 'Thermal sensor AI · HOME-TH-0704', result: 'Fall, then no movement' },
+    { source: 'Bedroom sensor', result: 'Nobody else in the flat' },
+    { source: 'Door contact', result: 'Front door not opened in 2 h 10 min' },
+    { source: 'Home-care programme record', result: '74 y, lives alone · hypertension · on blood thinners' },
+  ],
+  verdict: {
+    label: 'Resident fallen at home, not getting up', severity: 'HIGH', confidence: 0.9,
+    ruledOut: [
+      { label: 'Lying on the sofa or bed', answer: false },
+      { label: 'Pet or heater', answer: false },
+      { label: 'Left the room', answer: false },
+      { label: 'Sudden descent', answer: true },
+      { label: 'No movement 10 s', answer: true },
+    ],
+  },
+  incident: {
+    kind: 'cardiac', priority: 'P1', patientsCount: 1, floor: 7, unitNo: '704',
+    chiefComplaint: 'Woman, 74, lives alone — collapsed after holding her chest, not moving. On blood thinners (head-injury risk)',
+    accessNote: 'Resident fallen — DSO Residence Block C, apt 704, floor 7 · building security opens the door (key safe)',
+  },
+};
+
+const PLAZA = {
+  type: 'person_down_public',
+  place: {
+    // Mohammed Bin Rashid Blvd, north side of the Burj plaza: Downtown Station's crew (Medic 17)
+    // is 0.7 km and under two minutes by road.
+    name: 'Downtown Dubai — Boulevard plaza', lng: 55.27600, lat: 25.19900,
+    detail: 'Man down on the plaza · not moving · people gathering around him',
+  },
+  cameraIds: ['DTD-CAM-07'],
+  ...holdAt(6.5),
+  evidence: [
+    { label: 'Location', value: 'Downtown Dubai · Boulevard plaza, facing the Burj Khalifa', anomalous: false },
+    { label: 'Before the fall', value: 'Slowed, stopped, hand flat on the chest, unsteady', anomalous: true },
+    { label: 'Posture', value: 'Standing → knees → lying on the pavement in 2 s', anomalous: true },
+    { label: 'Crowd', value: 'Dense pedestrian flow — 60+ people in view', anomalous: false },
+    { label: 'Movement since', value: 'None for 10 s', anomalous: true, stage: 'still' },
+    { label: 'People around him', value: '7 stopped within 3 m — crowd opening into a circle', anomalous: true, stage: 'still' },
+    { label: 'Calls received', value: '0', anomalous: false },
+  ],
+  corroboration: [
+    { source: 'Plaza CCTV AI · DTD-CAM-07', result: 'Person down, no movement after the fall' },
+    { source: 'Crowd analytics', result: 'Walkers converging on one point — not a queue, not an event' },
+    { source: 'Weather feed', result: '31 °C, humidity 58% — heat considered' },
+    { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
+  ],
+  verdict: {
+    label: 'Person collapsed in a crowd — possible cardiac', severity: 'HIGH', confidence: 0.9,
+    ruledOut: [
+      { label: 'Sitting or resting', answer: false },
+      { label: 'Got up again', answer: false },
+      { label: 'Street performance', answer: false },
+      { label: 'Sudden descent', answer: true },
+      { label: 'No movement 10 s', answer: true },
+    ],
+  },
+  incident: {
+    kind: 'cardiac', priority: 'P1', patientsCount: 1,
+    chiefComplaint: 'Man collapsed on the Downtown plaza after holding his chest — not moving, bystanders around him',
+    accessNote: 'Person collapsed — Downtown Dubai, Boulevard plaza · Mohammed Bin Rashid Blvd, north side',
+  },
+};
 
 /** @type {DemoScenario[]} */
 export const DEMO_SCENARIOS = [
@@ -272,6 +431,32 @@ export const DEMO_SCENARIOS = [
     place: { name: 'Algeria St — Mirdif', lng: 55.42418, lat: 25.22569, detail: 'A passer-by phones 999 · no camera involved' },
     cameraIds: [],
     call: { script: 'collapse_bystander' },
+  },
+
+  // 6 — A MALL. Mall security's own camera; nobody has called.
+  { id: 'DEMO-6', title: 'Mall CCTV · shopper collapses · City Centre Mirdif', short: 'P1 collapse · mall · Mirdif', ...MALL },
+
+  // 7 — A HOME. A home-care programme's thermal sensor: heat, not a picture.
+  { id: 'DEMO-7', title: 'Home thermal sensor · resident collapses · DSO', short: 'P1 fall at home · DSO', ...HOME },
+
+  // 8 — TWO REPORTS, ONE PERSON. A plaza camera under the Burj Khalifa raises it; someone in
+  // the crowd that gathers phones 999 once the incident is open, and the AI call-taker links the
+  // call (engines/secondReport.js). Answered by the Downtown crew (config/poc.js, Medic 17).
+  {
+    id: 'DEMO-8', title: 'Plaza CCTV + 999 caller · same person · Downtown Dubai', short: 'P1 collapse · two reports · Downtown',
+    ...PLAZA, callIn: { afterSec: 12, script: 'plaza_collapse_witness' },
+  },
+
+  // 9 — TWO EMERGENCIES AT ONCE, 11 km apart and unrelated: the mall, then eight seconds
+  // later the flat. Not one event (engines/cluster.js does not link them — too far apart), so
+  // two incidents, two crews from two stations, no ambulance offered to both.
+  {
+    id: 'DEMO-9',
+    title: 'Two at once · mall collapse + fall at home',
+    short: '2 × P1 · Mirdif + DSO',
+    place: { name: 'City Centre Mirdif and DSO Residence Block C', lng: 55.39539, lat: 25.16880, detail: 'Two unrelated emergencies, 11 km apart' },
+    cameraIds: ['CCM-L1-CAM-14', 'HOME-TH-0704'],
+    group: [{ delaySec: 0, ...MALL }, { delaySec: 8, ...HOME }],
   },
 ];
 

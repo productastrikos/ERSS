@@ -70,7 +70,7 @@ export function RankingPage() {
       .then(([now, was]) => {
         if (!cancelled) setResult({ request, data: now as unknown as RankingResult, prior: was as unknown as RankingResult | null, error: null });
       })
-      .catch((e: { message?: string }) => { if (!cancelled) setResult({ request, data: null, prior: null, error: e.message ?? 'Failed to load ranking' }); });
+      .catch((e: { message?: string }) => { if (!cancelled) setResult({ request, data: null, prior: null, error: e.message ?? t('ranking.loadFailed') }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
@@ -111,7 +111,7 @@ export function RankingPage() {
       setRebaselineError(null);
     } catch (e) {
       setRebaseline(null);
-      setRebaselineError((e as Error).message ?? 'Re-baseline failed');
+      setRebaselineError((e as Error).message ?? t('ranking.rebaselineFailed'));
     }
   }
 
@@ -119,8 +119,8 @@ export function RankingPage() {
     <div className={`pillar${stale ? ' is-stale' : ''}`}>
       <div className="pillar__head">
         <h1 className="pillar__title"><Trophy aria-hidden /> {t('ranking.title')}</h1>
-        <Segmented value={level} onChange={setLevel} ariaLabel="Zone level"
-          options={[{ value: 'sector', label: 'Sector' }, { value: 'community', label: 'Community' }, { value: 'beat', label: 'Beat' }]} />
+        <Segmented value={level} onChange={setLevel} ariaLabel={t('ranking.zoneLevel')}
+          options={[{ value: 'sector', label: t('filter.sector') }, { value: 'community', label: t('filter.community') }, { value: 'beat', label: t('ranking.level.beat') }]} />
       </div>
       <p className="pillar__sub">{t('ranking.sub', { days })}</p>
 
@@ -144,7 +144,7 @@ export function RankingPage() {
                     value: z.composite ?? 0,
                     predicted: f.predict ? p.predicted : null,
                     changePct: f.predict ? p.changePct : null,
-                    detail: `${z.class} · n=${z.sampleN}${priorByZone.has(z.zoneId) ? ` · was ${decimal1(priorByZone.get(z.zoneId)!.composite)}` : ''}`,
+                    detail: `${z.class} · n=${z.sampleN}${priorByZone.has(z.zoneId) ? ` · ${t('ranking.was', { n: decimal1(priorByZone.get(z.zoneId)!.composite) })}` : ''}`,
                   };
                 })}
                 format={(v) => decimal1(v)}
@@ -168,9 +168,9 @@ export function RankingPage() {
             <table className="pillar__table">
               <thead>
                 <tr>
-                  <th>#</th><th>Zone</th><th>Class</th><th>Score</th>
+                  <th>#</th><th>{t('ranking.col.zone')}</th><th>{t('ranking.col.class')}</th><th>{t('dispatch.score')}</th>
                   {f.predict && <th>{t('ranking.projected')}</th>}
-                  <th>Trend</th><th>n</th>
+                  <th>{t('ranking.col.trend')}</th><th>n</th>
                 </tr>
               </thead>
               <tbody>
@@ -219,7 +219,7 @@ export function RankingPage() {
         <Card title={t('ranking.rebaseline')} subtitle={t('ranking.rebaselineSub')}>
           {ranked.length === 0 ? <EmptyState title={t('ranking.pickZone')} /> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-10)' }}>
-              <div>Zone: <strong>{ranked.find((z) => z.zoneId === rebaselineZone)?.zoneName ?? t('ranking.clickRow')}</strong></div>
+              <div>{t('ranking.zoneLabel')} <strong>{ranked.find((z) => z.zoneId === rebaselineZone)?.zoneName ?? t('ranking.clickRow')}</strong></div>
               <label className="pillar__slider">
                 {t('ranking.availability')} <span className="mono">{availPreview}%</span>
                 <input type="range" min={30} max={100} value={availPreview} onChange={(e) => setAvailPreview(+e.target.value)} />
@@ -227,9 +227,9 @@ export function RankingPage() {
               <Button variant="primary" size="sm" disabled={!rebaselineZone} onClick={() => void runRebaseline()}>{t('ranking.preview')}</Button>
               {rebaseline && (
                 <div className="pillar__result">
-                  <Chip tone="neutral">before {decimal1(rebaseline.before)}</Chip>
+                  <Chip tone="neutral">{t('ranking.before', { n: decimal1(rebaseline.before) })}</Chip>
                   <Chip tone={((rebaseline.delta ?? 0) >= 0) ? 'success' : 'danger'}>
-                    after {decimal1(rebaseline.after)} ({(rebaseline.delta ?? 0) >= 0 ? '+' : ''}{decimal1(rebaseline.delta)})
+                    {t('ranking.after', { n: decimal1(rebaseline.after), delta: `${(rebaseline.delta ?? 0) >= 0 ? '+' : ''}${decimal1(rebaseline.delta)}` })}
                   </Chip>
                 </div>
               )}
