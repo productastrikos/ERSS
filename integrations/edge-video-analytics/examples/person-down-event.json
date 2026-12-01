@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "0.1",
+  "eventId": "edge01-cam01-20261201T063712Z-0001",
+  "deviceId": "edge-01",
+  "cameraId": "cam-01",
+  "type": "person_down",
+  "test": true,
+  "fallAt": "2026-12-01T10:37:02.400+04:00",
+  "detectedAt": "2026-12-01T10:37:12.700+04:00",
+  "stillSec": 10.3,
+  "confidence": 0.93,
+  "rule": { "stillThresholdSec": 10 },
+  "people": { "inView": 1, "within5m": 0 },
+  "posture": { "before": "standing", "after": "lying", "descentMs": 1600 },
+  "model": { "name": "pose-fall", "version": "1.4.2" },
+  "evidence": [
+    { "label": "Posture", "value": "Standing → lying in 1.6 s", "anomalous": true },
+    { "label": "Movement since", "value": "None for 10.3 s", "anomalous": true },
+    { "label": "People within 5 m", "value": "0 — nobody attending", "anomalous": true }
+  ],
+  "snapshot": {
+    "mime": "image/jpeg",
+    "capturedAt": "2026-12-01T10:37:12.600+04:00",
+    "dataBase64": "<BASE64 OF A JPEG, AT MOST 200 KB>"
+  },
+  "clip": {
+    "willFollow": true,
+    "startAt": "2026-12-01T10:36:54.400+04:00",
+    "endAt": "2026-12-01T10:37:14.700+04:00",
+    "codec": "h264"
+  }
+}

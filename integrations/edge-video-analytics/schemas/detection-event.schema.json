@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/productastrikos/ERSS/integrations/edge-video-analytics/schemas/detection-event.schema.json",
+  "title": "ERSS edge detection event — contract v0.1 (DRAFT)",
+  "description": "Body of POST /api/ingest/detections. Unknown fields are ignored. Place, kind and priority are never accepted from the edge.",
+  "type": "object",
+  "required": ["eventId", "deviceId", "cameraId", "type", "fallAt", "detectedAt", "stillSec", "confidence"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "0.1" },
+    "eventId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{8,64}$",
+      "description": "Unique per physical event. Reuse the same value on every retry."
+    },
+    "deviceId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "As registered in ERSS; must match the API key." },
+    "cameraId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "As registered in ERSS." },
+    "type": { "type": "string", "enum": ["person_down"] },
+    "test": { "type": "boolean", "description": "true for rehearsals; the incident is tagged as test data." },
+    "fallAt": { "type": "string", "format": "date-time", "description": "When the person reached the floor." },
+    "detectedAt": { "type": "string", "format": "date-time", "description": "When the stillness threshold was met." },
+    "stillSec": { "type": "number", "minimum": 0, "maximum": 3600, "description": "Seconds with no movement at detectedAt." },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "rule": {
+      "type": "object",
+      "properties": { "stillThresholdSec": { "type": "number", "minimum": 0 } }
+    },
+    "people": {
+      "type": "object",
+      "properties": {
+        "inView": { "type": "integer", "minimum": 0 },
+        "within5m": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "posture": {
+      "type": "object",
+      "properties": {
+        "before": { "type": "string", "maxLength": 40 },
+        "after": { "type": "string", "maxLength": 40 },
+        "descentMs": { "type": "number", "minimum": 0 }
+      }
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "version": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["label", "value"],
+        "properties": {
+          "label": { "type": "string", "maxLength": 60 },
+          "value": { "type": "string", "maxLength": 200 },
+          "anomalous": { "type": "boolean" }
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["mime", "dataBase64"],
+      "properties": {
+        "mime": { "type": "string", "enum": ["image/jpeg"] },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "dataBase64": { "type": "string", "description": "Base64 of a JPEG, at most 200 KB once decoded." }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "properties": {
+        "willFollow": { "type": "boolean" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "endAt": { "type": "string", "format": "date-time" },
+        "codec": { "type": "string", "enum": ["h264"] }
+      }
+    }
+  }
+}
