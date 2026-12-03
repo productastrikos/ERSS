@@ -24,12 +24,19 @@ const BACKEND_PORT = 4327;
 module.exports = {
   apps: [
     {
-      // `serve` (npm i -g serve) with -s: every unknown path returns index.html, which is
-      // what makes /dashboard and /app survive a refresh — the SPA owns its routing
+      // pm2's BUILT-IN static server: pm2 treats `script: 'serve'` as its own serve, NOT the
+      // npm `serve` package, and configures it only through PM2_SERVE_* — CLI-style args
+      // (`./dist -s -p 3327`) are misread as a host name and the process crash-loops with
+      // "getaddrinfo ENOTFOUND -p". SPA mode returns index.html for every unknown path,
+      // which is what makes /dashboard and /app survive a refresh — the SPA owns its routing
       // (web/src/lib/router.ts) and nginx must not answer 404 for a client-side path.
       name: `erss_${FRONTEND_PORT}`,
       script: 'serve',
-      args: `./dist -s -p ${FRONTEND_PORT}`,
+      env: {
+        PM2_SERVE_PATH: join(ROOT, 'web', 'dist'),
+        PM2_SERVE_PORT: String(FRONTEND_PORT),
+        PM2_SERVE_SPA: 'true',
+      },
       cwd: join(ROOT, 'web'),
       autorestart: true,
       max_restarts: 10,
