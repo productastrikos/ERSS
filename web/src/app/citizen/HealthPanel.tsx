@@ -2,7 +2,8 @@ import { Bluetooth, ChevronRight, Heart, Smartphone, Waves } from 'lucide-react'
 import { t } from '../../lib/i18n';
 import { Button, Card, Chip, Field, Segmented, SimulatedChip } from '../../shared/ui';
 import {
-  concernShort, formatValue, hasBluetooth, hasPhoneHealth, type Finding, type Reading, type Rules, type SourceKind,
+  DEMO_MAX_BPM, DEMO_MIN_BPM, concernShort, formatValue, hasBluetooth, hasPhoneHealth,
+  type Finding, type Reading, type Rules, type SourceKind,
 } from './health';
 import type { HealthMonitor } from './useHealthMonitor';
 
@@ -80,6 +81,18 @@ export function HealthPanel({ monitor }: { monitor: HealthMonitor }) {
 
       {monitor.scenario && (
         <Card title={t('citizen.health.simulate')} subtitle={t('citizen.health.simulateSub')} actions={<SimulatedChip />}>
+          <div className="c-health__dial">
+            <span className="c-health__dialhead">
+              <span>{t('citizen.health.dialLabel')}</span>
+              <b>{monitor.demoBpm} BPM</b>
+            </span>
+            <input type="range" min={DEMO_MIN_BPM} max={DEMO_MAX_BPM} step={1} value={monitor.demoBpm}
+                   aria-label={t('citizen.health.dialLabel')}
+                   onChange={(e) => monitor.setDemoBpm?.(e.target.valueAsNumber)} />
+            <span className="c-health__dialhint" data-state={dialState(monitor.demoBpm, rules)}>
+              {dialHint(monitor.demoBpm, rules)}
+            </span>
+          </div>
           <div className="c-health__demo">
             <Button variant="danger" onClick={() => monitor.scenario?.('spike')}>{t('citizen.health.spike')}</Button>
             <Button variant="secondary" onClick={() => monitor.scenario?.('low_oxygen')}>{t('citizen.health.lowOxygen')}</Button>
@@ -148,6 +161,19 @@ export function HealthPanel({ monitor }: { monitor: HealthMonitor }) {
       </p>
     </>
   );
+}
+
+/** Where the dialled rate sits against the SOS limits — what the presenter says out loud. */
+function dialState(bpm: number, rules: Rules): 'high' | 'low' | 'ok' {
+  return bpm >= rules.highBpm ? 'high' : bpm <= rules.lowBpm ? 'low' : 'ok';
+}
+
+function dialHint(bpm: number, rules: Rules): string {
+  if (!rules.autoSos) return t('citizen.health.dialAutoOff');
+  const s = dialState(bpm, rules);
+  if (s === 'high') return t('citizen.health.dialAbove', { limit: rules.highBpm, sec: rules.sustainSec });
+  if (s === 'low') return t('citizen.health.dialLow', { limit: rules.lowBpm, sec: rules.sustainSec });
+  return t('citizen.health.dialBelow', { hi: rules.highBpm, lo: rules.lowBpm });
 }
 
 function clamp(v: number, lo: number, hi: number, fallback: number): number {

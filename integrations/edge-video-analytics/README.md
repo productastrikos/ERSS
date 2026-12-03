@@ -1,9 +1,11 @@
 # ERSS ⇄ Edge Video Analytics — Integration Pack
 
-> **Status: DRAFT v0.1 — a proposal for discussion.**
-> The ERSS endpoints described in this folder are **not built yet**. This pack exists so that
-> both teams agree on the contract *before* anything is built, and can keep talking to each
-> other in one place afterwards. Nothing here changes either system.
+> **Status: v0.3 — implemented on the ERSS side (branch `feature/ai-call-taker-and-foresight`).**
+> The endpoints in [02-INTEGRATION-CONTRACT.md](02-INTEGRATION-CONTRACT.md) now exist on the
+> ERSS server, with the v0.2 additions in its §10 (a `fall` phase before `person_down`, a 1 Hz
+> heartbeat with a preview frame, `people_down_changed`). For GITEX GLOBAL 2026 (8–11 Dec,
+> Dubai Exhibition Centre) the edge device is a **laptop at the stand** running its own fall
+> detection — see [CHANGELOG.md](CHANGELOG.md). A deployed edge box can follow the same contract.
 
 ## What this is about
 

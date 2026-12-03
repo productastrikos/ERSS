@@ -205,15 +205,23 @@ export async function recommendFor(inc, { excludeRefs = [], trafficDelays = null
  * log and the dispatch rationale both state the pairing rather than hiding it.
  */
 function pairWithCrewPhone(inc, recs) {
-  if (!poc.enabled || inc.source !== 'app_sos' || !recs?.length) return null;
+  if (!poc.enabled || !recs?.length) return null;
   const online = onlineCrewUnitRefs();
   if (!online.size) return null;
   const i = recs.findIndex((r) => online.has(r.unitRef));
   if (i < 0) return null;
   const pick = recs[i];
+  // The citizen's own SOS always pairs (the two phones in the room are each other's call).
+  // Every other demonstration incident pairs only when the crew phone's ambulance is close
+  // behind the engine's choice — config/poc.js pairMaxExtraSec — which every demonstration
+  // site is built for (sim/scripts/demoScenarios.js). Further than that, the engine decides.
+  const sos = inc.source === 'app_sos';
+  const extraSec = i > 0 && pick.arrivalSec != null && recs[0].arrivalSec != null ? pick.arrivalSec - recs[0].arrivalSec : 0;
+  if (!sos && extraSec > (poc.pairMaxExtraSec ?? 120)) return null;
+  const what = sos ? "the citizen's SOS" : 'this incident';
   const why = i === 0
     ? `Paired with the paramedic app: ${pick.callsign} is signed in on the crew phone — and is also the engine's first choice`
-    : `Paired with the paramedic app: ${pick.callsign} is signed in on the crew phone, so the citizen's SOS goes to them (the engine ranked them ${i + 1}; ${recs[0].callsign} was first)`;
+    : `Paired with the paramedic app: ${pick.callsign} is signed in on the crew phone, so ${what} goes to them (the engine ranked them ${i + 1}, ${Math.max(0, Math.round(extraSec))} s behind ${recs[0].callsign})`;
   const reordered = [pick, ...recs.slice(0, i), ...recs.slice(i + 1)]
     .map((r, k) => ({ ...r, rank: k + 1, ...(k === 0 ? { paired: true, pairedWhy: why } : {}) }));
   return { recommendations: reordered, note: why };

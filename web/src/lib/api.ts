@@ -18,7 +18,7 @@ import type {
   IncidentReport, ReportDraft, ReportRow, VitalsPack,
   AlmanacResult, MonthlyResult, DailyResult, CallTypesResult, RadialResult, CompareResult,
   CallCentreResult, PerformanceResult, EtaAccuracyResult, ReplayableItem, ReplayResult,
-  FilterOptions, Camera, Detection,
+  FilterOptions, Camera, Detection, EdgeDevice,
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
@@ -31,6 +31,9 @@ import { ensureServerText, localizeServerText } from './serverText';
 /** In dev, Vite proxies /api to the backend so the browser sees ONE origin — cookies
  *  and CORS then behave exactly as they do behind nginx in production. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
+
+/** A path the API hands out for the browser to load directly (a signed evidence clip). */
+export const apiUrl = (path: string | null | undefined): string | null => (path ? `${BASE}${path}` : null);
 
 /**
  * A fresh Idempotency-Key — one per user intent (one click), reused if that click is
@@ -186,6 +189,8 @@ export const api = {
   /** The camera estate the detection engine watches — drawn on the live map whether or
    *  not anything is happening on it. */
   cameras: () => get<Camera[]>('/api/cameras'),
+  /** Edge analytics devices and what they see right now (server services/edge.js). */
+  edgeDevices: () => get<EdgeDevice[]>('/api/edge/devices'),
 
   // ── Map layers (ported from the retired FastAPI) ──────────────────────────
   layers: {

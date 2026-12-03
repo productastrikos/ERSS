@@ -330,6 +330,14 @@
     border: 1px solid var(--app-danger);
     border-radius: var(--r-8);
     background: color-mix(in srgb, var(--app-danger) 12%, transparent);
+
+    /* The person got up before the stillness threshold: no incident, and that is good news. */
+    &.is-cancelled {
+      border-color: var(--app-success);
+      background: color-mix(in srgb, var(--app-success) 10%, transparent);
+
+      .detection__alert-tag { color: var(--app-success); }
+    }
   }
 
   &__alert-tag {

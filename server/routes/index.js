@@ -23,10 +23,14 @@ import liveRoutes from './live.js';
 import insightsRoutes from './insights.js';
 import reportRoutes from './reports.js';
 import eventRoutes from './events.js';
+import ingestRoutes from './ingest.js';
 
 export function registerRoutes(app) {
   app.use('/api/auth/uaepass', uaepassRoutes);
   app.use('/api/auth', authRoutes);
+  // First of the /api routers: edge devices authenticate with an API key, not a session, so
+  // nothing mounted at /api must get to them first (routes/ingest.js).
+  app.use('/api', ingestRoutes);          // /ingest/* (devices), /evidence/* (signed), /edge/devices
   app.use('/api', bootstrapRoutes);
   app.use('/api', referenceRoutes);
   app.use('/api/layers', layerRoutes);

@@ -83,6 +83,30 @@ export const env = {
     acr: str('UAEPASS_ACR', 'urn:safelayer:tws:policies:authentication:level:low'),
   },
 
+  /**
+   * Edge analytics devices — a camera's own AI pushing detections in (routes/ingest.js,
+   * integrations/edge-video-analytics). EDGE_DEVICES is `deviceId:apiKey` pairs, comma
+   * separated; each key is bound to its one device. Empty in development falls back to a
+   * single dev device (validateEnv says so); empty in production turns the ingest off.
+   * EVIDENCE_DIR holds the clips and snapshots the devices upload — keep it OUTSIDE the
+   * release folder so a redeploy does not move the evidence with the old code.
+   */
+  edge: {
+    devices: list('EDGE_DEVICES').map((pair) => {
+      const at = pair.indexOf(':');
+      return at > 0 ? { id: pair.slice(0, at).trim(), key: pair.slice(at + 1).trim() } : null;
+    }).filter((d) => d && d.id && d.key),
+    evidenceDir: str('EVIDENCE_DIR', ''),
+    /** How long a signed evidence link (a clip, a snapshot) stays valid. */
+    evidenceLinkHours: int('EVIDENCE_LINK_HOURS', 24),
+    /**
+     * An alert that waited longer than this on the device (it was offline — `delivery.queuedSec`)
+     * is a LATE REPORT: recorded and shown, but no ambulance is sent automatically for a fall
+     * that happened that long ago. A person decides.
+     */
+    lateAfterSec: int('EDGE_LATE_AFTER_SEC', 300),
+  },
+
   /** Extend seeded history to "now" at start-up, so today's figures are never empty. */
   historyCatchup: str('HISTORY_CATCHUP', 'on') !== 'off',
 
@@ -147,6 +171,17 @@ export function validateEnv(log = console) {
       env.auth.eidHashSalt = 'dev-only-eid-salt';
       warnings.push('EID_HASH_SALT not set — using a development default');
     }
+  }
+
+  if (!env.edge.devices.length) {
+    if (env.isProd) {
+      warnings.push('EDGE_DEVICES not set — edge analytics ingest (/api/ingest) is off');
+    } else {
+      env.edge.devices = [{ id: 'gitex-edge-01', key: 'dev-edge-key' }];
+      warnings.push('EDGE_DEVICES not set — using the development edge device gitex-edge-01 / dev-edge-key');
+    }
+  } else if (env.isProd && env.edge.devices.some((d) => d.key.length < 24)) {
+    problems.push('EDGE_DEVICES keys must be at least 24 characters in production');
   }
 
   if (env.isProd && env.corsOrigins.includes('*')) {

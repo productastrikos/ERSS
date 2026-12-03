@@ -6,3 +6,7 @@ node_modules/
 ENV TEMP/
 dist/
 *.log
+# Evidence uploaded by edge devices in development (server/services/evidence.js)
+var/
+# Local copies of server/.env taken before a redeploy — real secrets, never committed
+server/env_bck_*/

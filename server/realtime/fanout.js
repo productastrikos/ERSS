@@ -172,6 +172,12 @@ export function detection(payload) {
   emitTo(room.consoleFleet, 'detection:stage', payload);
 }
 
+/** An edge analytics device's live state (services/edge.js) — online, people in view and down,
+ *  a low-rate preview frame. Console-wide: the room watches the stand camera's counters. */
+export function edgeStatus(payload) {
+  emitTo(room.consoleFleet, 'edge:status', payload);
+}
+
 /** A 999 call the AI call-taker is on, line by line (services/callTaker.js) — the dashboard
  *  shows the conversation as it happens. Console-wide, like a detection. */
 export function callUpdate(payload) {

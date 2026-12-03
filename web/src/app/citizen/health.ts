@@ -170,21 +170,39 @@ type Emit = (r: Reading) => void;
 
 export type DemoScenario = 'normal' | 'spike' | 'low_oxygen';
 
-export interface DemoConnection extends Connection { setScenario(s: DemoScenario): void }
+export interface DemoConnection extends Connection {
+  setScenario(s: DemoScenario): void;
+  /** Aim the simulated heart at an exact rate — the presenter's dial. */
+  setBpm(bpm: number): void;
+}
 
-/** A resting heart that can be told to race or to desaturate, one reading a second. */
+export const DEMO_REST_BPM = 72;
+export const DEMO_SPIKE_BPM = 168;
+/** The range the presenter's dial covers: wide enough for the low-rate limit as well as the high one. */
+export const DEMO_MIN_BPM = 30;
+export const DEMO_MAX_BPM = 200;
+
+/** A resting heart that can be told to race, to desaturate or to settle on any rate,
+ *  one reading a second. */
 export function startDemo(emit: Emit): DemoConnection {
-  let scenario: DemoScenario = 'normal';
-  let bpm = 72;
+  let targetBpm = DEMO_REST_BPM;
+  let targetSpo2 = 98;
+  let bpm: number = DEMO_REST_BPM;
   let spo2 = 98;
   const id = window.setInterval(() => {
-    const targetBpm = scenario === 'spike' ? 168 : 72;
-    const targetSpo2 = scenario === 'low_oxygen' ? 85 : 98;
     bpm += (targetBpm - bpm) * 0.25 + (Math.random() - 0.5) * 3;
     spo2 += (targetSpo2 - spo2) * 0.3 + (Math.random() - 0.5) * 0.6;
     emit({ ts: Date.now(), bpm: Math.round(bpm), spo2: Math.round(Math.min(100, spo2)) });
   }, 1000);
-  return { name: t('citizen.health.demoSensor'), stop: () => window.clearInterval(id), setScenario: (s) => { scenario = s; } };
+  return {
+    name: t('citizen.health.demoSensor'),
+    stop: () => window.clearInterval(id),
+    setScenario: (s) => {
+      targetBpm = s === 'spike' ? DEMO_SPIKE_BPM : DEMO_REST_BPM;
+      targetSpo2 = s === 'low_oxygen' ? 85 : 98;
+    },
+    setBpm: (n) => { targetBpm = Math.min(DEMO_MAX_BPM, Math.max(DEMO_MIN_BPM, n)); },
+  };
 }
 
 // Web Bluetooth is not in TypeScript's DOM library; these are the parts used here.

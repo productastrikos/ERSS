@@ -1,6 +1,6 @@
 /**
  * Chrome both mobile surfaces share: the light/dark switch, the connection light, and the
- * Appearance setting on the More tab.
+ * Appearance and Language settings on the More tab.
  *
  * The app keeps its own theme, separate from the console's (lib/stores/theme.ts), and by
  * default follows the phone's light/dark setting. The connection light is there because both apps are LIVE
@@ -11,7 +11,7 @@
 import { Moon, Sun } from 'lucide-react';
 import { setThemePref, toggleTheme, useTheme, useThemePref, type ThemePref } from '../../lib/stores/theme';
 import { useSocketStatus } from '../../lib/socket';
-import { t } from '../../lib/i18n';
+import { availableLocales, LOCALE_LABELS, switchLocaleAndReload, t, useLocale, type Locale } from '../../lib/i18n';
 import { Segmented } from '../../shared/ui';
 
 /** The strip at the very top of every app screen: Dubai Ambulance at the start, the
@@ -47,6 +47,23 @@ export function LiveBadge() {
       <span className="m-live__dot" aria-hidden />
       {t(LIVE_TEXT[status])}
     </span>
+  );
+}
+
+/**
+ * The app's language — on the More tab (and the sign-in screen), never floating over the top of
+ * the screen: pinned to the corner, the picker sat on the Government of Dubai logo in the logo
+ * band. Picking one reloads with ?lang=, as the console's picker does (lib/i18n.ts).
+ */
+export function LanguageSetting() {
+  const current = useLocale();
+  return (
+    <div className="m-setting">
+      <span className="m-setting__label">{t('lang.label')}</span>
+      <Segmented<Locale> value={current} ariaLabel={t('lang.label')}
+        onChange={(l) => { if (l !== current) switchLocaleAndReload(l); }}
+        options={availableLocales.map((l) => ({ value: l, label: LOCALE_LABELS[l] }))} />
+    </div>
   );
 }
 

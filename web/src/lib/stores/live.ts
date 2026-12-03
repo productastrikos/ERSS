@@ -13,10 +13,10 @@ import { createStore, useStore } from './createStore';
 import { wirePartnerFeeds } from './partners';
 import { api, ApiError } from '../api';
 import { onResync, onSocket } from '../socket';
-import { speak, tone } from '../sound';
+import { announce, silence } from '../sound';
 import { routerStore } from '../router';
 import { openDetailAuto } from './detail';
-import type { AlertItem, Camera, Detection, FeedItem, LiveAssignments, LiveSummary, SimState } from '../types';
+import type { AlertItem, Camera, Detection, EdgeDevice, FeedItem, LiveAssignments, LiveSummary, SimState } from '../types';
 
 // ── Simulation ───────────────────────────────────────────────────────────────
 
@@ -198,7 +198,7 @@ const QUEUE_MAX = 3;
  * still listed in the bell and still sounds; the camera evidence is one click away.
  */
 const FOLLOWING_PAGES = new Set(['/dashboard', '/live']);
-const FOLLOWED_CATEGORIES = new Set(['p1', 'detection', 'major incident']);
+const FOLLOWED_CATEGORIES = new Set(['p1', 'detection', 'major incident', 'sos']);
 const followedHere = () => FOLLOWING_PAGES.has(routerStore.get().path);
 
 function receiveAlert(alert: AlertItem) {
@@ -209,6 +209,7 @@ function receiveAlert(alert: AlertItem) {
     const id = alert.actions.find((a) => a.kind === 'open_call')?.payload?.callId;
     if (id) openDetailAuto({ kind: 'call', ref: String(id) });
   }
+  if (alertStore.get().items.some((a) => a.id === alert.id)) return;   // a re-send on reconnect
   alertStore.update((s) => {
     if (s.items.some((a) => a.id === alert.id)) return {};
     const items = [alert, ...s.items].slice(0, 150);
@@ -218,9 +219,15 @@ function receiveAlert(alert: AlertItem) {
     const queue = alert.level === 'critical' ? [alert, ...s.queue] : [...s.queue, alert];
     return { items, unread: s.open ? 0 : s.unread + 1, queue: queue.slice(0, QUEUE_MAX) };
   });
-  if (alert.popup && alertStore.get().sound) {
-    tone(alert.level === 'critical' ? 'critical' : 'warning');
-    if (alert.level === 'critical') setTimeout(() => speak(alert.speech), 900);
+  // Every alert that interrupts the room is HEARD — its tone, then its sentence — critical and
+  // warning alike, whether or not this page shows it as a card (the dashboard follows P1s and
+  // detections on the map instead). Several at once are queued and said in turn (lib/sound.ts),
+  // never cut off by the next. Bell-only (info) alerts stay quiet.
+  if (alert.popup && alert.level !== 'info' && alertStore.get().sound) {
+    announce(alert.speech || alert.title, {
+      critical: alert.level === 'critical',
+      withTone: alert.level === 'critical' ? 'critical' : 'warning',
+    });
   }
 }
 
@@ -240,7 +247,7 @@ export function setAlertPanel(open: boolean): void {
 export function setAlertSound(on: boolean): void {
   alertStore.set({ sound: on });
   try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* a preference */ }
-  if (!on) try { window.speechSynthesis?.cancel(); } catch { /* optional */ }
+  if (!on) silence();
 }
 
 export const useAlerts = () => useStore(alertStore);
@@ -302,6 +309,36 @@ export async function loadCameras(): Promise<void> {
 
 export const useCameras = () => useStore(camerasStore, (s) => s.items);
 
+// ── Edge analytics devices ───────────────────────────────────────────────────
+//
+// A camera with its own AI (the GITEX stand laptop): online or not, people in view and down,
+// a preview frame about once a second. Pushed as `edge:status`, read once over REST so a
+// console opened mid-demonstration is right before the next heartbeat.
+
+export const edgeStore = createStore<{ items: EdgeDevice[] }>({ items: [] });
+
+export async function loadEdgeDevices(): Promise<void> {
+  try {
+    edgeStore.set({ items: await api.edgeDevices() });
+  } catch { /* no devices, or no permission: the badge stays hidden */ }
+}
+
+function receiveEdge(d: EdgeDevice) {
+  edgeStore.update((s) => ({ items: [d, ...s.items.filter((x) => x.deviceId !== d.deviceId)].sort((a, b) => a.deviceId.localeCompare(b.deviceId)) }));
+}
+
+export const useEdgeDevices = () => useStore(edgeStore, (s) => s.items);
+/** The live state of one camera on an edge device, and its device's latest preview frame. */
+export const useEdgeCamera = (cameraId: string | null | undefined) =>
+  useStore(edgeStore, (s) => {
+    if (!cameraId) return null;
+    for (const d of s.items) {
+      const cam = d.cameras.find((c) => c.cameraId === cameraId);
+      if (cam) return { device: d, camera: cam, preview: d.preview?.cameraId === cameraId ? d.preview : null };
+    }
+    return null;
+  });
+
 // ── Wiring ───────────────────────────────────────────────────────────────────
 
 let wired = false;
@@ -313,7 +350,8 @@ export function wireLiveFeeds(): void {
     onSocket('sim:state', (state) => simStore.set({ state }));
     onSocket('feed:item', pushFeed);
     onSocket('detection:stage', receiveDetection);
-    onResync(() => { void loadAlerts(); void loadSim(); void loadDetections(); });
+    onSocket('edge:status', receiveEdge);
+    onResync(() => { void loadAlerts(); void loadSim(); void loadDetections(); void loadEdgeDevices(); });
   }
   wirePartnerFeeds();
   // Loaded on every sign-in: a second user in the same tab must not inherit the first's bell.
@@ -322,6 +360,7 @@ export function wireLiveFeeds(): void {
   void loadSim();
   void loadDetections();
   void loadCameras();
+  void loadEdgeDevices();
 }
 
 /** The road ahead of every ambulance on a job, every 3 s while a live map is on screen

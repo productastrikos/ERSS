@@ -194,6 +194,41 @@
   &.is-phones { border-color: var(--app-accent-border); }
 }
 
+/* An edge device's camera (EdgeChip): the GITEX stand laptop. Same pill as the demo chip;
+   red the moment its AI sees somebody down. */
+.edgechip {
+  display: inline-flex; align-items: center; gap: var(--sp-8);
+  max-width: 460px;
+  padding: var(--sp-4) var(--sp-10);
+  border-radius: var(--r-pill);
+  background: var(--app-panel);
+  border: 1px solid var(--app-border-soft);
+  box-shadow: var(--app-shadow-sm), var(--app-edge-light);
+  font: inherit; font-size: 11.5px; font-weight: 600; color: var(--app-text-muted);
+  cursor: pointer; text-align: start;
+
+  > svg { width: 14px; height: 14px; color: var(--app-accent); flex-shrink: 0; }
+  &:hover { border-color: var(--app-accent-border); }
+  &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+
+  &__name { white-space: nowrap; color: var(--app-text); font-weight: 700; }
+  &__state {
+    display: inline-flex; align-items: center; gap: var(--sp-4); white-space: nowrap;
+    i { width: 7px; height: 7px; border-radius: 50%; background: var(--app-text-faint); }
+    &.is-on { color: var(--app-success); i { background: var(--app-success); } }
+  }
+  &__num { white-space: nowrap; b { color: var(--app-text); font-family: var(--font-mono); } }
+  &__sub { white-space: nowrap; font-family: var(--font-mono); font-size: 10.5px; color: var(--app-text-faint); }
+  &__queued { white-space: nowrap; color: var(--app-warning); font-weight: 700; }
+
+  &.is-offline { opacity: 0.75; }
+  &.is-down {
+    border-color: var(--app-danger);
+    > svg { color: var(--app-danger); }
+    .edgechip__num b { color: var(--app-danger); }
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════════
    The response rail
    ═══════════════════════════════════════════════════════════════════════════════ */

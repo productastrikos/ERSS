@@ -37,7 +37,7 @@ import { useHealthMonitor } from './useHealthMonitor';
 import { HealthPanel, VitalsStrip } from './HealthPanel';
 import { SosAlert } from './SosAlert';
 import { SosSlider } from './SosSlider';
-import { AppearanceSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
+import { AppearanceSetting, LanguageSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
 import { openReport } from '../../shared/report/store';
 import { ExportButton } from '../../shared/report/ExportButton';
 import { gstDateTime, vitalsDoc } from '../../shared/report/doc';
@@ -192,6 +192,7 @@ export function CitizenSurface() {
             <Card title={t('partner.tab.more')}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-12)' }}>
                 <AppearanceSetting />
+                <LanguageSetting />
                 <Button variant="secondary" size="lg" block onClick={() => void signOut()}>
                   {t('auth.signOut')}
                 </Button>

@@ -57,6 +57,7 @@ import { api } from '../../../lib/api';
 import { toast } from '../../../lib/stores/toast';
 import { CctvFeedWall, IncidentCctvPopup } from '../popups/IncidentCctvPopup';
 import { LiveCallCard } from './LiveCallCard';
+import { EdgeChip } from './EdgeChip';
 import { LiveDock } from './LiveDock';
 import { roadWatch } from './roadWatch';
 import { useLiveOps, type LiveOpsModel } from './useLiveOps';
@@ -77,6 +78,12 @@ export interface LiveOpsMapProps {
 
 /** A person-down feed nobody dispatched to is still not kept up past this. */
 const FEED_MAX_MS = 3 * 60_000;
+/** An edge device's evidence clip stays on the map this long after it arrives… */
+const EDGE_CLIP_MS = 45_000;
+/** …a clip that has not arrived is waited for this long from the detection… */
+const EDGE_CLIP_WAIT_MS = 75_000;
+/** …and "got up, no incident" is shown this long before the feed goes. */
+const EDGE_CANCELLED_MS = 10_000;
 
 export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRail = false, className = '' }: LiveOpsMapProps) {
   // The same live picture every other panel shows, from the first frame. A clean start is
@@ -251,6 +258,16 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
   // Oldest first, so two feeds keep their places as their stages update.
   const feeds = detections.slice().sort((a, b) => a.detectedAt.localeCompare(b.detectedAt)).filter((d) => {
     if (!d.cameras.length || dismissedCctv.has(d.id)) return false;
+    // An edge device's detection: its evidence clip arrives seconds AFTER the alert, often
+    // after the job is sent — so the feed stays until the clip has been watched (EDGE_CLIP_MS),
+    // and one that ended because the person got up says so briefly, then goes.
+    if (d.edge) {
+      if (d.cancelled) return now - Date.parse(d.cancelled.at) < EDGE_CANCELLED_MS;
+      if (now - Date.parse(d.detectedAt) > FEED_MAX_MS) return false;
+      if (!(d.incidentRef && sentFor.has(d.incidentRef))) return true;
+      const clipAt = d.edge.clip?.receivedAt ? Date.parse(d.edge.clip.receivedAt) : null;
+      return clipAt != null ? now - clipAt < EDGE_CLIP_MS : now - Date.parse(d.detectedAt) < EDGE_CLIP_WAIT_MS;
+    }
     if (d.hold) {
       return !(d.incidentRef && sentFor.has(d.incidentRef))
         && now - Date.parse(d.detectedAt) < FEED_MAX_MS;
@@ -291,6 +308,7 @@ export function LiveOpsMap({ variant = 'embedded', onExpand, onCollapse, hideRai
                         weighing={preview?.status === 'thinking'} candidates={preview?.candidates.length ?? 0}
                         cluster={director.cluster} />
           <DemoChip />
+          <EdgeChip map={() => mapRef.current?.map()} />
           {!docked && <LiveCallCard />}
         </div>
 

@@ -367,6 +367,21 @@
 
   &__legend { display: flex; justify-content: space-between; margin-top: var(--sp-6); font-size: 11px; color: var(--app-text-faint); }
 
+  &__dial {
+    display: flex; flex-direction: column; gap: var(--sp-6);
+    margin-bottom: var(--sp-12);
+    input[type='range'] { width: 100%; accent-color: var(--app-accent); }
+  }
+  &__dialhead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    font-size: 13px; color: var(--app-text-muted);
+    b { font-family: var(--font-display); font-size: 20px; color: var(--app-text); font-variant-numeric: tabular-nums; }
+  }
+  &__dialhint {
+    font-size: 12px; line-height: 1.4; color: var(--app-text-faint);
+    &[data-state='high'], &[data-state='low'] { color: var(--app-danger); }
+  }
+
   &__demo {
     display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8);
     .u-btn:last-child { grid-column: 1 / -1; }

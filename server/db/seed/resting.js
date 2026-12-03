@@ -22,6 +22,10 @@ import { nowMs } from '../../lib/clock.js';
 import { createRng } from './rng.js';
 import { inPocFleet, poc } from '../../config/poc.js';
 import { offset } from './geo.js';
+import { GITEX } from '../../data/reference/gitex.js';
+
+/** The event's standby crews (GITEX) — always available at their posts. */
+const EVENT_UNITS = new Set(GITEX.standby.map((s) => s.unitRef));
 import * as incidents from '../../repos/incidents.js';
 import * as fleet from '../../repos/fleet.js';
 import * as eta from '../../services/eta.js';
@@ -93,11 +97,15 @@ async function restFleet(rngSeed) {
     // sitting off duty is realistic; out of eight it is nearly half the fleet gone, and
     // the client agreed five to ten ambulances RUNNING, not on a shift rota.
     if (inPocFleet(u.ref)) status = roll < 0.80 ? 'available' : 'standby';
+    // The GITEX event crews ARE the standby: they wait at their posts on Exhibition Boulevard,
+    // never a random kilometre away, or the stand's ambulance arrives late (data/reference/gitex.js).
+    if (EVENT_UNITS.has(u.ref)) status = 'available';
 
     const home = { lng: u.lng, lat: u.lat };
-    const at = status === 'standby'
-      ? offset(home, rng.float(900, 1800), rng.float(0, 360))
-      : offset(home, rng.float(0, 90), rng.float(0, 360));
+    const at = EVENT_UNITS.has(u.ref) ? home   // the post is on the road (gitex.js); stay on it
+      : status === 'standby'
+        ? offset(home, rng.float(900, 1800), rng.float(0, 360))
+        : offset(home, rng.float(0, 90), rng.float(0, 360));
 
     updates.id.push(u.id);
     updates.status.push(status);

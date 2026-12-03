@@ -99,6 +99,23 @@ const placeOf = (s) => [s.building?.name, s.zoneName].filter(Boolean).join(', ')
 function wireReactive() {
   bus.on('incident:new', (s) => {
     if (s.isResting) return;
+    // An SOS from the citizen app — a press of the button, or a smartwatch's heart-rate alarm —
+    // is announced as what it is, whatever priority triage gave it: a P2 raised nothing at all
+    // before, so the watch demonstration reached the console in silence. It stands in for the
+    // P1 alert, so the room hears one announcement, not two.
+    if (s.source === 'app_sos') {
+      const watch = /watch/i.test(s.accessNote ?? '');
+      raise({
+        key: `sos:${s.ref}`, level: 'critical', category: 'sos', priority: s.priority,
+        title: `SOS ${watch ? 'from a smartwatch' : 'from the citizen app'} — ${kindLabel(s.kind)}, ${placeOf(s)}`,
+        body: s.accessNote ?? null,
+        incidentRef: s.ref, zoneRef: s.zoneRef, actions: [openAction(s.ref)],
+        speech: watch
+          ? `S O S. Smartwatch heart-rate alarm. ${kindLabel(s.kind)} in ${s.zoneName ?? 'Dubai'}.`
+          : `S O S from the citizen app. ${kindLabel(s.kind)} in ${s.zoneName ?? 'Dubai'}.`,
+      });
+      return;
+    }
     if (s.priority === 'P1') {
       raise({
         key: `p1:${s.ref}`, level: 'critical', category: 'p1', priority: 'P1',

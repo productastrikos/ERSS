@@ -610,7 +610,7 @@ export type OpeningState = 'idle' | 'running' | 'done' | 'failed';
 
 // ── Camera detection ─────────────────────────────────────────────────────────
 
-export type DetectionType = 'rta_junction' | 'vehicle_fire' | 'person_down_mall' | 'person_down_home' | 'person_down_public';
+export type DetectionType = 'rta_junction' | 'vehicle_fire' | 'person_down_mall' | 'person_down_home' | 'person_down_public' | 'person_down_event';
 /** `still` only for a person down: they must stay down and not move before anything is raised. */
 export type DetectionStage = 'sensor' | 'still' | 'validate' | 'confirm' | 'alert' | 'incident';
 
@@ -634,6 +634,8 @@ export interface Camera {
   analytics: string[];
   clipUrl: string;
   idleClipUrl: string;
+  /** A camera whose own AI pushes to ERSS: it has no clip, it has a device with a live preview. */
+  edgeDeviceId?: string | null;
 }
 
 export interface SopStep {
@@ -665,7 +667,7 @@ export interface Detection {
   /** When the current stage began. */
   stageAt?: string | null;
   /** A person down: how long they must stay still; the clip's length and when in it they reach the floor. */
-  hold?: { stillSec: number; clipSec: number; downAtSec: number } | null;
+  hold?: { stillSec: number; clipSec?: number; downAtSec?: number; external?: boolean } | null;
   detectedAt: string;
   cameras: Array<{
     id: string; name: string; kind: CameraKind; private?: boolean;
@@ -700,6 +702,66 @@ export interface Detection {
   incidentRef: string | null;
   alertId: string | null;
   error: string | null;
+  /** Pushed by an edge device's own AI (server routes/ingest.js), not scripted. */
+  edge?: EdgeDetection | null;
+  /** Ended without an incident: the person got up, or the device withdrew it. */
+  cancelled?: { at: string; reason: string } | null;
+}
+
+/** What an edge device reported about a detection it raised (contract v0.2). */
+export interface EdgeDetection {
+  deviceId: string;
+  eventId: string;
+  cameraId: string;
+  model: { name?: string; version?: string } | null;
+  people: { inView: number | null; down: number; within2m: number | null };
+  persons: Array<{ trackId?: number | string; state?: string; stillSec?: number; bbox?: [number, number, number, number] }>;
+  frame: { w: number; h: number } | null;
+  stillSec: number;
+  thresholdSec: number;
+  fallAt: string;
+  /** Signed, relative to the API — pass through apiUrl(). */
+  snapshotUrl: string | null;
+  clip: {
+    status: 'pending' | 'received' | 'none';
+    /** `quick`: the small clip a device on a slow link sends first; `full` replaces it. */
+    quality?: 'quick' | 'full';
+    url: string | null;
+    startAt: string | null;
+    endAt: string | null;
+    bytes: number | null;
+    receivedAt?: string;
+  };
+  recoveredAt: string | null;
+  notes: Array<{ at: string; type: string; text: string }>;
+  /** Sent from the device's "Send test alert" — a rehearsal. */
+  test?: boolean;
+  /** Waited on the device while it was offline — no automatic dispatch. */
+  late?: { queuedSec: number | null } | null;
+}
+
+/** An edge analytics device's live state (`edge:status`, GET /api/edge/devices). */
+export interface EdgeDevice {
+  deviceId: string;
+  online: boolean;
+  lastSeenAt: string | null;
+  uptimeSec: number | null;
+  model: { name?: string; version?: string; runtime?: string } | null;
+  /** The device's own view of its uplink and its send queue. */
+  link: { uplinkKBps?: number | null; rttMs?: number | null; queued?: number; oldestQueuedSec?: number | null; failed?: number } | null;
+  cameras: Array<{
+    cameraId: string;
+    name: string;
+    place: { name: string; detail?: string; lng: number; lat: number };
+    status: 'ok' | 'no_signal' | 'degraded' | 'offline';
+    fps: number | null;
+    frame: { w: number; h: number } | null;
+    peopleInView: number | null;
+    peopleDown: number | null;
+    persons: Array<{ trackId?: number | string; state?: string; down?: boolean; stillSec?: number }>;
+    activeEventId: string | null;
+  }>;
+  preview: { cameraId: string; capturedAt: string; dataUrl: string } | null;
 }
 
 export interface LiveAssignment {
@@ -1308,6 +1370,8 @@ export interface ServerEvents {
   'alert:new': AlertItem;
   'sim:state': SimState;
   'detection:stage': Detection;
+  /** An edge analytics device's live state, about once a second while it is online. */
+  'edge:status': EdgeDevice;
   /** A 999 call the AI call-taker is on, each time a line is said. */
   'call:update': CallRecord;
   'decision:update': DecisionPreview;

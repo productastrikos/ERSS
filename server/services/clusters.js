@@ -26,6 +26,10 @@ import { notFound } from '../lib/errors.js';
 import { jurisdiction } from '../config/jurisdiction.js';
 import { pocFleet } from '../config/poc.js';
 import { clusterIncidents } from '../engines/cluster.js';
+import { CAMERAS } from '../data/reference/cameras.js';
+
+/** Cameras whose own AI pushes to ERSS (cameras.js `edge`) — their incidents never cluster. */
+const EDGE_CAMERAS = CAMERAS.filter((c) => c.edge).map((c) => c.id);
 import * as incidentsRepo from '../repos/incidents.js';
 import * as fanout from '../realtime/fanout.js';
 import { raise, kindLabel } from './alerts.js';
@@ -67,7 +71,13 @@ async function evaluate() {
             ST_X(i.geom) AS lng, ST_Y(i.geom) AS lat
        FROM incidents i
       WHERE NOT i.is_seed AND NOT i.is_resting AND i.state NOT IN ('closed', 'cancelled')
-        AND i.reported_at > now() - interval '40 minutes'`,
+        AND i.reported_at > now() - interval '40 minutes'
+        -- An edge device's incident is never part of a road event: two falls at one exhibition
+        -- stand ten minutes apart are two visitors, not one scene, and several people down at
+        -- once already arrive as ONE incident with its patient count (services/ingest.js).
+        AND NOT EXISTS (SELECT 1 FROM incident_timeline t WHERE t.incident_id = i.id
+              AND t.stage = 'reported' AND t.detail->>'detectedBy' = ANY($1::text[]))`,
+    [EDGE_CAMERAS],
   );
   const at = nowIso();
   const result = clusterIncidents({

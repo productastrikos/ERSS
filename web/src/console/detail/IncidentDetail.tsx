@@ -43,8 +43,8 @@ import { useCan } from '../../lib/stores/session';
 import { useNow } from '../../lib/stores/now';
 import { useDecisionTrace } from '../../lib/stores/decisions';
 import { openDetail } from '../../lib/stores/detail';
-import { openDetection, useDetectionFor } from '../../lib/stores/live';
-import { Button, CctvFeed, Chip, Dot, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
+import { openDetection, useCameras, useDetectionFor } from '../../lib/stores/live';
+import { Button, CctvFeed, Chip, Dot, EdgeFeed, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
 import { feedOnce } from '../../shared/ui/cctvOnce';
 import { toast } from '../../lib/stores/toast';
 import { AssignedCrewCard } from './AssignedCrewCard';
@@ -72,6 +72,8 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
   // A 999 caller the AI call-taker linked to this incident (camera and call: one incident).
   const { data: calls } = useIncidentCalls(inc.ref);
   const secondReport = calls?.some((c) => c.mode === 'linked') ?? false;
+  const cameras = useCameras();
+  const edgeRaised = inc.source === 'sensor' && cameras.some((c) => c.id === inc.detectedBy && c.edgeDeviceId);
   const arrived = inc.firstOnsceneAt != null;
   const elapsed = Math.max(0, Math.round(((arrived ? Date.parse(inc.firstOnsceneAt!) : now) - Date.parse(inc.reportedAt)) / 1000));
   const ratio = elapsed / inc.targetSec;
@@ -98,7 +100,8 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
             </button>
           )}
           <Chip tone="neutral"><Users aria-hidden /> {inc.patients} {inc.patients === 1 ? t('detail.inc.patient') : t('detail.inc.patients')}</Chip>
-          <SimulatedChip />
+          {/* Raised by an edge device's own AI (the GITEX stand camera): real, not simulated. */}
+          {edgeRaised ? <Chip tone="success" title={t('edge.chipTitle')}>{t('edge.chip')}</Chip> : <SimulatedChip />}
         </div>
         <div className="dtl-inc__clock" data-tone={tone}>
           <div>
@@ -171,7 +174,10 @@ function LiveCctv({ incidentRef }: { incidentRef: string }) {
       <div className="dtl-cctv__wall">
         {d.cameras.map((c) => (
           <figure key={c.id} className={c.primary ? 'is-primary' : ''}>
-            <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />
+            {/* An edge device's evidence: the clip it sent of the event (or its live picture). */}
+            {d.edge && c.primary
+              ? <EdgeFeed d={d} />
+              : <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />}
             {!d.hold && <span className="dtl-cctv__rec"><Dot tone="danger" /> {t('detection.rec')}</span>}
             <figcaption>{c.id}</figcaption>
           </figure>

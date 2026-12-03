@@ -42,10 +42,13 @@ export const poc = {
     'AMB-21',    // Medic 21    · BLS  · International City Standby Point 93
     'AMB-07',    // Medic 7     · BLS  · Mirdif Station
     'AMB-101',   // Medic 1     · ALS  · Mirdif Ambulance Point 83
-    // Downtown: the demonstration's plaza collapse (demoScenarios DEMO-8) is under the Burj
-    // Khalifa, 15 km west of the rest of the trial; without a crew there it would be answered
-    // from Mirdif.
-    'AMB-117',   // Medic 17    · ALS  · Downtown Station
+    // (Medic 17 at Downtown Station was here for a plaza collapse under the Burj Khalifa. Every
+    // demonstration site is now Medic 22's, in Silicon Oasis — sim/scripts/demoScenarios.js.)
+    'AMB-150',   // Medic 50    · ALS  · GITEX standby point, Exhibition Boulevard
+    'AMB-151',   // Medic 51    · ALS  · GITEX standby point, DEC South
+                 //   The event's own cover for the live booth demonstration at Expo City
+                 //   (data/reference/gitex.js). Created on start if the database does not have
+                 //   them (sim/live.js ensureEventPosts).
   ],
 
   /**
@@ -63,7 +66,8 @@ export const poc = {
     'AMB-21': 'STN-DCAS-108',
     'AMB-07': 'STN-DCAS-09',
     'AMB-101': 'STN-DCAS-98',
-    'AMB-117': 'STN-DCAS-06',
+    'AMB-150': 'STN-GITEX-01',
+    'AMB-151': 'STN-GITEX-02',
   },
 
   /**
@@ -114,6 +118,23 @@ export const poc = {
 
   /** The ambulance the demo crew phone (RSP-AMB122) is bound to. */
   crewDemoUnit: 'AMB-122',
+
+  /**
+   * Hospitals whose row is held to the reference file (data/reference/facilities.js) on every
+   * start and reset (sim/live.js alignTrialFleet): position and capabilities. A database seeded
+   * before a correction keeps the old row otherwise — Fakeeh, the demonstration's hospital app
+   * (HED-04A1), was 830 m from its real site and had no cath lab, so no cardiac patient from the
+   * Silicon Oasis demonstrations ever reached it.
+   */
+  alignedHospitals: ['HOS-04'],
+
+  /**
+   * The demonstration's pairing (services/dispatch.js pairWithCrewPhone): while the crew phone is
+   * signed in, its ambulance answers the demonstration's incidents — when it is free, qualifies,
+   * and is no more than this much slower than the engine's own first choice. Beyond that the
+   * engine's choice stands: a demonstration never sends a crew a P1 would have to wait for.
+   */
+  pairMaxExtraSec: 120,
 
   /** Two cameras per ambulance: one on the road ahead, one on the cab. */
   camerasPerUnit: 2,

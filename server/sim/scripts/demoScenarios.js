@@ -7,26 +7,32 @@
  * through a dozen turns to reach it. Nobody watching could tell whether the AI had chosen
  * well, because no sensible driver would have chosen that road.
  *
- * So the trial runs these three. Each site was chosen by routing every trial station to
- * every snapped road point in the catchment (OSRM table + route with alternatives) and
- * keeping the ones where the best crew's road is direct — ≤ 1.5× the straight line, on
- * named roads — and where the AI's choice has a reason a dispatcher would recognise:
+ * EVERY SITE IS MEDIC 22's. At a stand the room has the paramedic app (RSP-AMB122, Medic 22),
+ * the hospital app (HED-04A1, Fakeeh University Hospital) and the citizen app open side by
+ * side, and every scenario has to land on those three phones. So every site below is within
+ * ~2.5 km of DSO Station, on the side away from the two Silicon Oasis ambulance points, where
+ * OSRM puts Medic 22 first by road (2026-12 table from all trial stations, seconds by road):
  *
- *   1  P1 multi-vehicle collision, Al Ruwayyah St (DSO east)
- *      The nearest crew is also the fastest — and its ROAD is the lesson: the main route
- *      via 82 Street has 2 roundabouts, the alternative via 64 Street has 4 and is slower
- *      though barely longer. The nearest ALS crew is twice as far by road: for a P1 the
- *      first crew on scene wins, and the BLS crew can call ALS support.
- *   2  P2 pedestrian struck, Warsan St 1 (International City)
- *      The crew at International City Station leaves straight onto International City
- *      St 1 → Manama St with no hard turns. HQ's ALS crew is 3.9 km with five manoeuvres,
- *      and its alternative road needs a U-turn on a divided carriageway.
- *   3  P1 driver collapsed at the wheel, Algeria St (Mirdif)
- *      The closest ambulance as the crow flies is a BLS crew — ruled out, a cardiac arrest
- *      needs ALS — and its road is the slower one anyway (five manoeuvres through the
- *      residential grid). The ALS crew at Mirdif AP 83 is two manoeuvres away.
+ *   site                                   Medic 22   next crew
+ *   65 Street (collision)                    128 s    Medic 16 218 s
+ *   66 Street (pedestrian)                   130 s    Medic 16 221 s
+ *   39 Street (driver collapsed / 999 call)  302 s    Medic 16 392 s
+ *   82 Street (major incident, first part)   200 s    Medic 16 230 s
+ *   Silicon Central, north entrance          277 s    Medic 16 307 s
+ *   DSO Residence Block C (79 Street)        257 s    Medic 16 280 s (BLS — a P1 prefers ALS)
+ *   Silicon Oasis Park (51 Street)           133 s    Medic 16 157 s
  *
- *   4  MAJOR INCIDENT, Al Ruwayyah St (DSO east): three incidents on 600 m of one road within
+ * Fakeeh is the nearest hospital for all of them and takes trauma and (cath lab) cardiac, so
+ * the patients reach the hospital app too. Each pin is ON the road or at the building edge
+ * by its access road: the crew pulls up at the kerb nearest the pin (sim/live.js buildPath),
+ * so a pin in a car park would only lengthen the drive, never put the ambulance off the road.
+ *
+ *   1  P1 multi-vehicle collision, 65 Street (DSO, 1 km from the station)
+ *   2  P2 pedestrian struck, 66 Street (DSO residential towers)
+ *   3  P1 driver collapsed at the wheel, 39 Street (DSO west) — a cardiac arrest needs ALS,
+ *      so the BLS crew at AP 95 is ruled out whatever its distance.
+ *
+ *   4  MAJOR INCIDENT, 82 Street (DSO, towards Silicon Central): three incidents on 670 m of one road within
  *      twelve seconds — a collision with a driver trapped, a vehicle on fire beyond it, and
  *      a shunt in the queue behind. This one breaks "one at a time" on purpose, because the
  *      question it answers is what happens when they do not come one at a time. The platform
@@ -86,16 +92,16 @@ const holdAt = (downAtSec) => ({
 const MALL = {
   type: 'person_down_mall',
   place: {
-    // The north-east corner, by Gate 3: the Mirdif crew's road in is 0.7 km and two turns.
-    // The middle of the mall snapped to the service road on the far side — a 3.3 km loop.
-    name: 'City Centre Mirdif — Level 1 concourse', lng: 55.41050, lat: 25.21850,
+    // The north entrance, on its access road off 82 Street: Medic 22's road in is 2.3 km.
+    // The middle and the east side of the mall snap into the car park — a 4–5 km loop.
+    name: 'Silicon Central — Level 1 concourse', lng: 55.37451, lat: 25.11277,
     detail: 'Adult down on the concourse floor · not moving · nobody with them',
-    building: 'CCM', roomId: 'CCM-L1-CONC',
+    building: 'SCM', roomId: 'SCM-L1-CONC',
   },
-  cameraIds: ['CCM-L1-CAM-14'],
+  cameraIds: ['SCM-L1-CAM-14'],
   ...holdAt(6),
   evidence: [
-    { label: 'Location', value: 'City Centre Mirdif · Level 1 · east concourse', anomalous: false },
+    { label: 'Location', value: 'Silicon Central · Level 1 · north concourse', anomalous: false },
     { label: 'Before the fall', value: 'Stopped walking · hand held to the chest 2 s', anomalous: true },
     { label: 'Posture', value: 'Standing → slumped on the floor in 2 s', anomalous: true },
     { label: 'Person', value: 'Adult, est. 50–60 y', anomalous: false },
@@ -104,7 +110,7 @@ const MALL = {
     { label: 'Calls received', value: '0', anomalous: false },
   ],
   corroboration: [
-    { source: 'Mall CCTV AI · CCM-L1-CAM-14', result: 'Person down, no movement after the fall' },
+    { source: 'Mall CCTV AI · SCM-L1-CAM-14', result: 'Person down, no movement after the fall' },
     { source: 'Mall people-counting', result: 'Normal footfall on L1 — not a crowd, not a fight' },
     { source: 'Mall security control', result: 'Alarm acknowledged · no patrol within 60 m' },
     { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
@@ -122,14 +128,17 @@ const MALL = {
   incident: {
     kind: 'cardiac', priority: 'P1', patientsCount: 1, floor: 1,
     chiefComplaint: 'Adult collapsed on the mall concourse after holding his chest — not moving',
-    accessNote: 'Person collapsed — City Centre Mirdif, Level 1 east concourse · Gate 3 ambulance bay, service lift 2',
+    accessNote: 'Person collapsed — Silicon Central, Level 1 north concourse · north entrance ambulance bay, service lift 2',
   },
 };
 
 const HOME = {
   type: 'person_down_home',
   place: {
-    name: 'DSO Residence Block C — apt 704', lng: 55.38287, lat: 25.12170,
+    // A ten-storey apartment tower in the residential blocks west of DSO Station (the old pin,
+    // 55.38287 25.12170, was an empty plot). The name is the scenario's own, not the tower's:
+    // the emergency is invented, so it is not pinned on a real building's name.
+    name: 'DSO Residence Block C — apt 704', lng: 55.37677, lat: 25.12339,
     detail: 'Resident down in the living room · lives alone · not moving',
     building: 'DSO-RC', roomId: 'DSO-RC-704-LIV',
   },
@@ -170,24 +179,24 @@ const HOME = {
 const PLAZA = {
   type: 'person_down_public',
   place: {
-    // Mohammed Bin Rashid Blvd, north side of the Burj plaza: Downtown Station's crew (Medic 17)
-    // is 0.7 km and under two minutes by road.
-    name: 'Downtown Dubai — Boulevard plaza', lng: 55.27600, lat: 25.19900,
-    detail: 'Man down on the plaza · not moving · people gathering around him',
+    // Silicon Oasis Park, 400 m west of DSO Station: Medic 22 is 1.0 km and just over two
+    // minutes by road, in at the 51 Street gate.
+    name: 'Silicon Oasis Park — central path', lng: 55.37849, lat: 25.12628,
+    detail: 'Man down on the park path · not moving · people gathering around him',
   },
-  cameraIds: ['DTD-CAM-07'],
+  cameraIds: ['DSO-PARK-CAM-07'],
   ...holdAt(6.5),
   evidence: [
-    { label: 'Location', value: 'Downtown Dubai · Boulevard plaza, facing the Burj Khalifa', anomalous: false },
+    { label: 'Location', value: 'Silicon Oasis Park · central path, by the playground', anomalous: false },
     { label: 'Before the fall', value: 'Slowed, stopped, hand flat on the chest, unsteady', anomalous: true },
-    { label: 'Posture', value: 'Standing → knees → lying on the pavement in 2 s', anomalous: true },
-    { label: 'Crowd', value: 'Dense pedestrian flow — 60+ people in view', anomalous: false },
+    { label: 'Posture', value: 'Standing → knees → lying on the path in 2 s', anomalous: true },
+    { label: 'Crowd', value: 'Busy evening in the park — 40+ people in view', anomalous: false },
     { label: 'Movement since', value: 'None for 10 s', anomalous: true, stage: 'still' },
     { label: 'People around him', value: '7 stopped within 3 m — crowd opening into a circle', anomalous: true, stage: 'still' },
     { label: 'Calls received', value: '0', anomalous: false },
   ],
   corroboration: [
-    { source: 'Plaza CCTV AI · DTD-CAM-07', result: 'Person down, no movement after the fall' },
+    { source: 'Park CCTV AI · DSO-PARK-CAM-07', result: 'Person down, no movement after the fall' },
     { source: 'Crowd analytics', result: 'Walkers converging on one point — not a queue, not an event' },
     { source: 'Weather feed', result: '31 °C, humidity 58% — heat considered' },
     { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
@@ -197,15 +206,15 @@ const PLAZA = {
     ruledOut: [
       { label: 'Sitting or resting', answer: false },
       { label: 'Got up again', answer: false },
-      { label: 'Street performance', answer: false },
+      { label: 'Exercising or stretching', answer: false },
       { label: 'Sudden descent', answer: true },
       { label: 'No movement 10 s', answer: true },
     ],
   },
   incident: {
     kind: 'cardiac', priority: 'P1', patientsCount: 1,
-    chiefComplaint: 'Man collapsed on the Downtown plaza after holding his chest — not moving, bystanders around him',
-    accessNote: 'Person collapsed — Downtown Dubai, Boulevard plaza · Mohammed Bin Rashid Blvd, north side',
+    chiefComplaint: 'Man collapsed in Silicon Oasis Park after holding his chest — not moving, bystanders around him',
+    accessNote: 'Person collapsed — Silicon Oasis Park, central path · 51 Street gate',
   },
 };
 
@@ -213,16 +222,16 @@ const PLAZA = {
 export const DEMO_SCENARIOS = [
   {
     id: 'DEMO-1',
-    title: 'Multi-vehicle collision · Al Ruwayyah St',
-    short: 'P1 collision · DSO east',
-    place: { name: 'Al Ruwayyah St — east of Dubai Silicon Oasis', lng: 55.40563, lat: 25.12809, detail: 'Two vehicles across the eastbound lanes · debris in lane 2' },
+    title: 'Multi-vehicle collision · 65 Street',
+    short: 'P1 collision · DSO',
+    place: { name: '65 Street — Dubai Silicon Oasis', lng: 55.38423, lat: 25.12030, detail: 'Two vehicles across the eastbound lanes · debris in lane 2' },
     cameraIds: ['RTA-CAM-211', 'RTA-CAM-212'],
     // …and a motorist who drove past phones it in. The AI call-taker links the call to this
     // incident (sim/scripts/callScripts.js, services/callTaker.js): no second incident, no
     // second ambulance.
     callIn: { afterSec: 22, script: 'collision_witness' },
     evidence: [
-      { label: 'Location', value: '[55.4056, 25.1281] · Al Ruwayyah St eastbound', anomalous: false },
+      { label: 'Location', value: '[55.3842, 25.1203] · 65 Street eastbound', anomalous: false },
       { label: 'Mean approach speed', value: '64 → 0 km/h in 1.3 s', anomalous: true },
       { label: 'Camera frame', value: 'COLLISION_DETECTED · 2 vehicles across lanes 1–2', anomalous: true },
       { label: 'Queue growth', value: '+11 vehicles/min behind the obstruction', anomalous: true },
@@ -247,17 +256,17 @@ export const DEMO_SCENARIOS = [
     incident: {
       kind: 'rta', priority: 'P1', patientsCount: 2,
       chiefComplaint: 'Two-car collision at speed — one occupant not moving',
-      accessNote: 'Multi-vehicle collision — Al Ruwayyah St, eastbound lanes 1–2 blocked',
+      accessNote: 'Multi-vehicle collision — 65 Street, eastbound lanes 1–2 blocked',
     },
   },
   {
     id: 'DEMO-2',
-    title: 'Pedestrian struck · Warsan St 1',
-    short: 'P2 pedestrian · International City',
-    place: { name: 'Warsan St 1 — International City', lng: 55.41448, lat: 25.15045, detail: 'Pedestrian down in the nearside lane · van stopped' },
+    title: 'Pedestrian struck · 66 Street',
+    short: 'P2 pedestrian · DSO',
+    place: { name: '66 Street — Dubai Silicon Oasis', lng: 55.37700, lat: 25.12057, detail: 'Pedestrian down in the nearside lane · van stopped' },
     cameraIds: ['RTA-CAM-221'],
     evidence: [
-      { label: 'Location', value: '[55.4145, 25.1505] · Warsan St 1', anomalous: false },
+      { label: 'Location', value: '[55.3770, 25.1206] · 66 Street', anomalous: false },
       { label: 'Camera frame', value: 'PERSON_DOWN · carriageway, nearside lane', anomalous: true },
       { label: 'Vehicle', value: 'Van stopped 4 m beyond, hazard lights on', anomalous: true },
       { label: 'Person movement', value: 'Moving, not standing for 20 s', anomalous: true },
@@ -279,17 +288,17 @@ export const DEMO_SCENARIOS = [
     incident: {
       kind: 'rta', priority: 'P2', patientsCount: 1,
       chiefComplaint: 'Pedestrian struck by a reversing van — conscious, left leg injury',
-      accessNote: 'Pedestrian struck — Warsan St 1, International City, nearside lane',
+      accessNote: 'Pedestrian struck — 66 Street, Dubai Silicon Oasis, nearside lane',
     },
   },
   {
     id: 'DEMO-3',
-    title: 'Driver collapsed at the wheel · Algeria St',
-    short: 'P1 cardiac · Mirdif',
-    place: { name: 'Algeria St — Mirdif', lng: 55.42418, lat: 25.22569, detail: 'Vehicle drifted to a stop against the kerb · driver slumped' },
+    title: 'Driver collapsed at the wheel · 39 Street',
+    short: 'P1 cardiac · DSO',
+    place: { name: '39 Street — Dubai Silicon Oasis', lng: 55.37283, lat: 25.12185, detail: 'Vehicle drifted to a stop against the kerb · driver slumped' },
     cameraIds: ['RTA-CAM-231'],
     evidence: [
-      { label: 'Location', value: '[55.4242, 25.2257] · Algeria St northbound', anomalous: false },
+      { label: 'Location', value: '[55.3728, 25.1219] · 39 Street northbound', anomalous: false },
       { label: 'Vehicle track', value: 'Drifted across a lane at 18 km/h, stopped against the kerb', anomalous: true },
       { label: 'Camera frame', value: 'DRIVER_SLUMPED · no head movement 25 s', anomalous: true },
       { label: 'Brake lights', value: 'Off — vehicle held by the kerb, not the driver', anomalous: true },
@@ -312,23 +321,25 @@ export const DEMO_SCENARIOS = [
     incident: {
       kind: 'cardiac_arrest', priority: 'P1', patientsCount: 1,
       chiefComplaint: 'Driver slumped at the wheel after the vehicle drifted to a stop — not responding',
-      accessNote: 'Driver collapsed at the wheel — Algeria St, Mirdif, northbound kerb',
+      accessNote: 'Driver collapsed at the wheel — 39 Street, Dubai Silicon Oasis, northbound kerb',
     },
   },
   {
     id: 'DEMO-4',
-    title: 'Major incident · collision, vehicle fire and queue shunt · Al Ruwayyah St',
-    short: 'Major incident · 3 at once · DSO east',
-    // Where the room is told to look; each part below has its own place on the road.
-    place: { name: 'Al Ruwayyah St — east of Dubai Silicon Oasis', lng: 55.40672, lat: 25.12672, detail: 'Three incidents on 600 m of one carriageway' },
+    title: 'Major incident · collision, vehicle fire and queue shunt · 82 Street',
+    short: 'Major incident · 3 at once · DSO',
+    // Where the room is told to look; each part below has its own place on the road. The
+    // carriageway runs west towards Silicon Central: the fire is beyond the collision, the
+    // queue (and its shunt) behind it.
+    place: { name: '82 Street — Dubai Silicon Oasis', lng: 55.37850, lat: 25.11500, detail: 'Three incidents on 670 m of one carriageway' },
     cameraIds: ['RTA-CAM-241'],
     group: [
       {
         delaySec: 0,
-        place: { name: 'Al Ruwayyah St — eastbound lanes 1–2', lng: 55.407251, lat: 25.126139, detail: 'Three vehicles across two lanes · driver trapped in the cab' },
-        cameraIds: ['RTA-CAM-241', 'RTA-CAM-212'],
+        place: { name: '82 Street — westbound lanes 1–2', lng: 55.37789, lat: 25.11456, detail: 'Three vehicles across two lanes · driver trapped in the cab' },
+        cameraIds: ['RTA-CAM-241', 'RTA-CAM-243'],
         evidence: [
-          { label: 'Location', value: '[55.4073, 25.1261] · Al Ruwayyah St eastbound', anomalous: false },
+          { label: 'Location', value: '[55.3779, 25.1146] · 82 Street westbound', anomalous: false },
           { label: 'Mean approach speed', value: '78 → 0 km/h in 1.1 s', anomalous: true },
           { label: 'Camera frame', value: 'COLLISION_DETECTED · 3 vehicles across lanes 1–2', anomalous: true },
           { label: 'Occupant movement', value: 'Driver of the second vehicle not leaving the cab', anomalous: true },
@@ -336,7 +347,7 @@ export const DEMO_SCENARIOS = [
         ],
         corroboration: [
           { source: 'Traffic camera AI · RTA-CAM-241', result: 'Impact frame — three vehicles, front-end deformation on the second' },
-          { source: 'Traffic camera AI · RTA-CAM-212', result: 'Second angle confirms all three at rest across lanes 1–2' },
+          { source: 'Traffic camera AI · RTA-CAM-243', result: 'Second angle confirms all three at rest across lanes 1–2' },
           { source: 'Loop speed sensors', result: 'Eastbound speed 78 → 0 km/h in 1.1 s' },
           { source: '998 call queue', result: 'No call from this cell in the last 10 minutes' },
         ],
@@ -352,16 +363,16 @@ export const DEMO_SCENARIOS = [
         incident: {
           kind: 'rta', priority: 'P1', patientsCount: 3,
           chiefComplaint: 'Three-vehicle collision at speed — driver trapped in the cab, two others injured',
-          accessNote: 'Three-vehicle collision — Al Ruwayyah St, eastbound lanes 1–2 blocked',
+          accessNote: 'Three-vehicle collision — 82 Street, westbound lanes 1–2 blocked',
         },
       },
       {
         delaySec: 6,
         type: 'vehicle_fire',
-        place: { name: 'Al Ruwayyah St — eastbound hard shoulder', lng: 55.4085, lat: 25.124718, detail: 'Vehicle on fire on the hard shoulder · occupants out' },
+        place: { name: '82 Street — westbound hard shoulder', lng: 55.37609, lat: 25.11375, detail: 'Vehicle on fire on the hard shoulder · occupants out' },
         cameraIds: ['RTA-CAM-242'],
         evidence: [
-          { label: 'Location', value: '[55.4085, 25.1247] · 190 m beyond the collision', anomalous: false },
+          { label: 'Location', value: '[55.3761, 25.1138] · 200 m beyond the collision', anomalous: false },
           { label: 'Camera frame', value: 'FIRE_DETECTED · engine bay, flames and dark smoke', anomalous: true },
           { label: 'Thermal signature', value: 'Rising fast over 12 s', anomalous: true },
           { label: 'People', value: '2 people out of the vehicle, one on the ground', anomalous: true },
@@ -384,15 +395,15 @@ export const DEMO_SCENARIOS = [
         incident: {
           kind: 'fire_related', priority: 'P1', patientsCount: 2,
           chiefComplaint: 'Vehicle on fire on the hard shoulder — two occupants out, burns and smoke inhalation',
-          accessNote: 'Vehicle fire — Al Ruwayyah St, eastbound hard shoulder',
+          accessNote: 'Vehicle fire — 82 Street, westbound hard shoulder',
         },
       },
       {
         delaySec: 12,
-        place: { name: 'Al Ruwayyah St — eastbound queue', lng: 55.404413, lat: 25.129296, detail: 'Rear-end shunt in the queue behind the collision' },
+        place: { name: '82 Street — westbound queue', lng: 55.38180, lat: 25.11694, detail: 'Rear-end shunt in the queue behind the collision' },
         cameraIds: ['RTA-CAM-243'],
         evidence: [
-          { label: 'Location', value: '[55.4044, 25.1293] · 430 m behind the collision', anomalous: false },
+          { label: 'Location', value: '[55.3818, 25.1169] · 470 m behind the collision', anomalous: false },
           { label: 'Queue', value: 'Growing +14 vehicles/min toward this camera', anomalous: true },
           { label: 'Camera frame', value: 'REAR_END · two vehicles at the tail of the queue', anomalous: true },
           { label: 'Calls received', value: '0', anomalous: false },
@@ -412,7 +423,7 @@ export const DEMO_SCENARIOS = [
         incident: {
           kind: 'rta', priority: 'P2', patientsCount: 1,
           chiefComplaint: 'Rear-end shunt in the queue behind the collision — driver with neck pain',
-          accessNote: 'Queue shunt — Al Ruwayyah St, eastbound, behind the collision',
+          accessNote: 'Queue shunt — 82 Street, westbound, behind the collision',
         },
       },
     ],
@@ -426,36 +437,37 @@ export const DEMO_SCENARIOS = [
   // is computed. The site is the one DEMO-3 was routed for: an ALS crew two manoeuvres away.
   {
     id: 'DEMO-5',
-    title: '999 call · AI call-taker · man collapsed · Algeria St',
-    short: 'P1 call · AI decides priority · Mirdif',
-    place: { name: 'Algeria St — Mirdif', lng: 55.42418, lat: 25.22569, detail: 'A passer-by phones 999 · no camera involved' },
+    title: '999 call · AI call-taker · man collapsed · 39 Street',
+    short: 'P1 call · AI decides priority · DSO',
+    place: { name: '39 Street — Dubai Silicon Oasis', lng: 55.37283, lat: 25.12185, detail: 'A passer-by phones 999 · no camera involved' },
     cameraIds: [],
     call: { script: 'collapse_bystander' },
   },
 
   // 6 — A MALL. Mall security's own camera; nobody has called.
-  { id: 'DEMO-6', title: 'Mall CCTV · shopper collapses · City Centre Mirdif', short: 'P1 collapse · mall · Mirdif', ...MALL },
+  { id: 'DEMO-6', title: 'Mall CCTV · shopper collapses · Silicon Central', short: 'P1 collapse · mall · DSO', ...MALL },
 
   // 7 — A HOME. A home-care programme's thermal sensor: heat, not a picture.
   { id: 'DEMO-7', title: 'Home thermal sensor · resident collapses · DSO', short: 'P1 fall at home · DSO', ...HOME },
 
-  // 8 — TWO REPORTS, ONE PERSON. A plaza camera under the Burj Khalifa raises it; someone in
+  // 8 — TWO REPORTS, ONE PERSON. A park camera in Silicon Oasis Park raises it; someone in
   // the crowd that gathers phones 999 once the incident is open, and the AI call-taker links the
-  // call (engines/secondReport.js). Answered by the Downtown crew (config/poc.js, Medic 17).
+  // call (engines/secondReport.js). Answered by Medic 22 from DSO Station, 1 km away.
   {
-    id: 'DEMO-8', title: 'Plaza CCTV + 999 caller · same person · Downtown Dubai', short: 'P1 collapse · two reports · Downtown',
+    id: 'DEMO-8', title: 'Park CCTV + 999 caller · same person · Silicon Oasis Park', short: 'P1 collapse · two reports · DSO',
     ...PLAZA, callIn: { afterSec: 12, script: 'plaza_collapse_witness' },
   },
 
-  // 9 — TWO EMERGENCIES AT ONCE, 11 km apart and unrelated: the mall, then eight seconds
-  // later the flat. Not one event (engines/cluster.js does not link them — too far apart), so
-  // two incidents, two crews from two stations, no ambulance offered to both.
+  // 9 — TWO EMERGENCIES AT ONCE, 1.2 km apart and unrelated: the mall, then eight seconds
+  // later the flat. Not one event (engines/cluster.js links within 800 m — these are further
+  // apart, and nothing else ties them), so two incidents, two crews, no ambulance offered to
+  // both. Medic 22 takes the mall; the next ALS crew takes the flat.
   {
     id: 'DEMO-9',
     title: 'Two at once · mall collapse + fall at home',
-    short: '2 × P1 · Mirdif + DSO',
-    place: { name: 'City Centre Mirdif and DSO Residence Block C', lng: 55.39539, lat: 25.16880, detail: 'Two unrelated emergencies, 11 km apart' },
-    cameraIds: ['CCM-L1-CAM-14', 'HOME-TH-0704'],
+    short: '2 × P1 · Silicon Central + DSO',
+    place: { name: 'Silicon Central and DSO Residence Block C', lng: 55.37564, lat: 25.11808, detail: 'Two unrelated emergencies, 1.2 km apart' },
+    cameraIds: ['SCM-L1-CAM-14', 'HOME-TH-0704'],
     group: [{ delaySec: 0, ...MALL }, { delaySec: 8, ...HOME }],
   },
 ];

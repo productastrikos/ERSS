@@ -280,6 +280,9 @@ router.get('/cameras', cache(300), wrap(async (_req, res) => {
     signalId: c.signalId, buildingId: c.buildingId, floor: c.floor, roomId: c.roomId,
     analytics: c.analytics,
     clipUrl: c.clipUrl, idleClipUrl: c.idleClipUrl,
+    // A camera whose own AI pushes to ERSS (routes/ingest.js): the console shows that
+    // device's live status and preview instead of a clip it does not have.
+    edgeDeviceId: c.edge?.deviceId ?? null,
   })));
 }));
 

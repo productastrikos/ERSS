@@ -547,6 +547,53 @@
   &__clock { right: 6px; }
 }
 
+/* An edge device's feed (EdgeFeed): its own annotations are burned in at the edges of the
+   frame, so it is shown whole — never zoomed or cropped like the generated clips above. */
+.cctv-edge {
+  video, img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: none;
+  }
+
+  .cctv-once__tag.is-clip { background: var(--app-cctv-clip-tag); }
+
+  &__counts,
+  &__pending,
+  &__flip {
+    position: absolute;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--app-cctv-burnin-bg);
+    color: var(--app-cctv-burnin-fg);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.6;
+  }
+
+  &__counts { left: 6px; }
+
+  &__pending {
+    right: 6px;
+    background: var(--app-cctv-pending-bg);
+    color: var(--app-cctv-pending-fg);
+  }
+
+  &__flip {
+    right: 6px;
+    border: 1px solid var(--app-cctv-burnin-edge);
+    cursor: pointer;
+
+    &:hover { background: var(--app-cctv-burnin-hover); }
+    &:focus-visible { outline: 2px solid var(--app-cctv-burnin-fg); outline-offset: 1px; }
+  }
+}
+
 @keyframes cctv-grain {
   0% { transform: translate(0, 0); }
   20% { transform: translate(-6%, 4%); }

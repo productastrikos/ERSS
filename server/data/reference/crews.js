@@ -79,6 +79,21 @@ export const TRIAL_CREWS = {
       crew('Daniel Okafor', 'lead', 'Advanced paramedic', 'DCAS-3256', 8, ['ALS', 'ACLS', 'PHTLS']),
     ],
   },
+  // The GITEX GLOBAL 2026 event standby crew, Expo City (data/reference/gitex.js).
+  'AMB-150': {
+    plate: 'Dubai A 51150', vehicle: 'Mercedes-Benz Sprinter 519 CDI', year: 2025, shiftFromHour: 7,
+    crew: [
+      crew('Faisal Al Marri', 'driver', 'EMT · driver', 'DCAS-2508', 8, ['Emergency vehicle operations', 'BLS', 'Event medical cover']),
+      crew('Leena Joseph', 'lead', 'Advanced paramedic', 'DCAS-3340', 9, ['ALS', 'ACLS', 'PHTLS', 'Mass-gathering medicine']),
+    ],
+  },
+  'AMB-151': {
+    plate: 'Dubai A 51151', vehicle: 'Mercedes-Benz Sprinter 519 CDI', year: 2025, shiftFromHour: 7,
+    crew: [
+      crew('Majid Al Suwaidi', 'driver', 'EMT · driver', 'DCAS-2563', 6, ['Emergency vehicle operations', 'BLS', 'Event medical cover']),
+      crew('Hannah Pereira', 'lead', 'Advanced paramedic', 'DCAS-3371', 7, ['ALS', 'ACLS', 'PHTLS', 'Mass-gathering medicine']),
+    ],
+  },
 };
 
 /** Shift start for a unit TODAY, as an ISO instant, or null when it has no roster entry. */

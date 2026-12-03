@@ -18,7 +18,7 @@ import { CitizenSurface } from './citizen/CitizenSurface';
 import { HospitalSurface } from './partner/HospitalSurface';
 import { AgencySurface } from './partner/AgencySurface';
 import { UaePassOr, UaePassSignIn } from '../shared/uaepass/UaePassSignIn';
-import { MobileLogoBand, ThemeToggle } from './common/MobileChrome';
+import { LanguageSetting, MobileLogoBand, ThemeToggle } from './common/MobileChrome';
 import { ReportStudioHost } from '../shared/report/ReportStudio';
 import './mobile.scss';
 import './mobile-live.scss';
@@ -121,6 +121,9 @@ function MobileLogin() {
 
         {/* Always present, on every screen of the citizen path — including before login. */}
         <EmergencyNumbers />
+
+        {/* Before sign-in the language is chosen here; after it, on the More tab. */}
+        <div className="m-login__lang"><LanguageSetting /></div>
 
         <footer className="m-login__foot">
           <span>{t('auth.copyright', { year: new Date().getFullYear() })}</span>

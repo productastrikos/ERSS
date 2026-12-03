@@ -435,7 +435,8 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
 
 /* A labelled setting row on the More tab. */
 .m-setting {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-12);
+  flex-wrap: wrap;   /* three language names do not fit beside the label on a narrow phone */
   min-height: 48px;
   &__label { font-size: 14px; font-weight: 700; color: var(--app-text); }
   .u-seg button { min-height: 36px; padding-inline: var(--sp-14); }
@@ -449,3 +450,6 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
   inset-inline: var(--sp-12);
   width: auto;
 }
+
+/* The language picker on the sign-in screen (after sign-in it is on the More tab). */
+.m-login__lang { margin-top: var(--sp-16); }

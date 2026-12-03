@@ -27,7 +27,7 @@ import { timeSec } from '../../lib/format';
 import { openIncident } from '../../lib/router';
 import { openDetection, useOpenDetection } from '../../lib/stores/live';
 import { useNow } from '../../lib/stores/now';
-import { Button, CctvFeed, Chip, Dot, SimulatedChip } from '../../shared/ui';
+import { Button, CctvFeed, Chip, Dot, EdgeFeed, SimulatedChip } from '../../shared/ui';
 import { feedOnce } from '../../shared/ui/cctvOnce';
 import type { Detection, DetectionStage } from '../../lib/types';
 import { FloorStack } from './FloorStack';
@@ -75,7 +75,10 @@ function Panel({ detection: d }: { detection: Detection }) {
           <Chip tone={d.callsReceived === 0 ? 'accent' : 'neutral'}>
             {t('detection.callsReceived', { n: d.callsReceived })}
           </Chip>
-          <SimulatedChip />
+          {/* An edge device's detection is the real thing, not the simulation: say so. */}
+          {d.edge ? <Chip tone="success" title={t('edge.chipTitle')}>{t('edge.chip')}</Chip> : <SimulatedChip />}
+          {d.edge?.test && <Chip tone="info">{t('edge.chipTest')}</Chip>}
+          {d.edge?.late && <Chip tone="warning" title={t('edge.chipLateTitle')}>{t('edge.chipLate')}</Chip>}
         </div>
         <div className="detection__where">
           <strong>{d.place.name}</strong>
@@ -91,7 +94,13 @@ function Panel({ detection: d }: { detection: Detection }) {
         {/* A person down: the feed from the first second — the room watches the stillness
             being counted on the picture it is counted from. */}
         {d.hold && <CctvWall d={d} />}
-        {d.hold && reached(d, 'still') && <Stillness d={d} />}
+        {d.cancelled && (
+          <div className="detection__alert is-cancelled">
+            <div className="detection__alert-tag"><Check aria-hidden /> {t('edge.cancelled')}</div>
+            <div className="detection__alert-meta">{d.cancelled.reason} · {timeSec(d.cancelled.at)}</div>
+          </div>
+        )}
+        {d.hold && reached(d, 'still') && !d.cancelled && <Stillness d={d} />}
         {reached(d, 'validate') && <Corroboration d={d} live={stage === 'validate'} />}
         {reached(d, 'confirm') && d.verdict && <Verdict d={d} />}
         {/* An indoor detection is a place in a building, not a dot on a map — the stack
@@ -239,7 +248,9 @@ function CctvWall({ d }: { d: Detection }) {
       <div className="detection__cctv">
         {d.cameras.map((c) => (
           <figure key={c.id} className={c.primary ? 'is-primary' : ''}>
-            <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />
+            {d.edge && c.primary
+              ? <EdgeFeed d={d} />
+              : <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />}
             {!d.hold && <span className="detection__rec"><Dot tone="danger" /> {t('detection.rec')}</span>}
             <figcaption>
               {c.id}

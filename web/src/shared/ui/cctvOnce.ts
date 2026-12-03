@@ -14,5 +14,6 @@ export interface CctvOnce {
 }
 
 export function feedOnce(d: Detection, cam: Detection['cameras'][number]): CctvOnce | null {
-  return d.hold ? { startedAt: d.detectedAt, bufferSec: d.hold.downAtSec, thermal: cam.kind === 'thermal' } : null;
+  // An edge device's detection has no scripted clip to keep in step (EdgeFeed plays its own).
+  return d.hold && !d.edge ? { startedAt: d.detectedAt, bufferSec: d.hold.downAtSec ?? 0, thermal: cam.kind === 'thermal' } : null;
 }

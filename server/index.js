@@ -33,6 +33,7 @@ import { wirePartners } from './services/partners.js';
 import { wireClusters } from './services/clusters.js';
 import { wireForesight } from './services/foresight.js';
 import { startPartnerSim } from './sim/partners.js';
+import { startEdgeWatch } from './services/edge.js';
 import { extendHistory } from './db/seed/history.js';
 import { startDemandForecastLoop } from './services/demandForecast.js';
 import { startAdvisoryLoop } from './services/advisories.js';
@@ -153,6 +154,7 @@ wireClusters();             // several incidents at one place, run as one major 
 wireForesight();            // the alerts an incident is about to cause, said before they are raised
 startLiveSimulation();      // road watch, AI dispatch and crews — starts itself (config/poc.js)
 startPartnerSim();          // fire engines and patrols driving to the scene
+startEdgeWatch();           // edge analytics devices: marked offline when their heartbeat stops
 
 // Seeded history ends when the seed last ran. Carry it forward so "today" is never empty —
 // in the background, so a slow catch-up never delays the API coming up.
