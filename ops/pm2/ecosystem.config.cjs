@@ -24,20 +24,18 @@ const BACKEND_PORT = 4327;
 module.exports = {
   apps: [
     {
-      // pm2's BUILT-IN static server: pm2 treats `script: 'serve'` as its own serve, NOT the
-      // npm `serve` package, and configures it only through PM2_SERVE_* — CLI-style args
-      // (`./dist -s -p 3327`) are misread as a host name and the process crash-loops with
-      // "getaddrinfo ENOTFOUND -p". SPA mode returns index.html for every unknown path,
-      // which is what makes /dashboard and /app survive a refresh — the SPA owns its routing
-      // (web/src/lib/router.ts) and nginx must not answer 404 for a client-side path.
+      // ops/serve-web.mjs, not pm2's built-in `serve`: pm2's server ignores byte ranges, so
+      // Safari would not play the camera videos at all and Chrome could not seek them (feeds
+      // froze on their first frame). Ours serves ranges, returns index.html for every unknown
+      // route (so /dashboard and /app survive a refresh; the SPA owns its routing,
+      // web/src/lib/router.ts) and a real 404 for a missing file. No dependencies.
       name: `erss_${FRONTEND_PORT}`,
-      script: 'serve',
+      script: join(ROOT, 'ops', 'serve-web.mjs'),
       env: {
-        PM2_SERVE_PATH: join(ROOT, 'web', 'dist'),
-        PM2_SERVE_PORT: String(FRONTEND_PORT),
-        PM2_SERVE_SPA: 'true',
+        WEB_ROOT: join(ROOT, 'web', 'dist'),
+        PORT: String(FRONTEND_PORT),
       },
-      cwd: join(ROOT, 'web'),
+      cwd: ROOT,
       autorestart: true,
       max_restarts: 10,
     },
