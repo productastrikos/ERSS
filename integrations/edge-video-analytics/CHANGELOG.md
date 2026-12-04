@@ -4,6 +4,18 @@ Every change to the contract, newest first. Bump the version when a field, endpo
 rule changes. Inside `0.x` changes are additive; a breaking change needs a new major version
 and a note here.
 
+## 0.4.0 — 2026-12-04 — why it is a fall, demo mode, stopping an alert
+
+- Added: `kinematics` (torso angle before/after, peak descent in body-heights/s, peak tipping
+  speed, descent time, and the rule's thresholds) on detections and heartbeat cameras. ERSS
+  shows each as an evidence row with the threshold and why it matters, and computes the
+  verdict's "ruled out" answers from them.
+- Added: `demo { on, source: manual | screen_detected, confidence, note }` — a fall played on a
+  screen; run in full like `test`, labelled DEMO MODE everywhere.
+- Added: `privacy { faceBlur }`; heartbeat `calibration { cameraHeightM, stillThresholdSec, … }`.
+- ERSS: "Stop alert — not a real incident" in the console; `withdrawn` after confirmation now
+  stands the response down (supersedes D-008 for this deployment). Status may be `stopped`.
+
 ## 0.3.0 — 2026-12-03 — built for a bad network
 
 - Added: `delivery.queuedSec` / `attempt` on detections; ERSS treats an alert queued longer than

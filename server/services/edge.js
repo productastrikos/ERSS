@@ -88,6 +88,11 @@ function shape(d) {
         peopleDown: live?.peopleDown ?? null,
         persons: live?.persons ?? [],
         activeEventId: live?.activeEventId ?? null,
+        // v0.4: the thresholds and site set-up the device runs with, demo mode and face blur
+        kinematics: live?.kinematics ?? null,
+        demo: live?.demo ?? null,
+        privacy: live?.privacy ?? null,
+        calibration: live?.calibration ?? null,
       };
     }),
     preview: d.online ? d.preview : null,
@@ -122,6 +127,10 @@ export function heartbeat(deviceId, body) {
       peopleDown: c.peopleDown ?? null,
       persons: (c.persons ?? []).slice(0, 12),
       activeEventId: c.activeEventId ?? null,
+      kinematics: c.kinematics ?? null,
+      demo: c.demo ?? null,
+      privacy: c.privacy ?? null,
+      calibration: c.calibration ?? null,
     }));
   const p = body.preview;
   // Plain base64 only: it goes straight into an <img src="data:…"> on every console.

@@ -21,6 +21,7 @@ import { toggleValue, pickHour } from '../../../shared/filters/actions';
 import { useFilters, filterKey, toQuery, windowDays, horizonDays, setFilters } from '../../../lib/filters';
 import { count, duration, durationLong, pct, UNIT_KIND_LABEL, durationUnit } from '../../../lib/format';
 import { useInsight } from './useInsight';
+import { EdgeModelCard } from './EdgeModelCard';
 import { usePoc } from '../../../lib/stores/session';
 import type { PerformanceResult } from '../../../lib/types';
 
@@ -279,6 +280,9 @@ export function PerformanceTab() {
           </>
         );
       })()}
+
+      {/* The edge AI's learning loop (a preview) — shown only where an edge device is registered. */}
+      <EdgeModelCard />
     </div>
   );
 }

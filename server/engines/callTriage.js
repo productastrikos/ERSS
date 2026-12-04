@@ -24,6 +24,9 @@ export function collectFacts(turns) {
     what: null, vehicles: null, patients: null,
     trapped: 0, injured: 0, fuel: false, fire: false,
     unresponsive: false, notBreathing: false, heavyBleeding: false, bleedingDenied: false,
+    // From a live caller (services/callAgent.js extractFacts): what they confirmed is fine,
+    // and what a fall adds.
+    awake: false, breathing: false, headInjury: false, ageYears: null, elderly: false, notes: [],
   };
   for (const t of turns) {
     const g = t.gives ?? {};
@@ -38,6 +41,12 @@ export function collectFacts(turns) {
     if (g.notBreathing) f.notBreathing = true;
     if (g.heavyBleeding) f.heavyBleeding = true;
     if (g.heavyBleeding === false) f.bleedingDenied = true;
+    if (g.awake && !f.unresponsive) f.awake = true;
+    if (g.breathing && !f.notBreathing) f.breathing = true;
+    if (g.headInjury) f.headInjury = true;
+    if (typeof g.ageYears === 'number') f.ageYears = g.ageYears;
+    if (g.elderly) f.elderly = true;
+    if (g.note) f.notes.push(String(g.note).slice(0, 120));
   }
   return f;
 }
@@ -54,6 +63,13 @@ export function factRows(f) {
   if (f.fire) rows.push({ label: 'Hazard', value: 'fire or smoke', tone: 'bad' });
   if (f.heavyBleeding) rows.push({ label: 'Bleeding', value: 'heavy bleeding', tone: 'bad' });
   else if (f.bleedingDenied) rows.push({ label: 'Bleeding', value: 'none heavy', tone: 'good' });
+  if (f.what === 'fall') rows.push({ label: 'What happened', value: 'a fall', tone: 'warn' });
+  if (f.awake && !f.unresponsive) rows.push({ label: 'Responding', value: 'awake and answering', tone: 'good' });
+  if (f.breathing && !f.notBreathing) rows.push({ label: 'Breathing', value: 'breathing', tone: 'good' });
+  if (f.headInjury) rows.push({ label: 'Head', value: 'hit their head', tone: 'bad' });
+  if (f.ageYears != null) rows.push({ label: 'Age', value: `about ${f.ageYears}`, tone: f.ageYears >= 65 ? 'warn' : undefined });
+  else if (f.elderly) rows.push({ label: 'Age', value: 'elderly', tone: 'warn' });
+  for (const n of f.notes ?? []) rows.push({ label: 'Note', value: n });
   return rows;
 }
 
@@ -62,9 +78,12 @@ const raised = (p) => ORDER[Math.max(0, ORDER.indexOf(p) - 1)];
 
 /** What the caller described, as an incident kind. */
 function kindOf(f) {
-  if (f.what === 'collapse') return f.notBreathing || f.unresponsive ? 'cardiac_arrest' : 'medical_general';
+  // Not breathing, or not responding with breathing not yet confirmed: arrest until proven
+  // otherwise. Not responding but breathing is NOT an arrest: still P1, worded as it is.
+  if (f.what === 'collapse') return f.notBreathing || (f.unresponsive && !f.breathing) ? 'cardiac_arrest' : 'medical_general';
   if (f.what === 'collision' || f.what === 'pedestrian') return 'rta';
   if (f.what === 'fire') return 'fire_related';
+  if (f.what === 'fall') return 'trauma_fall';
   return 'medical_general';
 }
 
@@ -73,6 +92,7 @@ const KIND_WORDS = {
   medical_general: 'Medical emergency reported by a caller',
   rta: 'Road collision reported by a caller',
   fire_related: 'Fire reported by a caller',
+  trauma_fall: 'Fall reported by a caller',
 };
 
 /**
@@ -92,6 +112,11 @@ export function triageCall(f, window) {
   if (rules.some((r) => r.sets === 'P1')) priority = 'P1';
 
   // Hurt but awake and breathing: P2.
+  // A fall that hit the head, or an elderly faller: P2 (bleed on the brain, hip fracture).
+  if (priority !== 'P1' && f.what === 'fall' && (f.headInjury || f.elderly || (f.ageYears ?? 0) >= 65)) {
+    rules.push({ label: f.headInjury ? 'Fall with a head injury' : 'Fall in an older person', detail: f.headInjury ? 'risk of a bleed on the brain or a neck injury' : 'high risk of fracture and of a long lie', sets: 'P2' });
+    priority = 'P2';
+  }
   if (priority !== 'P1' && (f.injured > 0 || f.what === 'collision' || f.what === 'pedestrian')) {
     rules.push({ label: 'Injury with a significant mechanism', detail: f.what === 'pedestrian' ? 'pedestrian struck by a vehicle' : 'road collision with injured people', sets: 'P2' });
     priority = 'P2';
@@ -106,7 +131,7 @@ export function triageCall(f, window) {
   const kind = kindOf(f);
   const why = rules.filter((r) => r.sets === priority || multi).map((r) => r.label.toLowerCase()).slice(0, 3).join(', ');
   const complaint = [
-    KIND_WORDS[kind],
+    kind === 'medical_general' && f.what === 'collapse' && f.unresponsive ? 'Collapsed — not responding, but breathing' : KIND_WORDS[kind],
     f.trapped ? `${f.trapped} trapped` : null,
     f.fuel ? 'smell of petrol' : null,
     f.heavyBleeding ? 'heavy bleeding' : null,

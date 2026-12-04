@@ -131,7 +131,12 @@ export function CallCard({ call }: { call: CallRecord }) {
       )}
 
       <p className="dtl-sec__note">
-        <SimulatedChip label={t('calllog.simulatedChip')} /> {t('calllog.simNote', { number: call.caller.number, method: call.caller.location.method })}
+        {call.live
+          ? <>{t('calllog.liveNote', { method: call.caller.location.method, engine: call.agent?.ready ? `${call.agent.provider} ${call.agent.model}` : t('call.live.rules') })}
+              {call.agent && call.agent.grokTurns + call.agent.rulesTurns > 0 && (
+                <> {t('calllog.agentTurns', { ai: call.agent.grokTurns, total: call.agent.grokTurns + call.agent.rulesTurns })}</>
+              )}</>
+          : <><SimulatedChip label={t('calllog.simulatedChip')} /> {t('calllog.simNote', { number: call.caller.number, method: call.caller.location.method })}</>}
       </p>
     </section>
   );

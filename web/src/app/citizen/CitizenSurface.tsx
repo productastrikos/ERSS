@@ -37,6 +37,9 @@ import { useHealthMonitor } from './useHealthMonitor';
 import { HealthPanel, VitalsStrip } from './HealthPanel';
 import { SosAlert } from './SosAlert';
 import { SosSlider } from './SosSlider';
+import { AiCall } from './AiCall';
+import { primeVoice } from './voicePrime';
+import { GITEX_GUEST_ID } from '../../lib/demoAccounts';
 import { AppearanceSetting, LanguageSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
 import { openReport } from '../../shared/report/store';
 import { ExportButton } from '../../shared/report/ExportButton';
@@ -58,7 +61,9 @@ export function CitizenSurface() {
   /** Bumped by a PoC restart: everything derived from the old run is fetched again. */
   const [resetKey, setResetKey] = useState(0);
   const demo = useDemoPlace(resetKey);
-  const [location, posRef] = useSosLocation(demo);
+  // The GITEX guest stands at the stand: the fall the camera raises is the one they ring about.
+  const [location, posRef] = useSosLocation(demo, user?.ref === GITEX_GUEST_ID ? 'gitex' : null);
+  const [calling, setCalling] = useState(false);
   const monitor = useHealthMonitor(activeSos != null);
   const monitorRef = useRef(monitor);
   useEffect(() => { monitorRef.current = monitor; });
@@ -169,7 +174,8 @@ export function CitizenSurface() {
             : <SosPanel location={location} sending={sending} error={sendError} crew={demo?.crew ?? null}
                         vitals={<VitalsStrip monitor={monitor} onOpen={() => setTab('health')} />}
                         onSend={(kind, silent) => void send({ kind, silent })}
-                        onMedical={() => setTab('medical')} />
+                        onMedical={() => setTab('medical')}
+                        onCall998={() => { primeVoice(); setCalling(true); }} />
         )}
 
         {tab === 'health' && (
@@ -209,6 +215,11 @@ export function CitizenSurface() {
         <TabButton current={tab} value="guide"   onSelect={setTab} icon={BookOpen}      label={t('citizen.tab.guide')} />
         <TabButton current={tab} value="more"    onSelect={setTab} icon={Menu}          label={t('partner.tab.more')} />
       </nav>
+
+      {calling && (
+        <AiCall position={location.pos} placeName={location.place ? spotLabel(location.place) : null}
+                onClose={() => setCalling(false)} />
+      )}
 
       {alarm && (
         <SosAlert key={`${alarm.concern}:${alarm.forSec}`} alarm={alarm} seconds={monitor.rules.countdownSec}
@@ -264,7 +275,15 @@ const DEMO_PLACES = [
   { key: 'intl', label: 'International City', lng: 55.4100, lat: 25.1600 },
   { key: 'academic', label: 'Academic City', lng: 55.4040, lat: 25.1130 },
   { key: 'mirdif', label: 'Mirdif', lng: 55.4200, lat: 25.2150 },
+  // GITEX GLOBAL 2026, Dubai Exhibition Centre: a visitor ~40 m from the stand camera
+  // (server data/reference/gitex.js pin), so a 998 call from here is matched to its fall.
+  { key: 'gitex', label: 'GITEX GLOBAL — DEC North', lng: 55.15080, lat: 24.96590 },
 ];
+
+/** The GITEX venue, for "is this phone actually at the expo?". */
+const GITEX_AT = { lng: 55.15041, lat: 24.96571 };
+const kmBetween = (a: { lng: number; lat: number }, b: { lng: number; lat: number }) =>
+  Math.hypot((a.lng - b.lng) * 101, (a.lat - b.lat) * 111);
 
 /** "What is happening?" — four plain choices a frightened caller can make in a second. */
 const SOS_KINDS = [
@@ -279,7 +298,7 @@ interface Position { lng: number; lat: number; accuracy: number }
 interface DemoSpot { key: string; label: string; lng: number; lat: number }
 
 const DEMO_PLACE_KEY: Record<string, string> = {
-  dso: 'citizen.place.dso', intl: 'citizen.place.intl', academic: 'citizen.place.academic', mirdif: 'citizen.place.mirdif',
+  dso: 'citizen.place.dso', intl: 'citizen.place.intl', academic: 'citizen.place.academic', mirdif: 'citizen.place.mirdif', gitex: 'citizen.place.gitex',
 };
 
 /** The demonstration places are named at render time; a crew road name from the server is data. */
@@ -298,7 +317,16 @@ interface SosLocation {
   message: string | null;
   /** A place key, 'crew', 'gps', or null for the default. */
   choose: (key: string | null) => void;
+  /** Whether this phone shares its location with the app (the "Turn on location" card). */
+  permission: LocationPermission;
+  /** Ask the phone for its location now — the browser's own prompt, from a tap. */
+  request: () => void;
 }
+
+/** granted · prompt (not asked yet, or dismissed) · denied (blocked for this site) ·
+ *  insecure (an http:// address: browsers give location and the microphone only to https or
+ *  localhost) · unsupported (no GPS in this browser). */
+type LocationPermission = 'granted' | 'prompt' | 'denied' | 'insecure' | 'unsupported';
 
 /**
  * Where the demonstration caller stands: on a road a short drive from the paired crew, chosen
@@ -320,7 +348,7 @@ function useDemoPlace(resetKey: number): SosDemoPlace | null {
 }
 
 /** The current position, and a ref to it for the send path, which may run from a timer. */
-function useSosLocation(demo: SosDemoPlace | null): [SosLocation, React.RefObject<Position | null>] {
+function useSosLocation(demo: SosDemoPlace | null, preferred: string | null = null): [SosLocation, React.RefObject<Position | null>] {
   const [gpsPos, setGpsPos] = useState<Position | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
@@ -333,7 +361,10 @@ function useSosLocation(demo: SosDemoPlace | null): [SosLocation, React.RefObjec
   // The default is beside the paired crew: the demonstration's two phones are each other's
   // call, and the response the room watches is a short one. Then this phone's GPS, if it is
   // in Dubai; then Silicon Oasis.
-  const key = choice ?? (crewPlace ? 'crew' : gpsUsable ? 'gps' : DEMO_PLACES[0].key);
+  // An account with a place of its own (the GITEX guest) starts there — or on this phone's GPS
+  // when the phone really is at the venue.
+  const atPreferred = preferred === 'gitex' && gpsPos != null && kmBetween(gpsPos, GITEX_AT) < 2;
+  const key = choice ?? (preferred ? (atPreferred ? 'gps' : preferred) : crewPlace ? 'crew' : gpsUsable ? 'gps' : DEMO_PLACES[0].key);
   const place: DemoSpot | null = key === 'gps'
     ? (gpsUsable ? null : crewPlace ?? DEMO_PLACES[0])
     : key === 'crew' ? crewPlace ?? DEMO_PLACES[0]
@@ -343,27 +374,65 @@ function useSosLocation(demo: SosDemoPlace | null): [SosLocation, React.RefObjec
 
   useEffect(() => { posRef.current = pos; });
 
+  const [permission, setPermission] = useState<LocationPermission>(() => (
+    typeof window !== 'undefined' && !window.isSecureContext ? 'insecure' : HAS_GEOLOCATION ? 'prompt' : 'unsupported'));
+  const [watchKey, setWatchKey] = useState(0);
+
+  // What the browser says about the permission, kept current (the caller may allow it in
+  // the browser's settings and come back). Safari before 16 has no Permissions API: the
+  // first fix, or the first refusal, says it instead.
   useEffect(() => {
-    if (!HAS_GEOLOCATION) return;
+    if (permission === 'insecure' || permission === 'unsupported' || !navigator.permissions?.query) return undefined;
+    let status: PermissionStatus | null = null;
+    const read = () => { if (status) setPermission(status.state === 'granted' ? 'granted' : status.state === 'denied' ? 'denied' : 'prompt'); };
+    navigator.permissions.query({ name: 'geolocation' as PermissionName })
+      .then((s) => { status = s; read(); s.onchange = read; })
+      .catch(() => { /* the fix decides */ });
+    return () => { if (status) status.onchange = null; };
+  }, [permission]);
+
+  useEffect(() => {
+    if (!HAS_GEOLOCATION || (typeof window !== 'undefined' && !window.isSecureContext)) return undefined;
     const id = navigator.geolocation.watchPosition(
-      (p) => { setGpsPos({ lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy }); setGeoError(null); },
-      (err) => setGeoError(
-        err.code === err.PERMISSION_DENIED
-          ? t('citizen.loc.denied')
-          : t('citizen.loc.waiting'),
-      ),
+      (p) => { setGpsPos({ lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy }); setGeoError(null); setPermission('granted'); },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) setPermission('denied');
+        setGeoError(err.code === err.PERMISSION_DENIED ? t('citizen.loc.denied') : t('citizen.loc.waiting'));
+      },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [watchKey]);
+
+  // "Turn on location": the browser's prompt needs a tap to come up on some phones. Once
+  // allowed, an ordinary caller is placed on their own GPS; an account with a place of its own
+  // (the GITEX guest) keeps it unless the phone is really there.
+  const request = useCallback(() => {
+    if (!HAS_GEOLOCATION || !window.isSecureContext) return;
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const fix = { lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy };
+        setGpsPos(fix);
+        setGeoError(null);
+        setPermission('granted');
+        if (!preferred && inDubai(fix.lng, fix.lat)) setChoice('gps');
+        setWatchKey((k) => k + 1);
+      },
+      (err) => {
+        setPermission(err.code === err.PERMISSION_DENIED ? 'denied' : 'prompt');
+        setGeoError(err.code === err.PERMISSION_DENIED ? t('citizen.loc.denied') : t('citizen.loc.waiting'));
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+    );
+  }, [preferred]);
 
   const message = place ? null : !HAS_GEOLOCATION ? t('citizen.loc.unsupported') : geoError;
-  return [{ pos, gps: gpsPos, place, crewPlace, crew: demo?.crew ?? null, gpsUsable, message, choose: setChoice }, posRef];
+  return [{ pos, gps: gpsPos, place, crewPlace, crew: demo?.crew ?? null, gpsUsable, message, choose: setChoice, permission, request }, posRef];
 }
 
 // ── SOS ──────────────────────────────────────────────────────────────────────
 
-function SosPanel({ location, sending, error, crew, vitals, onSend, onMedical }: {
+function SosPanel({ location, sending, error, crew, vitals, onSend, onMedical, onCall998 }: {
   location: SosLocation;
   sending: boolean;
   error: string | null;
@@ -371,6 +440,7 @@ function SosPanel({ location, sending, error, crew, vitals, onSend, onMedical }:
   vitals: React.ReactNode;
   onSend: (kind: string, silent: boolean) => void;
   onMedical: () => void;
+  onCall998: () => void;
 }) {
   const [kind, setKind] = useState<string>('medical_general');
   const [silent, setSilent] = useState(false);
@@ -402,7 +472,7 @@ function SosPanel({ location, sending, error, crew, vitals, onSend, onMedical }:
 
       <CrewPairing crew={crew} pairedHere={location.place?.key === 'crew'} />
 
-      <EmergencyNumbers />
+      <EmergencyNumbers on998={onCall998} />
     </>
   );
 }
@@ -463,6 +533,34 @@ function useNearest(places: PlaceOption[]): Map<string, NearestAmbulance | null>
 
 const minutes = (sec: number) => t('mobile.unit.min', { n: Math.max(1, Math.round(sec / 60)) });
 
+/** Platform, for the "how to unblock location" line. */
+const IS_IOS = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent);
+
+/**
+ * "Turn on location" — until this phone shares where it is. The ambulance goes to the
+ * phone's place, and a 998 call is matched to the emergency ERSS already has there by it.
+ * One button when the browser can still ask; the steps when the site is blocked; the reason
+ * when the page is not on https (browsers give location only to https or localhost).
+ */
+function LocationAsk({ location }: { location: SosLocation }) {
+  const { permission, request } = location;
+  if (permission === 'granted' || permission === 'unsupported') return null;
+  return (
+    <div className={`c-locask is-${permission}`} role="status">
+      <MapPin aria-hidden />
+      <div className="c-locask__text">
+        <strong>{t(permission === 'denied' ? 'citizen.locask.blockedTitle' : permission === 'insecure' ? 'citizen.locask.insecureTitle' : 'citizen.locask.title')}</strong>
+        <span>{t(permission === 'denied' ? (IS_IOS ? 'citizen.locask.blockedIos' : 'citizen.locask.blockedAndroid') : permission === 'insecure' ? 'citizen.locask.insecure' : 'citizen.locask.body')}</span>
+      </div>
+      {permission !== 'insecure' && (
+        <button type="button" className="c-locask__btn" onClick={request}>
+          {t(permission === 'denied' ? 'citizen.locask.retry' : 'citizen.locask.button')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PlacePicker({ location }: { location: SosLocation }) {
   const [open, setOpen] = useState(false);
   const { pos, place, gpsUsable, message, crewPlace, crew } = location;
@@ -477,6 +575,7 @@ function PlacePicker({ location }: { location: SosLocation }) {
 
   return (
     <div className="c-where">
+      <LocationAsk location={location} />
       {message ? (
         <span>{message}</span>
       ) : pos ? (

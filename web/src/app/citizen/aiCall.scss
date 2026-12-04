@@ -1,0 +1,188 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   The live 998 call — full screen, like the phone's own call screen.
+   NO COLOUR LITERALS: tokens only.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@keyframes aicall-ring {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+.aicall {
+  position: fixed; inset: 0; z-index: var(--z-modal);
+  display: flex; flex-direction: column; gap: var(--sp-10);
+  padding: calc(env(safe-area-inset-top, 0px) + var(--sp-14)) var(--sp-14) calc(env(safe-area-inset-bottom, 0px) + var(--sp-10));
+  background: var(--app-bg-elevated);
+  color: var(--app-text);
+}
+
+.aicall__head {
+  display: flex; align-items: center; gap: var(--sp-12);
+}
+
+.aicall__no {
+  display: grid; place-items: center;
+  width: 52px; height: 52px; border-radius: var(--r-pill);
+  background: var(--app-sos-red); color: var(--app-sos-ink);
+  font-family: var(--font-display); font-weight: 700; font-size: 17px;
+}
+
+.aicall__who {
+  display: flex; flex-direction: column; min-width: 0; flex: 1;
+  strong { font-family: var(--font-display); font-size: 16px; }
+  span { color: var(--app-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+}
+
+.aicall__langs {
+  display: flex; gap: var(--sp-4);
+  button {
+    padding: var(--sp-4) var(--sp-8); border-radius: var(--r-pill);
+    background: var(--app-surface-raised); color: var(--app-text-muted); font-size: 11px;
+    &[aria-pressed='true'] { background: var(--app-accent); color: var(--app-sos-ink); }
+  }
+}
+
+.aicall__where {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6);
+  font-size: 12px; color: var(--app-text-muted);
+  svg { width: 14px; height: 14px; }
+  em {
+    font-style: normal; padding: 2px var(--sp-8); border-radius: var(--r-pill);
+    background: var(--app-danger-bg); color: var(--app-danger);
+    &.is-linked { background: var(--app-success-bg); color: var(--app-success); }
+  }
+}
+
+.aicall__orb {
+  position: relative; align-self: center;
+  display: grid; place-items: center; gap: var(--sp-4);
+  width: 116px; height: 116px; margin: var(--sp-6) 0;
+  border-radius: var(--r-pill);
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow-sm), var(--app-edge-light);
+  svg { width: 30px; height: 30px; color: var(--app-accent); }
+  b { position: absolute; bottom: -22px; font-size: 12px; font-weight: 600; color: var(--app-text-muted); white-space: nowrap; }
+
+  .aicall__ring {
+    position: absolute; inset: 0; border-radius: inherit;
+    box-shadow: 0 0 0 3px var(--app-accent-border);
+    opacity: 0;
+  }
+  &.is-listening svg { color: var(--app-danger); }
+  &.is-listening .aicall__ring,
+  &.is-speaking .aicall__ring,
+  &.is-ringing .aicall__ring { animation: aicall-ring 1.4s var(--ease) infinite; }
+  &.is-listening .aicall__ring { box-shadow: 0 0 0 3px var(--app-sos-red-glow); }
+  // The caller's voice, live: the orb swells with how loud they are (--lvl 0..1, AiCall).
+  &.is-listening {
+    transform: scale(calc(1 + var(--lvl, 0) * 0.14));
+    transition: transform 90ms linear;
+  }
+  &.is-hearing .aicall__ring { animation: none; opacity: 1; box-shadow: 0 0 0 calc(3px + var(--lvl, 0) * 14px) var(--app-sos-red-glow); transition: box-shadow 90ms linear; }
+}
+
+.aicall__lines {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: var(--sp-8);
+  margin: var(--sp-16) 0 0; padding: 0; list-style: none;
+}
+
+.aicall__line {
+  display: flex; align-items: flex-start; gap: var(--sp-8);
+  max-width: 88%;
+  svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--app-text-faint); }
+  span {
+    padding: var(--sp-8) var(--sp-12); border-radius: var(--r-14);
+    background: var(--app-panel); box-shadow: var(--app-shadow-sm);
+    font-size: 14px; line-height: 1.4;
+  }
+  &.is-ai svg { color: var(--app-accent); }
+  &.is-caller { align-self: flex-end; flex-direction: row-reverse;
+    span { background: var(--app-surface-raised); }
+  }
+  &.is-interim span { opacity: 0.6; font-style: italic; }
+  &.is-system { align-self: center; span { background: none; box-shadow: none; color: var(--app-text-faint); font-size: 12px; } }
+}
+
+.aicall__error {
+  padding: var(--sp-8) var(--sp-12); border-radius: var(--r-12);
+  background: var(--app-danger-bg); color: var(--app-danger); font-size: 13px;
+}
+
+.aicall__type {
+  display: flex; gap: var(--sp-8);
+  input {
+    flex: 1; min-width: 0; padding: var(--sp-10) var(--sp-12); border-radius: var(--r-pill);
+    background: var(--app-panel); color: var(--app-text); border: 1px solid var(--app-accent-border); font-size: 15px;
+  }
+  button {
+    display: grid; place-items: center; width: 44px; border-radius: var(--r-pill);
+    background: var(--app-accent); color: var(--app-sos-ink);
+    &:disabled { opacity: 0.45; }
+    svg { width: 18px; height: 18px; }
+  }
+}
+
+.aicall__controls {
+  display: flex; justify-content: center; gap: var(--sp-16);
+  padding-top: var(--sp-6);
+}
+
+.aicall__btn {
+  display: grid; place-items: center;
+  width: 58px; height: 58px; border-radius: var(--r-pill);
+  background: var(--app-surface-raised); color: var(--app-text);
+  box-shadow: var(--app-shadow-sm);
+  svg { width: 24px; height: 24px; }
+  &[aria-pressed='true'] { background: var(--app-panel); color: var(--app-text-muted); }
+  &.is-mic.is-on { background: var(--app-danger-bg); color: var(--app-danger); }
+  // Speaking now: the mic button becomes "done — send what I said".
+  &.is-mic.is-send { background: var(--app-accent); color: #fff; }
+  &.is-end { background: var(--app-sos-red); color: var(--app-sos-ink); }
+}
+
+.aicall__done {
+  display: flex; flex-direction: column; gap: var(--sp-10); width: 100%;
+  ul { margin: 0; padding-inline-start: var(--sp-16); font-size: 13px; color: var(--app-text-muted); }
+}
+
+.aicall__close {
+  padding: var(--sp-12); border-radius: var(--r-pill);
+  background: var(--app-accent); color: var(--app-sos-ink); font-weight: 600;
+}
+
+.aicall__note {
+  margin: 0; text-align: center; font-size: 10.5px; color: var(--app-text-faint);
+}
+
+/* Replay one of the AI's lines: a tap, so it plays even where the browser held sound back. */
+.aicall__replay {
+  flex: none; align-self: center;
+  display: grid; place-items: center;
+  width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--app-text-faint); cursor: pointer;
+  svg { width: 16px; height: 16px; margin: 0; color: inherit; }
+  &:hover, &:focus-visible { color: var(--app-accent); background: var(--app-panel); }
+}
+
+.aicall__blocked {
+  margin: 0; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-14);
+  text-align: center; font-size: 12.5px; font-weight: 600;
+  color: var(--app-warning-strong); background: var(--app-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--app-warning-border);
+}
+
+/* Who is answering: green = the live AI model, amber = ERSS's own rules (backup). */
+.aicall__engine {
+  align-self: center; display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; padding: 3px 10px; border-radius: var(--r-pill);
+  font-size: 11px; font-weight: 600;
+  color: var(--app-success-strong); background: var(--app-success-bg);
+  box-shadow: inset 0 0 0 1px var(--app-success-border);
+  > span { width: 7px; height: 7px; border-radius: 50%; background: var(--app-success); }
+  &[data-engine='rules'] {
+    color: var(--app-warning-strong); background: var(--app-warning-bg);
+    box-shadow: inset 0 0 0 1px var(--app-warning-border);
+    > span { background: var(--app-warning); }
+  }
+}

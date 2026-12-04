@@ -689,8 +689,9 @@ export interface Detection {
       roomId: string;
     };
   };
-  /** `stage`: a row that is only known once that stage has passed (e.g. "no movement 10 s"). */
-  evidence: Array<{ label: string; value: string; anomalous: boolean; stage?: DetectionStage }>;
+  /** `stage`: a row that is only known once that stage has passed (e.g. "no movement 10 s").
+   *  `why`: the threshold and why the value matters, shown under it (edge AI, contract v0.4). */
+  evidence: Array<{ label: string; value: string; anomalous: boolean; stage?: DetectionStage; why?: string }>;
   corroboration: Array<{ source: string; result: string }>;
   verdict: {
     label: string; severity: 'LOW' | 'MEDIUM' | 'HIGH'; confidence: number;
@@ -706,6 +707,50 @@ export interface Detection {
   edge?: EdgeDetection | null;
   /** Ended without an incident: the person got up, or the device withdrew it. */
   cancelled?: { at: string; reason: string } | null;
+  /** "Stop alert — not a real incident" (an operator, or the device withdrawing it). */
+  stopped?: EdgeStop | null;
+}
+
+/** How the body moved as the person went down, and the thresholds the device used (v0.4). */
+export interface EdgeKinematics {
+  torsoAngleBeforeDeg?: number | null;
+  torsoAngleAfterDeg?: number | null;
+  peakDescentHps?: number | null;
+  peakAngularDps?: number | null;
+  descentMs?: number | null;
+  thresholds?: {
+    fallDescentHps?: number | null; slowDescentHps?: number | null;
+    flatAngleDeg?: number | null; standingAngleDeg?: number | null; angularDps?: number | null;
+  } | null;
+}
+
+/** DEMO MODE: the fall was played on a screen in front of the camera. */
+export interface EdgeDemo {
+  source: 'manual' | 'screen_detected';
+  confidence: number | null;
+  note: string | null;
+}
+
+export type EdgeStopReason = 'person_fine' | 'not_a_fall' | 'demo_or_test' | 'duplicate' | 'device_withdrawn';
+
+export interface EdgeStop {
+  at: string;
+  reason: EdgeStopReason;
+  reasonText: string;
+  by: { name: string; role: string; ref: string; edge: boolean };
+  note: string | null;
+  incidentRef: string | null;
+}
+
+/** GET /api/edge/model — what the operators' decisions say about the device's alerts. */
+export interface EdgeModelFeedback {
+  since: string | null;
+  raised: number;
+  confirmed: number;
+  stopped: number;
+  rehearsals: number;
+  feedback: { real: number; notReal: number };
+  beforeIncident: { since: string; stopped: number; gotUp: number; withdrawn: number };
 }
 
 /** What an edge device reported about a detection it raised (contract v0.2). */
@@ -738,6 +783,11 @@ export interface EdgeDetection {
   test?: boolean;
   /** Waited on the device while it was offline — no automatic dispatch. */
   late?: { queuedSec: number | null } | null;
+  kinematics?: EdgeKinematics | null;
+  /** DEMO MODE: played on a screen in front of the camera — run in full, labelled everywhere. */
+  demo?: EdgeDemo | null;
+  privacy?: { faceBlur?: boolean } | null;
+  stopped?: EdgeStop | null;
 }
 
 /** An edge analytics device's live state (`edge:status`, GET /api/edge/devices). */
@@ -760,6 +810,11 @@ export interface EdgeDevice {
     peopleDown: number | null;
     persons: Array<{ trackId?: number | string; state?: string; down?: boolean; stillSec?: number }>;
     activeEventId: string | null;
+    /** v0.4: what the device runs with right now. */
+    kinematics?: EdgeKinematics | null;
+    demo?: { on: boolean; source?: 'manual' | 'screen_detected'; confidence?: number | null; note?: string } | null;
+    privacy?: { faceBlur?: boolean } | null;
+    calibration?: { cameraHeightM?: number | null; stillThresholdSec?: number | null; stillnessPx?: number | null; tiltDeg?: number | null } | null;
   }>;
   preview: { cameraId: string; capturedAt: string; dataUrl: string } | null;
 }
@@ -1926,7 +1981,21 @@ export interface CallRecord {
   transcript: CallLine[];
   facts: Array<{ label: string; value: string; tone?: 'good' | 'warn' | 'bad' }> | null;
   handling: Array<{ ok: boolean; text: string }>;
-  simulated: true;
+  /** False for a LIVE 998 call: a real person on a phone (server services/liveCall.js). */
+  simulated: boolean;
+  live?: boolean;
+  /** What a live caller is saying right now, before they finish the sentence. */
+  partial?: string | null;
+  /** The voice agent behind a live call — never the key. */
+  agent?: { provider: string; ready: boolean; model: string; grokTurns: number; rulesTurns: number; lastError?: string | null } | null;
+}
+
+/** What the live 998 line can do on the server: hear the caller (Whisper), speak (a voice). */
+export interface CallVoice {
+  stt: boolean;
+  sttModel: string | null;
+  tts: boolean;
+  ttsNote: string | null;
 }
 
 export interface ForecastItem {

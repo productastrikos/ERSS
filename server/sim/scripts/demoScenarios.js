@@ -171,7 +171,7 @@ const HOME = {
   },
   incident: {
     kind: 'cardiac', priority: 'P1', patientsCount: 1, floor: 7, unitNo: '704',
-    chiefComplaint: 'Woman, 74, lives alone — collapsed after holding her chest, not moving. On blood thinners (head-injury risk)',
+    chiefComplaint: 'Man, 74, lives alone — collapsed after holding his chest, not moving. On blood thinners (head-injury risk)',
     accessNote: 'Resident fallen — DSO Residence Block C, apt 704, floor 7 · building security opens the door (key safe)',
   },
 };

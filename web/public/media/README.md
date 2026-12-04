@@ -39,7 +39,7 @@ the console plays these ONCE and holds the last frame (a loop would show them ge
 | File | Camera | What it shows |
 |---|---|---|
 | `mall_fall_cam.mp4` | `CCM-L1-CAM-14` | City Centre Mirdif, Level 1 concourse — a man holds his chest and goes down |
-| `home_thermal_cam.mp4` | `HOME-TH-0704` | Thermal view of a living room — an elderly woman collapses; floor warms under her |
+| `home_thermal_cam.mp4` | `HOME-TH-0704` | Thermal view of a living room — an elderly man collapses; floor warms under him |
 | `park_fall_cam.mp4` | `DTD-CAM-07` | Downtown Dubai Boulevard plaza under the Burj Khalifa — a man collapses in the crowd (file name kept from the park version) |
 
 Each is 10 s; the person lands at ~6 s (mall, home) and ~6.5 s (plaza). If a new clip lands

@@ -2159,6 +2159,8 @@ export function startLiveSimulation() {
   // The AI's reasoning is written down from the moment an incident exists, and reads the
   // countdown and the drive from here (services/decisions.js). Wired BEFORE the dispatcher
   // so an incident's preview exists by the time its countdown is set.
+  // The event's posts and a crew account per trial ambulance, on every database at boot.
+  void ensureEventPosts().then(ensureDemoAccounts);
   decisions.wireDecisions();
   decisions.setProviders({ pending: pendingFor, live: liveFor });
   wireAutoDispatch();
@@ -2214,3 +2216,103 @@ export function startLiveSimulation() {
 
 /** Used by nowMs-free helpers elsewhere; exported for tests. */
 export const _internal = { pointAlong, haversine, bearing, straightLine, nowMs };
+
+// ── Demo sign-in: a crew account for every trial ambulance, and "bring it to the use case" ──
+//
+// The field app's sign-in lists every trial ambulance with where it is based. Signing in as
+// one with a demo AREA chosen (the place the next use case plays: Silicon Oasis, the GITEX
+// booth, …) brings that ambulance to a post in that area, so the phone in the presenter's
+// hand is the crew the AI sends. The move holds for the rest of the run (the unit's home is
+// the new post until the server restarts, so a scenario's "fleet home" step keeps it there).
+
+const ORIGINAL_HOMES = Object.freeze({ ...poc.homes });
+
+/** Where each demo area's ambulances wait — DCAS stations and posts, nearest the area first. */
+export const DEMO_AREAS = Object.freeze({
+  dso: { label: 'Dubai Silicon Oasis', stations: ['STN-DCAS-111', 'STN-DCAS-11', 'STN-DCAS-110', 'STN-DCAS-112'] },
+  gitex: { label: 'GITEX — Expo City', stations: ['STN-GITEX-03', 'STN-GITEX-01', 'STN-GITEX-02'] },
+  intl: { label: 'International City', stations: ['STN-DCAS-107', 'STN-DCAS-105', 'STN-DCAS-13', 'STN-DCAS-108'] },
+  mirdif: { label: 'Mirdif', stations: ['STN-DCAS-97', 'STN-DCAS-100', 'STN-DCAS-09', 'STN-DCAS-98'] },
+});
+
+/**
+ * One crew phone per trial ambulance (RSP-<unit>), plus the GITEX guest (a citizen at the
+ * stand who rings 998). Upserted on start so every database — the laptop's, the server's —
+ * has them without a re-seed. The password is the shared demo password.
+ */
+async function ensureDemoAccounts() {
+  try {
+    const { hashPassword } = await import('../lib/auth.js');
+    const hash = await hashPassword('erss2026');
+    const people = [
+      ...poc.fleet.map((unitRef) => {
+        const lead = TRIAL_CREWS[unitRef]?.crew.find((c) => c.role === 'lead') ?? TRIAL_CREWS[unitRef]?.crew[0];
+        return { ref: `RSP-${unitRef.replace('-', '')}`, name: lead?.name ?? `${unitRef} crew`, role: 'responder', unit: unitRef };
+      }),
+      { ref: 'CIT-0998', name: 'GITEX visitor', role: 'citizen', unit: null },
+    ];
+    for (const p of people) {
+      await query(
+        `INSERT INTO users (ref, name, role, agency_id, unit_id, password_hash)
+         VALUES ($1, $2, $3, (SELECT id FROM agencies WHERE code = 'DCAS' AND $3 = 'responder'), (SELECT id FROM units WHERE ref = $4), $5)
+         ON CONFLICT (ref) DO UPDATE SET unit_id = COALESCE(EXCLUDED.unit_id, users.unit_id)`,
+        [p.ref, p.name, p.role, p.unit, hash],
+      );
+    }
+  } catch (err) {
+    logger.warn({ err: err.message }, '[sim] demo accounts not ensured');
+  }
+}
+
+/**
+ * Bring a trial ambulance to a post in a demo area (or back home with area 'home').
+ * An ambulance on a job is not moved now — its new home is where it drives when it clears.
+ */
+export async function relocateUnit(unitRef, area) {
+  if (!poc.fleet.includes(unitRef)) throw new AppError('conflict', 409, `${unitRef} is not in the trial fleet`);
+  let stationRef;
+  if (area === 'home') {
+    stationRef = ORIGINAL_HOMES[unitRef];
+  } else {
+    const a = DEMO_AREAS[area];
+    if (!a) throw new AppError('validation_failed', 400, `Unknown demo area ${area}`);
+    if (a.stations.includes(poc.homes[unitRef])) {
+      stationRef = poc.homes[unitRef];
+    } else {
+      const taken = new Set(Object.entries(poc.homes).filter(([u]) => u !== unitRef).map(([, s]) => s));
+      stationRef = a.stations.find((s) => !taken.has(s)) ?? a.stations[0];
+    }
+  }
+  const st = await one('SELECT id, name, ST_X(geom) AS lng, ST_Y(geom) AS lat FROM stations WHERE ref = $1', [stationRef]);
+  if (!st) throw new AppError('conflict', 409, `Station ${stationRef} not found`);
+  poc.homes[unitRef] = stationRef;
+  await query('UPDATE units SET home_station_id = $2 WHERE ref = $1', [unitRef, st.id]);
+  const { rows } = await pool.query(
+    `UPDATE units u SET current_geom = ST_SetSRID(ST_MakePoint($2, $3), 4326), status = 'available', current_speed = 0,
+            standby_geom = NULL, standby_reason = NULL, standby_advisory_id = NULL, last_seen_at = now()
+      WHERE u.ref = $1 AND u.status NOT IN ('off_duty', 'out_of_service')
+        AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.unit_id = u.id
+              AND a.state IN ('offered','acknowledged','enroute','onscene','transporting','at_hospital','resolved_on_scene'))
+      RETURNING u.id, u.callsign`,
+    [unitRef, st.lng, st.lat],
+  );
+  const moved = rows.length > 0;
+  if (moved) {
+    crews.delete(rows[0].id);
+    await reportPosition({ unitId: rows[0].id, unitRef, lng: st.lng, lat: st.lat, speed: 0, heading: null, status: 'available', runId });
+  }
+  logger.info({ unit: unitRef, area, station: stationRef, moved }, '[sim] demo: ambulance brought to the use-case area');
+  return { unitRef, area, station: { ref: stationRef, name: st.name, lng: st.lng, lat: st.lat }, moved };
+}
+
+/** Each trial ambulance and where it is based right now — for the sign-in list. */
+export async function demoCrews() {
+  const { rows } = await pool.query(
+    `SELECT u.ref, u.callsign, u.kind, s.ref AS station_ref, s.name AS station_name
+       FROM units u LEFT JOIN stations s ON s.id = u.home_station_id WHERE u.ref = ANY($1::text[])`, [poc.fleet]);
+  const area = (stationRef) => Object.entries(DEMO_AREAS).find(([, a]) => a.stations.includes(stationRef))?.[0] ?? null;
+  return poc.fleet.map((ref) => rows.find((r) => r.ref === ref)).filter(Boolean).map((r) => ({
+    unitRef: r.ref, account: `RSP-${r.ref.replace('-', '')}`, callsign: r.callsign, kind: r.kind,
+    station: r.station_name, area: area(r.station_ref),
+  }));
+}

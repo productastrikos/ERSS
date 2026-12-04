@@ -94,6 +94,13 @@ export const TRIAL_CREWS = {
       crew('Hannah Pereira', 'lead', 'Advanced paramedic', 'DCAS-3371', 7, ['ALS', 'ACLS', 'PHTLS', 'Mass-gathering medicine']),
     ],
   },
+  'AMB-152': {
+    plate: 'Dubai A 51152', vehicle: 'Mercedes-Benz Sprinter 519 CDI', year: 2025, shiftFromHour: 7,
+    crew: [
+      crew('Salem Al Ketbi', 'driver', 'EMT · driver', 'DCAS-2581', 7, ['Emergency vehicle operations', 'BLS', 'Event medical cover']),
+      crew('Ritu Sharma', 'lead', 'Advanced paramedic', 'DCAS-3389', 8, ['ALS', 'ACLS', 'PHTLS', 'Mass-gathering medicine']),
+    ],
+  },
 };
 
 /** Shift start for a unit TODAY, as an ISO instant, or null when it has no roster entry. */

@@ -10,6 +10,7 @@
 
 import type { GeoSurface } from '../shared/map/geo/hexbin';
 import type {
+  CallVoice,
   Bootstrap, SessionUser, Zone, Agency, Station, Hospital, MakaniPoint, Aed,
   Incident, Unit, Assignment, Advisory, Paged, ApiErrorShape, GeoJSONFeatureCollection,
   AgencyNotification, Patient, IncidentDetail, Recommendation, Correlation, HospitalRanking,
@@ -18,7 +19,7 @@ import type {
   IncidentReport, ReportDraft, ReportRow, VitalsPack,
   AlmanacResult, MonthlyResult, DailyResult, CallTypesResult, RadialResult, CompareResult,
   CallCentreResult, PerformanceResult, EtaAccuracyResult, ReplayableItem, ReplayResult,
-  FilterOptions, Camera, Detection, EdgeDevice,
+  FilterOptions, Camera, Detection, EdgeDevice, EdgeModelFeedback, EdgeStopReason,
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
@@ -191,6 +192,15 @@ export const api = {
   cameras: () => get<Camera[]>('/api/cameras'),
   /** Edge analytics devices and what they see right now (server services/edge.js). */
   edgeDevices: () => get<EdgeDevice[]>('/api/edge/devices'),
+  /** "Stop alert — not a real incident" (incident.close), feedback and the model card. */
+  edge: {
+    stopDetection: (detectionId: string, reason: EdgeStopReason) =>
+      post<{ status: string; incidentRef: string | null }>(`/api/edge/detections/${encodeURIComponent(detectionId)}/stop`, { reason }),
+    stopIncident: (ref: string, reason: EdgeStopReason) =>
+      post<{ status: string; incidentRef: string | null }>(`/api/edge/incidents/${encodeURIComponent(ref)}/stop`, { reason }),
+    feedback: (ref: string, real: boolean) => post<{ incidentRef: string; real: boolean }>(`/api/edge/incidents/${encodeURIComponent(ref)}/feedback`, { real }),
+    model: () => get<EdgeModelFeedback>('/api/edge/model'),
+  },
 
   // ── Map layers (ported from the retired FastAPI) ──────────────────────────
   layers: {
@@ -498,6 +508,12 @@ export const api = {
   /** The patient's own vitals on an incident (citizen wearable), with the trend analysis. */
   incidentVitals: (ref: string) => get<VitalsPack | null>(`/api/incidents-vitals/${ref}`),
 
+  /** The field app's demo sign-in (server routes/demo.js). */
+  demo: {
+    crews: () => get<{ crews: Array<{ unitRef: string; account: string; callsign: string; kind: string; station: string | null; area: string | null }> }>('/api/demo/crews'),
+    moveMyUnit: (area: string) =>
+      post<{ unitRef: string; area: string; moved: boolean; station: { ref: string; name: string } }>('/api/demo/my-unit/area', { area }),
+  },
   sos: {
     create: (data: {
       kind?: string; lng: number; lat: number; accuracy?: number; silent?: boolean; note?: string;
@@ -512,6 +528,32 @@ export const api = {
     /** A deliberately narrow projection: never the unit's position history, never
      *  another caller's incident. */
     status: (ref: string) => get<SosStatus>(`/api/sos/${ref}/status`),
+    /** A LIVE 998 call from this phone: the AI call-taker answers (server routes/calls.js). */
+    call: {
+      start: (data: { lng: number; lat: number; accuracy?: number; placeName?: string; lang?: 'en' | 'ar' | 'hi' }) =>
+        post<{ call: CallRecord; greeting: string | null; resumed?: boolean; voice?: CallVoice }>('/api/calls/live', data),
+      turn: (id: string, text: string) =>
+        post<{ reply: string; call: CallRecord; ended: boolean; engine?: 'grok' | 'rules' }>(`/api/calls/live/${id}/turn`, { text }),
+      /** The caller's recorded voice: ERSS hears it (Whisper). `partial`: they are still
+       *  talking — only what is heard so far comes back (and shows on the dashboard). */
+      listen: (id: string, audio: Blob, partial = false) =>
+        request<{ heard: string; lang?: 'en' | 'ar' | 'hi'; partial?: boolean; reply?: string | null; call?: CallRecord; ended?: boolean; engine?: 'grok' | 'rules' }>(
+          `/api/calls/live/${id}/listen`, { method: 'POST', body: audio, headers: { 'Content-Type': audio.type || 'audio/webm' }, query: partial ? { partial: 1 } : undefined }),
+      /** The AI's line in ERSS's voice — null when the phone should speak it itself. */
+      speech: async (id: string, text: string, signal?: AbortSignal): Promise<Blob | null> => {
+        const token = getToken();
+        const res = await fetch(`${BASE}/api/calls/live/${id}/speech`, {
+          method: 'POST', credentials: 'omit', signal,
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ text }),
+        });
+        if (res.status !== 200) return null;
+        return res.blob();
+      },
+      partial: (id: string, text: string) => post<void>(`/api/calls/live/${id}/partial`, { text }),
+      end: (id: string) => post<CallRecord>(`/api/calls/live/${id}/end`),
+      get: (id: string) => get<CallRecord>(`/api/calls/live/${id}`),
+    },
     /** The demonstration caller's place — a road near the paired crew — and who that crew is. */
     demoPlace: () => get<SosDemoPlace | null>('/api/sos/demo-place'),
     /** The nearest free ambulance to each place — for a place picker. */

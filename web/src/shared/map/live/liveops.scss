@@ -583,6 +583,15 @@
   }
 }
 
+/* A live 998 call: a real person on a phone (not the simulated callers). */
+.livecall__real {
+  flex-shrink: 0;
+  padding: 2px var(--sp-6, 6px); border-radius: var(--r-pill, 999px);
+  background: var(--app-danger-bg, var(--app-surface-raised)); color: var(--app-danger);
+  font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.livecall__line.is-partial span { opacity: 0.6; font-style: italic; }
+
 @keyframes livecall-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes livecall-ring { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
 

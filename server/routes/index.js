@@ -24,6 +24,8 @@ import insightsRoutes from './insights.js';
 import reportRoutes from './reports.js';
 import eventRoutes from './events.js';
 import ingestRoutes from './ingest.js';
+import callRoutes from './calls.js';
+import demoRoutes from './demo.js';
 
 export function registerRoutes(app) {
   app.use('/api/auth/uaepass', uaepassRoutes);
@@ -41,6 +43,8 @@ export function registerRoutes(app) {
   app.use('/api', analyticsRoutes);       // /analytics/response-time, /ranking
   app.use('/api', advisoryRoutes);        // /advisories
   app.use('/api', sosRoutes);             // /sos — citizen app
+  app.use('/api', demoRoutes);            // /demo/crews, /demo/my-unit/area — the field app's demo sign-in
+  app.use('/api', callRoutes);            // /calls/live — a live 998 call from the app, the AI agent answering
   app.use('/api', meRoutes);              // /me/medical-profile
   app.use('/api', assistantRoutes);       // /assistant/ask
   app.use('/api', patientRoutes);         // /incidents/:ref/patients, /patients/:id/*

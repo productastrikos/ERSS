@@ -91,7 +91,12 @@ const publicCall = (c) => ({
   startedAt: c.startedAt, endedAt: c.endedAt, durationSec: c.durationSec,
   caller: c.caller, link: c.link, triage: c.triage,
   transcript: c.transcript, facts: c.facts, handling: c.handling,
-  simulated: true,
+  // A live 998 call is a real person on a phone (services/liveCall.js): its words are real,
+  // its place is the handset's (or the stand's, on the demonstration line), never a script.
+  simulated: !c.live,
+  live: Boolean(c.live),
+  partial: c.partial ?? null,
+  agent: c.agent ?? null,
 });
 
 const all = () => [...calls.values()].flat();
@@ -231,7 +236,7 @@ async function response(ref) {
   const a = tr?.assignment ?? null;
   if (a) {
     const etaSec = a.live?.etaSec ?? (a.etaPredictedAt ? Math.round((Date.parse(a.etaPredictedAt) - Date.now()) / 1000) : null);
-    return { unit: a.callsign, unitRef: a.unitRef, unitKind: a.unitKind, state: a.state, etaSec: etaSec != null ? Math.max(0, etaSec) : null };
+    return { unit: a.callsign, unitRef: a.unitRef, unitKind: a.unitKind, state: a.state, etaSec: etaSec != null ? Math.max(0, etaSec) : null, hospital: a.hospital?.name ?? null };
   }
   return { unit: null, unitRef: null, unitKind: null, state: tr?.pending ? 'pending' : 'none', etaSec: null };
 }
@@ -253,7 +258,7 @@ const withArticle = (kind) => `${/^[AEFHILMNORSX]/.test(kind) ? 'an' : 'a'} ${ki
 function whereIsHelp(r) {
   if (!r.unit) return 'An ambulance is being assigned to this incident right now';
   const crew = r.unitKind ? `${r.unit}, ${withArticle(r.unitKind)} crew,` : r.unit;
-  if (['onscene', 'transporting', 'at_hospital'].includes(r.state)) return `${r.unit} is already with the patients`;
+  if (['onscene', 'transporting', 'at_hospital'].includes(r.state)) return `${r.unit} is already on scene with them`;
   if (r.etaSec == null) return `${crew} has been sent and is on the way to you`;
   if (r.etaSec < 45) return `${crew} is almost with you — under a minute away`;
   return `${crew} is on the way to you — about ${mins(r.etaSec)} ${mins(r.etaSec) === 1 ? 'minute' : 'minutes'} away`;
@@ -402,7 +407,7 @@ async function announceLink(call, ctx, link, first) {
 }
 
 /** NEW only — decide the priority from the answers, open the incident, hand it to dispatch. */
-async function decideAndDispatch(call, s, here, placeName) {
+async function decideAndDispatch(call, s, here, placeName, { quiet = false } = {}) {
   const facts = collectFacts(call.turns);
   const triage = triageCall(facts, { from: call.startedAt, to: nowIso() });
   const t = triage.value;
@@ -434,7 +439,8 @@ async function decideAndDispatch(call, s, here, placeName) {
   fanout.incidentTimeline(ref, row);
   bus.publish('call:incident', { callId: call.id, incidentRef: ref });
   say(call, 'system', `Incident ${ref} opened · ${t.priority} · handed to AI dispatch`);
-  say(call, 'ai', 'This is an emergency — I am sending an ambulance now. Stay on the line and I will tell you how to help until they arrive.');
+  // A live call's agent words its own line from the dispatch (services/liveCall.js).
+  if (!quiet) say(call, 'ai', 'This is an emergency — I am sending an ambulance now. Stay on the line and I will tell you how to help until they arrive.');
   return ctx;
 }
 
@@ -509,3 +515,13 @@ async function end(call, ctx) {
   bus.publish('call:ended', { incidentRef: ref, callId: call.id, facts });
   logger.info({ incident: ref, call: call.id, mode: call.mode, durationSec: call.durationSec }, '[call-taker] call handled');
 }
+
+// ── For the live 998 call (services/liveCall.js) ─────────────────────────────────
+// The same pipeline, driven by a real caller instead of a script. Exposed as one object so
+// the scripted path above stays exactly as it is.
+export const pipeline = {
+  all, publicCall, say, attach, keep, candidatesNear, announceLink, decideAndDispatch, end,
+  response, waitForUnit, whereIsHelp, tagsOf, mins, clock,
+  register(call) { calls.set(call.id, [call]); },
+  nextId: () => `CALL-${Date.now().toString(36).slice(-4).toUpperCase()}${String(++seq).padStart(2, '0')}`,
+};

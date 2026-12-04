@@ -752,6 +752,19 @@ export async function trace(ref, actor) {
       add({ key: `call:end:${d.call?.id ?? r.ts}`, at, tone: 'ai', title: r.label, detail: 'Full transcript and how the AI handled it are in the call log above.' });
     }
   }
+  // "Stop alert — not a real incident" on an edge camera's incident (services/ingest.js
+  // stopAlert): who stopped it, their role and why — the audit, on the log the room reads.
+  for (const r of tl.filter((x) => x.stage === 'edge_stopped')) {
+    const d = r.detail ?? {};
+    add({
+      key: `edge_stopped:${new Date(r.ts).getTime()}`, at: new Date(r.ts).toISOString(), tone: 'warn', title: r.label,
+      items: [
+        { label: 'Reason', value: d.reasonText ?? d.reason ?? '—' },
+        { label: 'By', value: d.role ? `${d.by ?? '—'} · ${d.role}` : (d.by ?? '—') },
+        ...(d.note ? [{ label: 'Note', value: d.note }] : []),
+      ],
+    });
+  }
   if (inc.closed_at) {
     add({ key: 'closed', at: new Date(inc.closed_at).toISOString(), tone: 'good',
       title: `Closed · ${String(inc.outcome ?? 'complete').replace(/_/g, ' ')}` });

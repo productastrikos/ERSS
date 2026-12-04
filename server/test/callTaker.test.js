@@ -78,6 +78,15 @@ describe('callTriage — the priority the AI gives a call', () => {
     assert.equal(awake.kind, 'medical_general');
   });
 
+  test('not responding but breathing is P1, and not called a cardiac arrest', () => {
+    const t = triageCall(collectFacts([{ gives: { what: 'collapse', patients: 1, unresponsive: true, breathing: true } }]), WINDOW).value;
+    assert.equal(t.priority, 'P1');
+    assert.equal(t.kind, 'medical_general');
+    assert.match(t.complaint, /but breathing/);
+    const unknown = triageCall(collectFacts([{ gives: { what: 'collapse', patients: 1, unresponsive: true } }]), WINDOW).value;
+    assert.equal(unknown.kind, 'cardiac_arrest');
+  });
+
   test('a pedestrian struck, conscious and not bleeding heavily, is P2', () => {
     const t = triageCall(collectFacts([{ gives: { what: 'pedestrian', injured: 1, heavyBleeding: false } }]), WINDOW).value;
     assert.equal(t.priority, 'P2');

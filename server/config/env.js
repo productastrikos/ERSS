@@ -123,6 +123,22 @@ export const env = {
     get enabled() { return Boolean(this.provider && (this.apiKey || this.provider === 'ollama')); },
   },
 
+  /**
+   * The live 998 call's voice agent (services/callAgent.js, services/callVoice.js):
+   * OpenAI-compatible. The key says the provider: `gsk_…` is Groq (chat + Whisper speech-to-
+   * text + Orpheus voice), `xai-…` is xAI Grok (chat only). No key → the agent still answers,
+   * from its rules (never a silent line). GROK_MODEL / GROK_BASE_URL empty → the provider's own.
+   */
+  grok: {
+    apiKey: str('GROK_API_KEY', '') || str('GROQ_API_KEY', '') || str('XAI_API_KEY', ''),
+    model: str('GROK_MODEL', ''),
+    baseUrl: str('GROK_BASE_URL', ''),
+    timeoutMs: int('GROK_TIMEOUT_MS', 7000),
+    sttModel: str('CALL_STT_MODEL', 'whisper-large-v3-turbo'),
+    ttsVoiceEn: str('CALL_TTS_VOICE_EN', 'troy'),
+    ttsVoiceAr: str('CALL_TTS_VOICE_AR', 'fahad'),
+  },
+
   integrations: {
     makani: { apiKey: str('MAKANI_API_KEY', ''), baseUrl: str('MAKANI_BASE_URL', '') },
     nabidh: {

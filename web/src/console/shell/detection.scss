@@ -168,6 +168,26 @@
 
     dt { color: var(--app-text-faint); }
     dd { margin: 0; font-weight: 700; font-family: var(--font-mono); font-size: 11px; text-align: end; }
+
+    /* The threshold and why the value matters (edge AI) — a quiet line under the row. */
+    > div.has-why { flex-wrap: wrap; row-gap: 1px; }
+    dd.detection__why,
+    > div.is-anomalous dd.detection__why {
+      flex-basis: 100%;
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      font-weight: 400;
+      line-height: 1.35;
+      text-align: start;
+      color: var(--app-text-muted);
+    }
+  }
+
+  /* Under the scroll: the one action an edge alert offers — stop it. */
+  &__foot {
+    padding: var(--sp-8) var(--sp-14) var(--sp-10);
+    border-block-start: 1px solid var(--app-border-soft);
+    background: var(--app-panel);
   }
 
   &__scanbar {
@@ -283,6 +303,9 @@
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-6);
   }
+
+  /* One camera (the edge stand camera): the whole width, so its replay controls fit. */
+  &__cctv figure:only-child { grid-column: 1 / -1; }
 
   &__cctv figure {
     position: relative;

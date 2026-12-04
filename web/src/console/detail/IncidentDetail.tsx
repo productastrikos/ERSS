@@ -53,6 +53,7 @@ import { IncidentCalls, SimulateCallButton } from './CallLog';
 import { useIncidentCalls } from '../../lib/stores/calls';
 import { VitalsCard } from '../../shared/vitals/VitalsCard';
 import { openReport } from '../../shared/report/store';
+import { DemoBanner, FallFeedback, StopAlertButton, StoppedNote } from '../shell/EdgeActions';
 
 const withUnit = (sec: number | null | undefined) => (sec == null ? '—' : `${duration(sec)} ${durationUnit(sec)}`);
 const gst = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dubai' });
@@ -74,6 +75,11 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
   const secondReport = calls?.some((c) => c.mode === 'linked') ?? false;
   const cameras = useCameras();
   const edgeRaised = inc.source === 'sensor' && cameras.some((c) => c.id === inc.detectedBy && c.edgeDeviceId);
+  // The edge detection behind it: DEMO MODE, and who stopped it if somebody did.
+  const det = useDetectionFor(inc.ref);
+  const demo = det?.edge?.demo ?? null;
+  const demoByText = !demo && edgeRaised && (inc.complaint?.startsWith('DEMO MODE') ?? false);
+  const stopped = det?.stopped ?? det?.edge?.stopped ?? null;
   const arrived = inc.firstOnsceneAt != null;
   const elapsed = Math.max(0, Math.round(((arrived ? Date.parse(inc.firstOnsceneAt!) : now) - Date.parse(inc.reportedAt)) / 1000));
   const ratio = elapsed / inc.targetSec;
@@ -102,7 +108,11 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
           <Chip tone="neutral"><Users aria-hidden /> {inc.patients} {inc.patients === 1 ? t('detail.inc.patient') : t('detail.inc.patients')}</Chip>
           {/* Raised by an edge device's own AI (the GITEX stand camera): real, not simulated. */}
           {edgeRaised ? <Chip tone="success" title={t('edge.chipTitle')}>{t('edge.chip')}</Chip> : <SimulatedChip />}
+          {(demo || demoByText) && <Chip tone="warning" title={t('edge.demo.banner')}>{t('edge.demo.chip')}</Chip>}
         </div>
+        {demo && <DemoBanner demo={demo} />}
+        {demoByText && <DemoBanner demo={{ source: 'manual', confidence: null, note: null }} />}
+        {stopped && <StoppedNote stopped={stopped} />}
         <div className="dtl-inc__clock" data-tone={tone}>
           <div>
             <span className="dtl-inc__elapsed">{duration(elapsed)}<small> {durationUnit(elapsed)}</small></span>
@@ -135,7 +145,12 @@ function Loaded({ trace }: { trace: DecisionTrace }) {
       {trace.candidates.length > 0 && <Candidates trace={trace} />}
       {trace.assignment && <AssignedCrewCard trace={trace} now={now} />}
 
+      {/* A closed edge-camera incident: the operator's answer goes to the next training round. */}
+      {edgeRaised && inc.closedAt && <FallFeedback incidentRef={inc.ref} />}
+
       <footer className="dtl-actions">
+        {/* Raised by an edge device and still open: stop it if it is not a real incident. */}
+        {edgeRaised && !inc.closedAt && <StopAlertButton incidentRef={inc.ref} />}
         <Button size="sm" variant="primary" onClick={() => openReport({ kind: 'incident', ref: inc.ref })}>
           <FileText aria-hidden /> {t('detail.inc.reportBtn')}
         </Button>

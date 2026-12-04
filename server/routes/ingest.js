@@ -10,6 +10,10 @@
  *
  *   GET  /api/evidence/:kind/:file?exp&sig           a signed clip / snapshot link (no session)
  *   GET  /api/edge/devices                           the devices' live state (console)
+ *   POST /api/edge/detections/:detectionId/stop      "Stop alert — not a real incident" (incident.close)
+ *   POST /api/edge/incidents/:ref/stop               the same, from the incident (incident.close)
+ *   POST /api/edge/incidents/:ref/feedback           "Was this a real fall?" { real }
+ *   GET  /api/edge/model                             confirmed vs stopped, feedback (Improve the model card)
  *
  * A device authenticates with `X-Api-Key` (EDGE_DEVICES), never a session, and may only
  * report for its own cameras. The device never sends the place, the kind or the priority.
@@ -22,6 +26,7 @@ import { requireCap } from '../lib/auth.js';
 import * as edge from '../services/edge.js';
 import * as ingest from '../services/ingest.js';
 import * as evidence from '../services/evidence.js';
+import { actorFrom } from '../services/actor.js';
 
 const router = Router();
 
@@ -55,6 +60,39 @@ const person = z.object({
 const frame = z.object({ w: z.number().int().min(0), h: z.number().int().min(0) });
 const jpeg = z.object({ mime: z.literal('image/jpeg'), capturedAt: iso.optional(), dataBase64: z.string().min(16) });
 
+// ── v0.4: how the body moved, demo mode, privacy ─────────────────────────────
+const num = (min, max) => z.number().min(min).max(max).nullable().optional();
+/** What the pose model measured as the person went down, and the thresholds it used. */
+const kinematics = z.object({
+  torsoAngleBeforeDeg: num(-180, 180),
+  torsoAngleAfterDeg: num(-180, 180),
+  peakDescentHps: num(0, 100),
+  peakAngularDps: num(0, 10000),
+  descentMs: num(0, 600000),
+  thresholds: z.object({
+    fallDescentHps: num(0, 100),
+    slowDescentHps: num(0, 100),
+    flatAngleDeg: num(0, 180),
+    standingAngleDeg: num(0, 180),
+    angularDps: num(0, 10000),
+  }).partial().nullable().optional(),
+}).partial();
+/** The fall is played on a screen in front of the camera (a booth demo), not a real person. */
+const demo = z.object({
+  on: z.boolean(),
+  source: z.enum(['manual', 'screen_detected']).optional(),
+  confidence: z.number().min(0).max(1).nullable().optional(),
+  note: z.string().max(200).optional(),
+});
+const privacy = z.object({ faceBlur: z.boolean() }).partial();
+/** How the camera is set up on site (heartbeat only). */
+const calibration = z.object({
+  cameraHeightM: num(0, 100),
+  stillThresholdSec: num(0, 600),
+  stillnessPx: num(0, 10000),
+  tiltDeg: num(-90, 90),
+}).partial();
+
 const heartbeatSchema = z.object({
   schemaVersion: z.string().optional(),
   deviceId: z.string().max(64).optional(),
@@ -70,6 +108,11 @@ const heartbeatSchema = z.object({
     peopleDown: z.number().int().min(0).optional(),
     persons: z.array(person).max(32).optional(),
     activeEventId: z.string().regex(EVENT_ID).nullable().optional(),
+    // v0.4
+    kinematics: kinematics.nullable().optional(),
+    demo: demo.nullable().optional(),
+    privacy: privacy.nullable().optional(),
+    calibration: calibration.nullable().optional(),
   })).max(8).optional(),
   preview: jpeg.extend({ cameraId: z.string().max(64) }).optional(),
   /** The device's uplink as it measures it, and what is waiting to be sent (v0.3). */
@@ -114,6 +157,10 @@ const detectionSchema = z.object({
   clip: z.object({ willFollow: z.boolean().optional(), startAt: iso.optional(), endAt: iso.optional(), codec: z.literal('h264').optional() }).optional(),
   /** v0.3: how long this message waited on the device (its outbox) before this attempt. */
   delivery: z.object({ queuedSec: z.number().min(0).max(30 * 86400).optional(), attempt: z.number().int().min(1).optional() }).optional(),
+  /** v0.4: the measured movement and its thresholds, a demo played on a screen, face blur. */
+  kinematics: kinematics.nullable().optional(),
+  demo: demo.nullable().optional(),
+  privacy: privacy.nullable().optional(),
 });
 
 const eventSchema = z.object({
@@ -191,6 +238,35 @@ router.get('/evidence/:kind/:file', wrap(async (req, res) => {
 
 router.get('/edge/devices', requireCap('operations.view'), wrap(async (_req, res) => {
   res.json(edge.list());
+}));
+
+/**
+ * "Stop alert — not a real incident", from the console. Before the incident exists it ends
+ * the detection; after, it closes the incident (false alarm / duplicate) and stands down any
+ * ambulance on its way — through services/incidents.close, under the same capability as a
+ * close. Every stop is written to the incident's timeline and the alert feed.
+ */
+const stopBody = z.object({ reason: z.enum(ingest.STOP_REASONS) });
+
+router.post('/edge/detections/:detectionId/stop', requireCap('incident.close'), wrap(async (req, res) => {
+  const { reason } = parse(stopBody, req.body ?? {});
+  res.json(await ingest.stopAlert({ detectionId: req.params.detectionId }, reason, actorFrom(req.user)));
+}));
+
+router.post('/edge/incidents/:ref/stop', requireCap('incident.close'), wrap(async (req, res) => {
+  const { reason } = parse(stopBody, req.body ?? {});
+  res.json(await ingest.stopAlert({ incidentRef: req.params.ref }, reason, actorFrom(req.user)));
+}));
+
+/** "Was this a real fall?" on a closed edge incident — one answer per incident, the latest wins. */
+router.post('/edge/incidents/:ref/feedback', requireCap('operations.view'), wrap(async (req, res) => {
+  const { real } = parse(z.object({ real: z.boolean() }), req.body ?? {});
+  res.json(await ingest.feedback(req.params.ref, real, actorFrom(req.user)));
+}));
+
+/** What the "Improve the model" card shows: confirmed vs stopped, operator feedback. */
+router.get('/edge/model', requireCap('operations.view'), wrap(async (_req, res) => {
+  res.json(await ingest.modelFeedback());
 }));
 
 export default router;

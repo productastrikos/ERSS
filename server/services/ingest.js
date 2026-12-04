@@ -25,12 +25,20 @@ import { nowIso, nowMs } from '../lib/clock.js';
 import { logger } from '../lib/logger.js';
 import { bus } from '../lib/bus.js';
 import { pool, transaction } from '../lib/db.js';
-import { notFound, validation } from '../lib/errors.js';
+import { conflict, notFound, validation } from '../lib/errors.js';
+import { audit } from '../lib/audit.js';
+import { ROLES } from '../lib/auth.js';
 import * as fanout from '../realtime/fanout.js';
 import * as incidents from '../repos/incidents.js';
+import * as fleet from '../repos/fleet.js';
 import * as detection from '../engines/detection.js';
 import * as evidence from './evidence.js';
+import * as incidentsSvc from './incidents.js';
+import * as dispatch from './dispatch.js';
+import * as alerts from './alerts.js';
+import { auditActor } from './actor.js';
 import { cameraOfDevice } from './edge.js';
+import { demoOf, demoRow, kinematicsRows, privacyRow, ruledOutFor } from './edgeReasoning.js';
 import { GITEX } from '../data/reference/gitex.js';
 import { env } from '../config/env.js';
 import * as liveSim from '../sim/live.js';
@@ -68,6 +76,9 @@ function flagsOf(body, rec) {
     test: Boolean(body.test) || Boolean(rec?.test),
     late: queuedSec > env.edge.lateAfterSec || Boolean(rec?.late),
     queuedSec,
+    // v0.4 `demo.on`: a fall played on a screen in front of the camera. Run in full like a
+    // test (the room wants to see the ambulance), labelled DEMO MODE wherever a person reads it.
+    demo: demoOf(body) ?? rec?.demo ?? null,
   };
 }
 
@@ -76,9 +87,15 @@ function flagsOf(body, rec) {
 function evidenceRows(body, cam, f = {}) {
   const people = body.people ?? {};
   const down = people.down ?? 1;
-  const descent = body.posture?.descentMs != null ? `${(body.posture.descentMs / 1000).toFixed(1)} s` : null;
+  // The descent time has its own row (with why it matters) — see edgeReasoning.js.
+  const motion = kinematicsRows(body);
+  const descent = body.posture?.descentMs != null && !motion.some((r) => r.label === 'Descent time')
+    ? `${(body.posture.descentMs / 1000).toFixed(1)} s` : null;
   const within = people.within2m;
+  const demo = demoRow(f.demo);
+  const privacy = privacyRow(body);
   return [
+    ...(demo ? [demo] : []),
     ...(f.test ? [{ label: 'Test alert', value: 'Sent from the device\'s console — a rehearsal, not a real fall', anomalous: false }] : []),
     ...(f.late ? [{
       label: 'Late report',
@@ -89,6 +106,7 @@ function evidenceRows(body, cam, f = {}) {
     { label: 'Location', value: cam.place?.name ?? cam.name, anomalous: false },
     { label: 'People in view', value: String(people.inView ?? '—'), anomalous: false },
     { label: 'Posture', value: `${body.posture?.before ?? 'Standing'} → ${body.posture?.after ?? 'on the floor'}${descent ? ` in ${descent}` : ''}`, anomalous: true },
+    ...motion,
     { label: 'People down', value: String(down), anomalous: true },
     { label: 'Movement since', value: `None for ${secs(body.stillSec)}`, anomalous: true, stage: 'still' },
     ...(within != null ? [{
@@ -97,11 +115,12 @@ function evidenceRows(body, cam, f = {}) {
       anomalous: within === 0, stage: 'still',
     }] : []),
     { label: 'Calls received', value: '0', anomalous: false },
+    ...(privacy ? [privacy] : []),
   ];
 }
 
-/** "TEST · " / "Late report · " in front of what the room reads. */
-const tagged = (text, f) => `${f.test ? 'TEST · ' : ''}${f.late ? 'Late report · ' : ''}${text}`;
+/** "DEMO MODE · " / "TEST · " / "Late report · " in front of what the room reads. */
+const tagged = (text, f) => `${f.demo ? 'DEMO MODE · ' : ''}${f.test ? 'TEST · ' : ''}${f.late ? 'Late report · ' : ''}${text}`;
 
 function verdictFor(body, f = {}) {
   const down = body.people?.down ?? 1;
@@ -112,12 +131,8 @@ function verdictFor(body, f = {}) {
     // warning, and no ambulance goes automatically (the incident is held — see below).
     severity: f.late ? 'MEDIUM' : 'HIGH',
     confidence: Math.max(0, Math.min(1, body.confidence ?? 0.9)),
-    ruledOut: [
-      { label: 'Sat or knelt down', answer: false },
-      { label: 'Got up again', answer: false },
-      { label: 'Sudden descent', answer: true },
-      { label: `No movement ${threshold} s`, answer: true },
-    ],
+    // Answered from the measured movement when the device sends it (edgeReasoning.js).
+    ruledOut: ruledOutFor(body, threshold),
   };
 }
 
@@ -171,6 +186,11 @@ function edgeFor(body, rec) {
     notes: rec.notes,
     test: Boolean(rec.test),
     late: rec.late ? { queuedSec: rec.queuedSec ?? null } : null,
+    // v0.4
+    kinematics: body.kinematics ?? null,
+    demo: rec.demo ?? null,
+    privacy: body.privacy ?? null,
+    stopped: rec.stopped ?? null,
   };
 }
 
@@ -212,7 +232,10 @@ export async function report(deviceId, body) {
       eventId: body.eventId, deviceId, cameraId: cam.id, detectionId: null,
       phase: body.phase, status: 'holding', createdAt: nowIso(),
       snapshot: null, clip: null, notes: [], pendingTimeline: [],
-      test: f.test, late: f.late, queuedSec: f.queuedSec,
+      test: f.test, late: f.late, queuedSec: f.queuedSec, demo: f.demo,
+      // The clip the alert announced: its start is the fall marker's origin if the upload
+      // comes without X-Clip-Start.
+      clipPlan: body.clip ?? null,
     };
     await saveSnapshot(rec, body, body.phase === 'fall' ? '-fall' : '-down');
     remember(rec);
@@ -251,7 +274,9 @@ function confirm(rec, body, cam) {
   rec.phase = 'person_down';
   rec.status = 'confirmed';
   rec.late = f.late;
+  rec.demo = f.demo;
   rec.queuedSec = Math.max(rec.queuedSec ?? 0, f.queuedSec);
+  if (body.clip) rec.clipPlan = { ...(rec.clipPlan ?? {}), ...body.clip };
   detection.release(rec.detectionId, (d, spec) => {
     const edge = edgeFor(body, rec);
     d.edge = { ...edge, clip: d.edge?.clip?.status === 'received' ? d.edge.clip : edge.clip };
@@ -313,9 +338,14 @@ export async function clip(deviceId, eventId, buffer, { start, end, sha256, qual
 
   // A different file per quality: the console may have the quick one cached under its URL.
   const saved = await evidence.save('clips', evidence.fileNameFor(eventId, q === 'quick' ? '-quick' : ''), buffer);
-  rec.clip = { file: saved.file, sha256: hex, bytes: saved.bytes, startAt: start ?? null, endAt: end ?? null, receivedAt: nowIso(), quality: q };
+  rec.clip = {
+    file: saved.file, sha256: hex, bytes: saved.bytes,
+    // The console puts the fall marker on the scrubber from these (fallAt − startAt).
+    startAt: start ?? rec.clipPlan?.startAt ?? null, endAt: end ?? rec.clipPlan?.endAt ?? null,
+    receivedAt: nowIso(), quality: q,
+  };
   if (rec.detectionId) detection.update(rec.detectionId, (x) => { x.edge = { ...(x.edge ?? {}), clip: clipShape(rec.clip) }; });
-  const lengthSec = start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 1000) : null;
+  const lengthSec = rec.clip.startAt && rec.clip.endAt ? Math.round((Date.parse(rec.clip.endAt) - Date.parse(rec.clip.startAt)) / 1000) : null;
   await timeline(rec, incidentOf(rec), 'evidence',
     q === 'quick'
       ? `Quick clip from the stand camera${lengthSec ? ` — ${lengthSec} s` : ''} · ${Math.round(saved.bytes / 1e3)} KB, low resolution — the full clip follows (slow link at the venue)`
@@ -335,9 +365,28 @@ export async function event(deviceId, eventId, body) {
 
   if ((body.type === 'person_recovered' || body.type === 'withdrawn') && rec.status === 'holding') {
     rec.status = 'cancelled';
+    tally[body.type === 'withdrawn' ? 'withdrawn' : 'gotUp'] += 1;
     note(body.type === 'withdrawn' ? 'Withdrawn by the device' : 'Got up before the stillness threshold — no incident');
     detection.cancel(rec.detectionId, body.type === 'withdrawn' ? 'Withdrawn by the device' : 'The person got up — no incident raised');
     detection.update(rec.detectionId, (x) => { x.edge = { ...(x.edge ?? {}), recoveredAt: at, notes: rec.notes }; });
+    return statusShape(rec);
+  }
+
+  // Withdrawn AFTER the device confirmed it: the device now believes it was a false alarm.
+  // Stand the response down the way an operator's "Stop alert" does (stopAlert, below).
+  if (body.type === 'withdrawn' && rec.status === 'confirmed') {
+    note(body.note ? `Withdrawn by the device — ${body.note}` : 'Withdrawn by the device');
+    try {
+      await stopAlert(
+        { detectionId: rec.detectionId ?? undefined, incidentRef: incidentOf(rec) ?? undefined },
+        'device_withdrawn', edgeActor(deviceId), { note: body.note ?? null },
+      );
+    } catch (err) {
+      // Already closed, or a crew is taking someone to hospital: the device's word goes on the
+      // timeline and a person decides.
+      logger.warn({ err: err.message, eventId }, '[ingest] withdrawn after confirmation — response not stood down');
+      await timeline(rec, incidentOf(rec), 'edge', `Stand camera: the device withdrew the alert — ${err.message}`, { eventId, type: body.type });
+    }
     return statusShape(rec);
   }
 
@@ -423,14 +472,191 @@ bus.on('detection:incident', ({ detectionId, incidentRef }) => {
  * ago while offline is shown and recorded, and a person decides whether to send anyone.
  */
 async function onIncident(rec, incidentRef) {
-  await timeline(rec, incidentRef, 'note', `Raised by edge device ${rec.deviceId} · event ${rec.eventId}`,
-    { eventId: rec.eventId, deviceId: rec.deviceId, cameraId: rec.cameraId, test: Boolean(rec.test), late: Boolean(rec.late) });
+  await timeline(rec, incidentRef, 'note', `Raised by edge device ${rec.deviceId} · event ${rec.eventId}${rec.demo ? ' · DEMO MODE' : ''}`,
+    { eventId: rec.eventId, deviceId: rec.deviceId, cameraId: rec.cameraId, test: Boolean(rec.test), late: Boolean(rec.late), demo: Boolean(rec.demo) });
   for (const p of rec.pendingTimeline.splice(0)) await timeline(rec, incidentRef, p.stage, p.label, p.detail);
+  // Stopped in the instant the incident was being created: stop the incident too.
+  if (rec.stopped && !rec.stopped.incidentRef && rec.stopActor) {
+    await stopAlert({ incidentRef }, rec.stopped.reason, rec.stopActor, { note: rec.stopped.note ?? null })
+      .catch((err) => logger.warn({ err: err.message, incidentRef }, '[ingest] late stop of a just-created incident failed'));
+    return;
+  }
   if (rec.late) {
     const min = Math.round((rec.queuedSec ?? 0) / 60);
     liveSim.hold(incidentRef, `Late report — the edge device was offline and sent this ${min} min after it saw the fall. The AI will not send an ambulance for it automatically: a person decides.`);
     await timeline(rec, incidentRef, 'updated', `Late report (${min} min) — automatic dispatch held; a dispatcher decides`, { eventId: rec.eventId, queuedSec: rec.queuedSec });
   }
+}
+
+// ── Stop alert — not a real incident ─────────────────────────────────────────
+
+/** The reasons an operator picks from (the console's chips). */
+export const STOP_REASONS = ['person_fine', 'not_a_fall', 'demo_or_test', 'duplicate'];
+const REASON_TEXT = {
+  person_fine: 'Person is fine',
+  not_a_fall: 'Not a fall',
+  demo_or_test: 'Demo or test',
+  duplicate: 'Duplicate',
+  device_withdrawn: 'Withdrawn by the edge device',
+};
+
+/** Since ERSS started: detections that ended before an incident (the model card's counters). */
+const tally = { stoppedBeforeIncident: 0, gotUp: 0, withdrawn: 0, since: nowIso() };
+
+/** The device itself, acting through its `withdrawn` event. */
+const edgeActor = (deviceId) => Object.freeze({
+  id: null, ref: 'EDGE-AI', name: `Edge device ${deviceId}`, role: 'system', kind: 'system', edge: true,
+  agencyCode: 'DCAS', agencyId: null, unitId: null, zoneScope: [],
+});
+
+const roleOf = (actor) => (actor.edge ? 'Edge device' : ROLES[actor.role]?.label ?? actor.role);
+
+/** The in-memory event behind a detection or an incident, if ERSS still has it. */
+function recOf({ detectionId, incidentRef }) {
+  for (const rec of events.values()) {
+    if (detectionId && rec.detectionId === detectionId) return rec;
+    if (incidentRef && incidentOf(rec) === incidentRef) return rec;
+  }
+  return null;
+}
+
+/**
+ * Stop an edge alert that is not a real incident.
+ *
+ *   still a detection   (holding, or validating/confirming) → the detection ends, no incident
+ *   an incident         → a timeline row (who, role, when, why), any crew already with the
+ *                         "patient" cleared, then services/incidents.close as `false_alarm`
+ *                         (`duplicate` for a duplicate), which stands down every ambulance
+ *                         still on its way — the same path as the console's own close
+ *
+ * Both write an alert-feed entry and the audit log. `actor` is a console user (routes:
+ * incident.close) or the device itself (`withdrawn` after confirmation).
+ */
+export async function stopAlert({ detectionId, incidentRef }, reasonKey, actor, { note = null } = {}) {
+  const reason = REASON_TEXT[reasonKey];
+  if (!reason) throw validation({ reason: [`One of: ${STOP_REASONS.join(', ')}`] });
+  const d = (detectionId ? detection.get(detectionId) : null) ?? (incidentRef ? detection.forIncident(incidentRef) : null);
+  if (!d && !incidentRef) throw notFound('Detection');
+  const rec = recOf({ detectionId: d?.id ?? detectionId, incidentRef: incidentRef ?? d?.incidentRef });
+  const at = nowIso();
+  const by = { name: actor.edge ? 'Edge device' : actor.name, role: roleOf(actor), ref: actor.ref, edge: Boolean(actor.edge) };
+  const who = actor.edge ? 'Stopped from the edge device' : `Stopped by ${by.name} (${by.role})`;
+  const place = d?.place?.name ?? 'the stand camera';
+  let ref = incidentRef ?? d?.incidentRef ?? (rec ? incidentOf(rec) : null);
+
+  const mark = (incRef) => {
+    const stopped = { at, reason: reasonKey, reasonText: reason, by, note, incidentRef: incRef ?? null };
+    if (rec) { rec.status = 'stopped'; rec.stopped = stopped; rec.stopActor = actor; }
+    if (d) {
+      detection.update(d.id, (x) => { x.edge = x.edge ? { ...x.edge, stopped } : x.edge; x.stopped = stopped; });
+      if (d.alertId) alerts.acknowledge(d.alertId);
+    }
+    return stopped;
+  };
+
+  // ── Before the incident: end the detection ──
+  if (!ref) {
+    if (d.cancelled || d.stopped) throw conflict('This alert has already ended');
+    if (detection.cancel(d.id, `${who} — ${reason}`)) {
+      mark(null);
+      tally.stoppedBeforeIncident += 1;
+      alerts.raise({
+        key: `edge-stop:${d.id}`, level: 'info', category: 'detection', popup: false,
+        title: `Alert stopped — not a real incident · ${place}`,
+        body: `${reason} · ${who} · no incident was opened`,
+        actions: [{ kind: 'openDetection', label: 'Open detection', payload: { detectionId: d.id } }],
+      });
+      await audit({ action: 'edge.stop', entity: 'detection', entityId: d.id, actor: auditActor(actor), payload: { reason: reasonKey, eventId: rec?.eventId ?? null, note } });
+      logger.info({ detection: d.id, reason: reasonKey, by: actor.ref }, '[ingest] edge alert stopped before an incident');
+      return { status: 'cancelled', detectionId: d.id, incidentRef: null, reason: reasonKey };
+    }
+    ref = d.incidentRef; // the incident landed in between
+    if (!ref) throw conflict('This alert has already ended');
+  }
+
+  // ── An incident: record the stop, clear any crew with the "patient", close it ──
+  const inc = await dispatch.loadIncident(ref, actor);
+  if (inc.source !== 'sensor') throw validation({ incident: ['Only an incident raised by a camera can be stopped here'] });
+  if (inc.state === 'closed') throw conflict(`${ref} is already closed`);
+  const assignments = await fleet.assignmentsForIncident(pool, inc.id);
+  const transporting = assignments.filter((a) => a.state === 'transporting');
+  if (transporting.length) {
+    throw conflict(`${transporting.map((a) => a.unit_ref).join(', ')} is taking a patient to hospital — this cannot be stopped as a false alarm`);
+  }
+
+  const label = actor.edge
+    ? `Stopped from the edge device — ${note ?? 'the device withdrew the alert as a false alarm'}. Ambulance stood down`
+    : `Alert stopped — not a real incident: ${reason} · ${by.name} (${by.role})`;
+  const row = await transaction((c) => incidents.insertTimeline(c, inc.id, {
+    ts: at, stage: 'edge_stopped', label,
+    actorKind: actor.kind, actorId: actor.ref, agencyCode: actor.agencyCode ?? null,
+    detail: { reason: reasonKey, reasonText: reason, by: by.name, role: by.role, at, note, eventId: rec?.eventId ?? null, detectionId: d?.id ?? null },
+  }));
+  fanout.incidentTimeline(ref, row);
+
+  // A false alarm has no patient: a crew already there is cleared, back in service.
+  for (const a of assignments.filter((x) => ['onscene', 'resolved_on_scene', 'at_hospital'].includes(x.state))) {
+    await dispatch.transition(a.ref, 'clear', {}, actor);
+  }
+  const summary = await incidentsSvc.close(ref, { outcome: reasonKey === 'duplicate' ? 'duplicate' : 'false_alarm' }, actor);
+  mark(ref);
+
+  const stoodDown = assignments.filter((a) => ['offered', 'acknowledged', 'enroute', 'onscene', 'resolved_on_scene', 'at_hospital'].includes(a.state)).map((a) => a.callsign ?? a.unit_ref);
+  alerts.raise({
+    key: `edge-stop:${ref}`, level: 'info', category: 'detection', incidentRef: ref, popup: false,
+    title: `Alert stopped — not a real incident · ${ref}`,
+    body: `${reason} · ${who}${stoodDown.length ? ` · ${stoodDown.join(', ')} stood down` : ''}`,
+    actions: [{ kind: 'open_incident', label: 'Open incident', payload: { incidentRef: ref } }],
+  });
+  await audit({ action: 'edge.stop', entity: 'incident', entityId: ref, actor: auditActor(actor), payload: { reason: reasonKey, eventId: rec?.eventId ?? null, detectionId: d?.id ?? null, stoodDown, note } });
+  logger.info({ incidentRef: ref, reason: reasonKey, by: actor.ref, stoodDown }, '[ingest] edge incident stopped — not a real incident');
+  return { status: 'stopped', detectionId: d?.id ?? null, incidentRef: ref, reason: reasonKey, stoodDown, incident: summary };
+}
+
+/** "Was this a real fall?" — the operator's answer, on the incident's timeline. */
+export async function feedback(ref, real, actor) {
+  const inc = await dispatch.loadIncident(ref, actor);
+  if (inc.source !== 'sensor') throw validation({ incident: ['Only an incident raised by a camera takes this feedback'] });
+  const row = await transaction((c) => incidents.insertTimeline(c, inc.id, {
+    ts: nowIso(), stage: 'edge_feedback',
+    label: `Feedback for the edge AI: ${real ? 'a real fall' : 'not a real fall'} · ${actor.name} (${roleOf(actor)})`,
+    actorKind: actor.kind, actorId: actor.ref, agencyCode: actor.agencyCode ?? null,
+    detail: { real, by: actor.name, role: roleOf(actor) },
+  }));
+  fanout.incidentTimeline(ref, row);
+  return { incidentRef: ref, real };
+}
+
+/**
+ * The "Improve the model" card: what the operators' decisions say about the device's alerts.
+ * Raised and stopped come from the incident timelines (they survive a restart); what ended
+ * before an incident is counted in memory since ERSS started.
+ */
+export async function modelFeedback() {
+  const { rows: [r] } = await pool.query(
+    `SELECT COUNT(DISTINCT incident_id) FILTER (WHERE stage = 'note' AND detail ? 'eventId' AND detail ? 'deviceId')::int AS raised,
+            COUNT(DISTINCT incident_id) FILTER (WHERE stage = 'note' AND detail ? 'eventId' AND (detail->>'demo' = 'true' OR detail->>'test' = 'true'))::int AS rehearsals,
+            COUNT(DISTINCT incident_id) FILTER (WHERE stage = 'edge_stopped')::int AS stopped,
+            MIN(ts) FILTER (WHERE stage = 'note' AND detail ? 'eventId') AS since
+       FROM incident_timeline WHERE stage IN ('note', 'edge_stopped')`,
+  );
+  const { rows: fb } = await pool.query(
+    `SELECT real, COUNT(*)::int AS n FROM (
+        SELECT DISTINCT ON (incident_id) (detail->>'real')::boolean AS real
+          FROM incident_timeline WHERE stage = 'edge_feedback' ORDER BY incident_id, ts DESC) x
+      GROUP BY real`,
+  );
+  const raised = r?.raised ?? 0;
+  const stopped = r?.stopped ?? 0;
+  return {
+    since: r?.since ? new Date(r.since).toISOString() : null,
+    raised,
+    confirmed: Math.max(0, raised - stopped),
+    stopped,
+    rehearsals: r?.rehearsals ?? 0,
+    feedback: { real: fb.find((x) => x.real === true)?.n ?? 0, notReal: fb.find((x) => x.real === false)?.n ?? 0 },
+    beforeIncident: { since: tally.since, stopped: tally.stoppedBeforeIncident, gotUp: tally.gotUp, withdrawn: tally.withdrawn },
+  };
 }
 
 // ── Status ───────────────────────────────────────────────────────────────────

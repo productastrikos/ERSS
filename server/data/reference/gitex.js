@@ -15,8 +15,8 @@
  *
  *   pin       Exhibition Boulevard beside DEC North — on the hall's access road, so the
  *             ambulance pulls up at the kerb rather than being drawn across the car park
- *   standby   the event's two ambulance posts on the same boulevard, 163 s and 197 s by road
- *             to the pin (OSRM, 2026-12-03). Every trial ambulance in Silicon Oasis is 30+
+ *   standby   the event's three ambulance posts round the hall, 163 s, 197 s and 155 s by
+ *             road to the pin (OSRM, 2026-12-03 / 12-04). Every trial ambulance in Silicon Oasis is 30+
  *             minutes away, so a standby crew is first by road whatever else is happening. The
  *             nearest hospitals are Jebel Ali Hospital and Aster Jebel Ali, ~7 km.
  *
@@ -39,13 +39,15 @@ export const GITEX = Object.freeze({
   cameraId: 'GITEX-DEC-CAM-01',
 
   /**
-   * The event's ambulance posts and the crew on each (config/poc.js fleet + homes). TWO, because
-   * the stand demonstrates again and again: a crew that answered a fall is on that job for about
-   * half an hour (drive, scene, Jebel Ali Hospital, hand-over, back), and the next fall must
-   * still get an ambulance from the venue, not one from Silicon Oasis 35 minutes away. Two keeps
-   * the trial fleet at ten, the top of the agreed five-to-ten. OSRM, to the pin:
+   * The event's ambulance posts and the crew on each (config/poc.js fleet + homes). THREE,
+   * because the stand demonstrates again and again: a crew that answered a fall is on that job
+   * for about half an hour (drive, scene, Jebel Ali Hospital, hand-over, back), and the next
+   * falls — two incidents back to back is a demo the room asks for — must still get an
+   * ambulance from the venue, not one from Silicon Oasis 35 minutes away. The trial fleet is
+   * eleven with the third. OSRM, to the pin:
    *   Medic 50  Exhibition Boulevard, north   1.2 km · 163 s
    *   Medic 51  Exhibition Boulevard, by DEC South  1.9 km · 197 s
+   *   Medic 52  DEC West                       1.1 km · 155 s   (added 2026-12-04)
    */
   standby: Object.freeze([
     Object.freeze({
@@ -61,6 +63,13 @@ export const GITEX = Object.freeze({
       lng: 55.15022, lat: 24.95662,
       unitRef: 'AMB-151',
       callsign: 'Medic 51',
+    }),
+    Object.freeze({
+      stationRef: 'STN-GITEX-03',
+      stationName: 'GITEX standby point — DEC West',
+      lng: 55.14884, lat: 24.96027,
+      unitRef: 'AMB-152',
+      callsign: 'Medic 52',
     }),
   ]),
 });

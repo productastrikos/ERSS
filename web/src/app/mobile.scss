@@ -161,6 +161,26 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
     &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
   }
   &__foot { font-size: 10.5px; line-height: 1.45; color: var(--app-text-faint); }
+
+  /* The type → account → (ambulance) area dropdowns. */
+  &__field {
+    display: flex; flex-direction: column; gap: var(--sp-4);
+    > span { font-size: 11px; font-weight: 700; color: var(--app-text-muted); }
+    select {
+      min-height: 44px; padding: var(--sp-8) var(--sp-10);
+      border: 1px solid var(--app-border-soft); border-radius: var(--r-10);
+      background: var(--app-surface-raised); color: var(--app-text); font-size: 14px;
+      &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
+    }
+  }
+  &__hint { font-size: 10.5px; line-height: 1.4; color: var(--app-text-faint); }
+  &__picked {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: var(--sp-8) var(--sp-12); border-radius: var(--r-10);
+    background: var(--app-surface-raised);
+    b { font-size: 13px; font-weight: 700; color: var(--app-text); }
+    small { font-family: var(--font-mono); font-size: 11px; color: var(--app-text-muted); }
+  }
 }
 
 /* ── Emergency numbers — always present, never hidden behind the app ────────── */

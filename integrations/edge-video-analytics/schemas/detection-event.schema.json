@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/productastrikos/ERSS/integrations/edge-video-analytics/schemas/detection-event.schema.json",
-  "title": "ERSS edge detection event — contract v0.2",
+  "title": "ERSS edge detection event — contract v0.4",
   "description": "Body of POST /api/ingest/detections. Unknown fields are ignored. Place, kind and priority are never accepted from the edge.",
   "type": "object",
   "required": [
@@ -20,7 +20,9 @@
       "type": "string",
       "enum": [
         "0.1",
-        "0.2"
+        "0.2",
+        "0.3",
+        "0.4"
       ]
     },
     "eventId": {
@@ -293,6 +295,53 @@
           "type": "string",
           "maxLength": 60
         }
+      }
+    },
+    "kinematics": {
+      "type": ["object", "null"],
+      "description": "v0.4: how the body moved as the person went down, and the thresholds the rule used. Every field optional and nullable.",
+      "properties": {
+        "torsoAngleBeforeDeg": { "type": ["number", "null"], "description": "Torso angle from the floor before the fall (90 upright, 0 flat)." },
+        "torsoAngleAfterDeg": { "type": ["number", "null"], "description": "Torso angle from the floor after the fall." },
+        "peakDescentHps": { "type": ["number", "null"], "minimum": 0, "description": "Fastest vertical drop, body-heights per second." },
+        "peakAngularDps": { "type": ["number", "null"], "minimum": 0, "description": "Fastest tipping of the torso, degrees per second." },
+        "descentMs": { "type": ["number", "null"], "minimum": 0, "description": "Upright to the floor, milliseconds." },
+        "thresholds": {
+          "type": ["object", "null"],
+          "properties": {
+            "fallDescentHps": { "type": ["number", "null"], "description": "Fall trigger, body-heights/s (default 1.2)." },
+            "slowDescentHps": { "type": ["number", "null"], "description": "Sitting-down speed, body-heights/s (default 0.3)." },
+            "flatAngleDeg": { "type": ["number", "null"], "description": "Under this torso angle the body is horizontal (default 55)." },
+            "standingAngleDeg": { "type": ["number", "null"], "description": "Upright from this torso angle (default 70)." },
+            "angularDps": { "type": ["number", "null"], "description": "Tipping trigger, degrees/s (default 90)." }
+          }
+        }
+      }
+    },
+    "demo": {
+      "type": ["object", "null"],
+      "description": "v0.4: demo mode, a fall played on a screen in front of the camera. Run in full, labelled DEMO MODE.",
+      "required": ["on"],
+      "properties": {
+        "on": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["manual", "screen_detected"] },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "privacy": {
+      "type": ["object", "null"],
+      "description": "v0.4",
+      "properties": {
+        "faceBlur": { "type": "boolean", "description": "Faces are blurred on the device before any picture leaves it." }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "description": "v0.3: how long this message waited on the device.",
+      "properties": {
+        "queuedSec": { "type": "number", "minimum": 0 },
+        "attempt": { "type": "integer", "minimum": 1 }
       }
     }
   }

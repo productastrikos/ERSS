@@ -2,7 +2,8 @@
 
 > **Implemented on the ERSS side** (server `routes/ingest.js`, `services/ingest.js`,
 > `services/edge.js`, `services/evidence.js`). Sections 1–9 are the v0.1 proposal; what v0.2
-> added or changed is in **§10**, and where they differ §10 wins. Put objections in
+> added or changed is in **§10**, and where they differ §10 wins. v0.3 is **§11**, v0.4
+> (kinematics, demo mode, face blur, stopping an alert) is **§12**. Put objections in
 > [QUESTIONS.md](QUESTIONS.md).
 
 ## 1. Principles
@@ -372,3 +373,62 @@ carries what ERSS needs. v0.3 adds what a venue Wi-Fi or a phone hotspot needs. 
   a clip, follow-up or status question for an event ERSS no longer has in memory is matched to its incident
   through it, so nothing 404s for ever after a deploy.
 - Device offline after **20 s** without a heartbeat (was 10 s).
+
+## 12. v0.4 — how the body moved, demo mode, face blur, stopping an alert (2026-12-04)
+
+All additive; a v0.3 sender works unchanged. `schemaVersion` is `"0.4"`. The same three blocks may
+also be sent on each heartbeat camera entry (the device's current settings), plus `calibration`.
+
+### 12.1 New fields on `POST /api/ingest/detections` (and heartbeat `cameras[]`)
+
+```json
+"kinematics": {
+  "torsoAngleBeforeDeg": 84, "torsoAngleAfterDeg": 18,
+  "peakDescentHps": 1.4, "peakAngularDps": 210, "descentMs": 700,
+  "thresholds": { "fallDescentHps": 1.2, "slowDescentHps": 0.3, "flatAngleDeg": 55, "standingAngleDeg": 70, "angularDps": 90 }
+},
+"demo": { "on": true, "source": "screen_detected", "confidence": 0.87, "note": "booth screen" },
+"privacy": { "faceBlur": true }
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kinematics.torsoAngleBeforeDeg` / `AfterDeg` | number \| null | Torso angle **from the floor** before and after the fall (90 upright, 0 flat) |
+| `kinematics.peakDescentHps` | number \| null | Fastest vertical drop, in **body-heights per second** |
+| `kinematics.peakAngularDps` | number \| null | Fastest tipping of the torso, degrees per second |
+| `kinematics.descentMs` | number \| null | Upright to the floor, ms (supersedes `posture.descentMs`) |
+| `kinematics.thresholds.*` | number \| null | The rule's thresholds: `fallDescentHps` (fall trigger), `slowDescentHps` (sitting-down speed), `flatAngleDeg` (under it the body is horizontal), `standingAngleDeg` (upright from), `angularDps` (tipping trigger) |
+| `demo.on` | boolean | **Demo mode**: the fall is played on a screen in front of the camera |
+| `demo.source` | `manual` \| `screen_detected` | Switched on by the operator, or the device recognised a screen |
+| `demo.confidence`, `demo.note` | number 0–1, string ≤ 200 | Optional |
+| `privacy.faceBlur` | boolean | Faces are blurred on the device before any picture leaves it |
+| heartbeat only: `calibration` | object | `cameraHeightM`, `stillThresholdSec`, `stillnessPx`, `tiltDeg` — shown as "Site calibration" |
+
+Every field is optional and nullable; a missing threshold falls back to the values above.
+
+### 12.2 What ERSS does with them
+
+- **Reasoning rows.** Each measured value becomes an evidence row with the threshold and why it
+  matters, e.g. *Torso angle 84° → 18° from the floor — upright is 70–90°; under 55° the body is
+  horizontal, so the person is lying, not sitting* and *Vertical drop 1.4 body-heights/s — fall
+  trigger 1.2; sitting down is about 0.3 over 2–3 s, so this was an uncontrolled drop*; likewise
+  tipping speed and descent time. The verdict's "ruled out" answers (sat or knelt down, sudden
+  descent) are computed from the same numbers (`server/services/edgeReasoning.js`).
+- **Demo mode** runs like `test: true` (the full response, so the room sees the ambulance) and is
+  labelled everywhere a person reads it: `DEMO MODE · ` in front of the alert title, verdict and
+  complaint, a banner on the detection panel and the incident, an evidence row.
+- **Face blur** adds the evidence row *Faces blurred on the device*.
+
+### 12.3 Stopping an alert, and `withdrawn` after confirmation
+
+- The console has **Stop alert — not a real incident** (capability `incident.close`: dispatcher,
+  duty officer, admin) with a reason: *Person is fine · Not a fall · Demo or test · Duplicate*.
+  Before the incident exists the detection ends; after, the incident is closed (`false_alarm`, or
+  `duplicate`) and every ambulance still on its way is stood down; a crew already on scene is
+  cleared. Every stop writes an incident timeline row (who, role, when, reason), an alert-feed
+  entry and an audit entry.
+- **Change to §3.4 / §10.2 (supersedes D-008 for the booth):** a `withdrawn` event received
+  **after** confirmation now stands the response down the same way — the timeline says
+  *Stopped from the edge device*. A crew already taking a patient to hospital is never stopped;
+  the withdrawal is then only written on the timeline.
+- `GET …/{eventId}` → `status` may now also be `"stopped"`.

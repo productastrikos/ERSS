@@ -46,6 +46,7 @@ export const poc = {
     // demonstration site is now Medic 22's, in Silicon Oasis — sim/scripts/demoScenarios.js.)
     'AMB-150',   // Medic 50    · ALS  · GITEX standby point, Exhibition Boulevard
     'AMB-151',   // Medic 51    · ALS  · GITEX standby point, DEC South
+    'AMB-152',   // Medic 52    · ALS  · GITEX standby point, DEC West
                  //   The event's own cover for the live booth demonstration at Expo City
                  //   (data/reference/gitex.js). Created on start if the database does not have
                  //   them (sim/live.js ensureEventPosts).
@@ -68,6 +69,7 @@ export const poc = {
     'AMB-101': 'STN-DCAS-98',
     'AMB-150': 'STN-GITEX-01',
     'AMB-151': 'STN-GITEX-02',
+    'AMB-152': 'STN-GITEX-03',
   },
 
   /**
