@@ -30,7 +30,7 @@ import { linkReports, RULES as LINK_RULES } from '../engines/secondReport.js';
 import { collectFacts, factRows, triageCall } from '../engines/callTriage.js';
 import { raise, kindLabel } from './alerts.js';
 import { pipeline as P } from './callTaker.js';
-import { extractFacts, respond, FIRST_AID, agentStatus } from './callAgent.js';
+import { extractFacts, respond, FIRST_AID, agentStatus, arWords, hiWords, AR_END, HI_END, spoken } from './callAgent.js';
 import { transcribe, synthesize, voiceStatus, VoiceError } from './callVoice.js';
 
 /**
@@ -77,7 +77,8 @@ export async function start(args) {
 
 async function putThrough({ user, lng, lat, accuracy = null, placeName = null, lang = 'en' }) {
   // One live call per caller: a second tap re-joins the call already ringing.
-  const open = P.all().find((c) => c.live && c.status === 'live' && c.ownerId === user.id);
+  // A call the AI is closing (its goodbye said, the line drops 1.5 s later) is not re-joined.
+  const open = P.all().find((c) => c.live && c.status === 'live' && !c.closing && c.ownerId === user.id);
   if (open) return { call: P.publicCall(open), greeting: open.transcript.find((l) => l.speaker === 'ai')?.text ?? null, resumed: true };
 
   const call = {
@@ -93,7 +94,7 @@ async function putThrough({ user, lng, lat, accuracy = null, placeName = null, l
       },
     },
     link: null, triage: null, transcript: [], facts: null, handling: [], turns: [],
-    history: [], partial: null, ctx: null, lang, lastAt: Date.now(),
+    history: [], partial: null, ctx: null, lang, chosenLang: lang, lastAt: Date.now(),
     agent: { ...agentStatus(), grokTurns: 0, rulesTurns: 0 },
   };
   P.register(call);
@@ -178,7 +179,9 @@ function nextQuestion(f, described = true) {
 }
 
 /** The caller is done: a goodbye, or the crew is with the patient (English, Arabic, Hindi). */
-const GOODBYE = /\b(bye|goodbye|thank(s| you)[^?]*$|that'?s all|(they|crew|ambulance|paramedics?|medics?|people)\b[^?]*\b(here|arrived|came|reached|with (him|her|them))|hang(ing)? up)\b|مع السلامة|شكرا|وصلوا|وصل الإسعاف|धन्यवाद|अलविदा|आ गए/i;
+// "No, the ambulance is not here yet" and "Thank you, he fell and hit his head" are not goodbyes.
+const CREW_HERE = String.raw`\b(they|crew|ambulance|paramedics?|medics?|people)\b(?:(?!\b(not|n't|yet|still|when|how|where|long|soon|coming)\b)[^?])*\b(are here|is here|here now|arrived|came|reached|got here|with (him|her|them)|taken over|took over)\b`;
+const GOODBYE = new RegExp(String.raw`^\W*(ok(ay)?\W+)?(thank(s| you)( so much| very much)?|bye|goodbye|that'?s all)(\W+(bye|goodbye|that'?s all))?\W*$|\b(bye|goodbye|hang(ing)? up)\b|${CREW_HERE}|مع السلامة|^\W*شكرا\W*$|وصلوا|وصل الإسعاف|^\W*धन्यवाद\W*$|अलविदा|आ गए`, 'i');
 
 /**
  * The caller says there is no emergency: all fine, a mistake, a test, a wrong number.
@@ -188,12 +191,24 @@ const GOODBYE = /\b(bye|goodbye|thank(s| you)[^?]*$|that'?s all|(they|crew|ambul
 const ALL_CLEAR = /\b(every(thing|one|body)('?s| is| are)? (fine|ok(ay)?|alright|all right|good|well)|all (good|fine|ok(ay)?)|no emergency|nobody('?s| is) hurt|no one('?s| is) hurt|false alarm|wrong number|by (mistake|accident)|mistake(n)?ly|just (testing|a test|checking)|test(ing)? (call|the (line|app))|never ?mind|nothing('?s| is)? (wrong|happened)|(i'?m|we'?re|i am|we are) (fine|ok(ay)?|alright|all right|good)( now)?)\b|كل (شي|شيء) (تمام|بخير)|كله تمام|بالغلط|بالخطأ|لا (توجد|يوجد) (حالة )?طوارئ|सब ठीक|गलती से|कोई (इमरजेंसी|आपात)/i;
 
 /** Words that describe an emergency, beyond what extractFacts already classifies. */
-const EMERGENCY_WORDS = /\b(help|emergency|ambulance|hurt|injur(ed|y)|pain|bleed(ing)?|blood|fell|fall(en)?|collaps\w*|unconscious|not breathing|breath(e|ing)|accident|crash|collision|sick|ill|unwell|not (feeling )?well|dizzy|faint(ed)?|passed out|seizure|fit|stroke|heart|chest|chok\w*|burn(ed|t)?|cut|broken|fracture|allerg\w*|pregnan\w*|labou?r|overdose|drown\w*|stabbed|shot|fight|attack(ed)?|fire|smoke|dying|dead|vomit\w*|diabet\w*)\b|مساعدة|إسعاف|طوارئ|سقط|وقع|ينزف|دم|لا يتنفس|فاقد الوعي|مغمى|ألم|حادث|حريق|मदद|एम्बुलेंस|गिर|खून|सांस|बेहोश|दर्द|दुर्घटना|आग/i;
+const EMERGENCY_WORDS = new RegExp([
+  String.raw`\b(help|emergency|ambulance|hurt|injur(ed|y)|pain|bleed(ing)?|blood|fell|fall(en)?|collaps\w*|unconscious|not breathing|breath(e|ing)|accident|crash|collision|sick|ill|unwell|not (feeling )?well|dizzy|faint(ed)?|passed out|seizure|fit|stroke|heart|chest|chok\w*|burn(ed|t)?|cut|broken|fracture|allerg\w*|pregnan\w*|labou?r|overdose|drown\w*|stabbed|shot|fight|attack(ed)?|fire|smoke|dying|dead|vomit\w*|diabet\w*)\b`,
+  arWords('مساعدة', 'ساعدوني', 'ساعدني', 'إسعاف', 'اسعاف', 'طوارئ', `سقط${AR_END}`, `وقع${AR_END}`, `طاح${AR_END}`, 'ينزف', 'تنزف', 'نزيف', 'دم', 'لا يتنفس', 'ما يتنفس', 'فاقد الوعي', 'مغمى', 'ألم', `حادث${AR_END}`, 'حريق', 'مريض', 'مريضة'),
+  hiWords('मदद', 'बचाओ', 'एम्बुलेंस', `गिर${HI_END}`, 'खून', 'सांस', 'साँस', 'बेहोश(?:ी)?', 'दर्द', 'दुर्घटना', 'आग', 'बीमार'),
+].join('|'), 'iu');
+/** Denials that contain an emergency word, read out of a line before EMERGENCY_WORDS is. */
+const DENIED = new RegExp([
+  String.raw`\b(no|not|nobody|no one|nothing|don'?t|do not|doesn'?t|does not|didn'?t|without|never)\b(\s+(an?|any|is|'s|was|need|needs|needed|really|one|got|get|seriously|badly))*\s+(help|emergency|ambulance|hurt|injur(ed|y|ies)|pain|bleeding|blood|accident|sick|ill)\b`,
+  String.raw`\b(help|emergency|ambulance)\s+(is\s+)?not\s+needed\b`,
+  arWords('لا (?:توجد|يوجد) (?:حالة )?طوارئ', 'ما (?:في|فيه) (?:شي|طوارئ)', 'ما (?:احتاج|نحتاج|أحتاج) (?:ل)?(?:إسعاف|اسعاف|مساعدة)', 'محد (?:تعور|مصاب)'),
+  hiWords('कोई (?:इमरजेंसी|आपात|दिक्कत|समस्या) नहीं', 'एम्बुलेंस (?:की )?(?:ज़रूरत|जरूरत) नहीं', 'मदद (?:की )?(?:ज़रूरत|जरूरत) नहीं'),
+].join('|'), 'giu');
+const describesEmergency = (text) => EMERGENCY_WORDS.test(String(text).normalize('NFC').replace(DENIED, ' '));
 
 /** Has the caller described an emergency yet (facts, or emergency words in anything they said)? */
 function hasEmergency(f, c) {
   if (f.what || f.notBreathing || f.unresponsive || f.heavyBleeding || f.headInjury) return true;
-  return c.transcript.some((l) => l.speaker === 'caller' && EMERGENCY_WORDS.test(l.text));
+  return c.transcript.some((l) => l.speaker === 'caller' && describesEmergency(l.text));
 }
 
 /** The close when there was no emergency, in the caller's language. */
@@ -202,6 +217,9 @@ const ALL_CLEAR_REPLY = {
   ar: 'يسعدني أن الجميع بخير. إذا تغيّر أي شيء، اتصل بـ 998 مرة أخرى. مع السلامة.',
   hi: 'खुशी है कि सब ठीक हैं। अगर कुछ बदले तो फिर से 998 पर कॉल करें। नमस्ते।',
 };
+
+/** The crew has reached the patient, or the caller explicitly ends the call. */
+const CREW_HERE_OR_BYE = new RegExp(String.raw`\b(bye|goodbye|hang(ing)? up)\b|${CREW_HERE}|مع السلامة|وصلوا|وصل الإسعاف|अलविदा|आ गए`, 'i');
 
 /** The first aid this patient needs now, by the caller's answers (the protocol's order). */
 function dueAid(f) {
@@ -275,9 +293,27 @@ async function rulesReply(c, firstCallerTurn) {
 /** One thing the caller said; returns what the AI says back (and puts both on the dashboard). */
 export async function turn(id, user, text) {
   const c = findCall(id, user);
-  if (c.status !== 'live') throw new AppError('conflict', 409, 'This call has ended');
+  if (c.status !== 'live' || c.closing) throw new AppError('conflict', 409, 'This call has ended');
   const words = normaliseHeard(String(text ?? '').trim().slice(0, 600));
   if (!words) throw new AppError('validation_failed', 400, 'Say something first');
+  // One turn at a time per call. The same line sent twice (a double tap, a retried upload) gets
+  // the answer already being worked out; a different line waits for it, then is answered.
+  if (c.inflight?.words === words) return c.inflight.done;
+  const before = c.inflight?.done.catch(() => {});
+  const done = (async () => {
+    await before;
+    if (c.status !== 'live' || c.closing) throw new AppError('conflict', 409, 'This call has ended');
+    return turnNow(c, words);
+  })();
+  c.inflight = { words, done };
+  try {
+    return await done;
+  } finally {
+    if (c.inflight?.done === done) c.inflight = null;
+  }
+}
+
+async function turnNow(c, words) {
   c.partial = null;
   c.lastAt = Date.now();
   const callerTurns = c.transcript.filter((l) => l.speaker === 'caller').length;
@@ -290,30 +326,37 @@ export async function turn(id, user, text) {
   // "everything is fine, bye" opens nothing and sends no one.
   const f = collectFacts(c.turns);
   const emergency = hasEmergency(f, c);
-  const allClear = !emergency && ALL_CLEAR.test(words);
+  const allClear = !emergency && ALL_CLEAR.test(words) && !/\?|can you hear|are you there|hello/i.test(words);
   if (c.mode === 'new' && !c.ctx && allClear) {
     const reply = ALL_CLEAR_REPLY[c.lang] ?? ALL_CLEAR_REPLY.en;
     c.history.push({ role: 'user', content: words }, { role: 'assistant', content: reply });
     c.agent.rulesTurns += 1;
     P.say(c, 'ai', reply, { tags: [{ label: 'No emergency', value: 'nothing sent', tone: 'good' }] });
+    c.closing = true;
     setTimeout(() => { void end(c.id, null).catch(() => {}); }, 1500).unref?.();
     return { reply, call: P.publicCall(c), ended: true, engine: 'rules' };
   }
   if (c.mode === 'new' && !c.ctx && emergency) {
     try {
       c.ctx = await P.decideAndDispatch(c, null, c.caller.location, c.caller.location.name ?? "the caller's location", { quiet: true });
+      // The AI dispatcher names the ambulance after its decision window (the countdown on the
+      // dashboard); until then the caller hears that one is being sent, never a guessed name.
     } catch (err) {
       logger.warn({ err: err.message, call: c.id }, '[live-call] dispatch failed');
     }
   }
 
   let advice = false;
-  const mayEnd = GOODBYE.test(words);
+  // During CPR a "thank you" is not a goodbye: the line stays open until the crew is there
+  // or the caller really says bye.
+  const mayEnd = collectFacts(c.turns).notBreathing ? CREW_HERE_OR_BYE.test(words) : GOODBYE.test(words);
   const execute = async (name, args) => {
+    // Reset (or hung up) mid-turn: the model's tools act on nothing.
+    if (c.status !== 'live') return { error: 'The call has ended.' };
     switch (name) {
       case 'get_response_status': {
         if (!c.ctx) return { dispatched: false, note: 'No incident yet: call dispatch_ambulance once the caller has said what happened.' };
-        const r = await P.waitForUnit(c.ctx.ref, 4000);
+        const r = await P.waitForUnit(c.ctx.ref, 1200, { live: true });
         return { incident: c.ctx.ref, ...r, etaMinutes: r.etaSec != null ? P.mins(r.etaSec) : null, say: P.whereIsHelp(r) };
       }
       case 'get_incident_details': {
@@ -350,7 +393,7 @@ export async function turn(id, user, text) {
           return { dispatched: false, note: 'NOT sent: the caller says there is no emergency. Confirm everyone is fine and close the call.' };
         }
         if (!c.ctx) c.ctx = await P.decideAndDispatch(c, null, c.caller.location, c.caller.location.name ?? "the caller's location", { quiet: true });
-        const r = await P.waitForUnit(c.ctx.ref, 5000);
+        const r = await P.waitForUnit(c.ctx.ref, 1200, { live: true });
         return { incident: c.ctx.ref, alreadyKnown: c.mode === 'linked', ...r, say: P.whereIsHelp(r) };
       }
       case 'get_first_aid_instructions':
@@ -410,14 +453,34 @@ export async function turn(id, user, text) {
       out.reply = `Thank you, we already know about this${c.ctx?.inc?.source === 'sensor' ? ' — the camera at the stand detected the fall' : ''}. ${P.whereIsHelp(r0)}. ${out.reply}`;
     }
   }
-  if (out.engine === 'grok' && aidNow) {
+  // Only the ambulance ERSS actually sent is ever named, and no arrival time is promised
+  // before one is assigned: a model that guessed a callsign or an ETA is corrected.
+  if (out.engine === 'grok') {
+    const rNow = c.ctx ? await P.response(c.ctx.ref) : null;
+    const lang = c.lang ?? 'en';
+    const generic = { en: 'the ambulance', ar: 'سيارة الإسعاف', hi: 'एम्बुलेंस' }[lang] ?? 'the ambulance';
+    const UNIT = /\bMedic\s*\d+\b|(?:ال)?مسعف\s*[0-9٠-٩]+|मेडिक\s*[0-9०-९]+/g;
+    if (UNIT.test(out.reply)) {
+      out.reply = out.reply.replace(UNIT, (m) => (rNow?.unit && m.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/\D/g, '') === rNow.unit.replace(/\D/g, '') ? m : (rNow?.unit ?? generic)))
+        .replace(/(^|[.!?]\s+)the ambulance/g, '$1The ambulance');
+    }
+    if (!rNow?.unit && lang === 'en') {
+      out.reply = out.reply
+        .replace(/,?\s*(?:and\s+)?(?:it\s+|they\s+)?(?:should|will|is going to)\s+(?:be (?:there|with you|on (?:the )?scene)|arrive|reach you|get to you)[^.?!]*?\b(?:minutes?|shortly|soon)\b[^.?!,;]*/gi, '')
+        .replace(/\s+([.?!])/g, '$1');
+    }
+  }
+  // The crew is there: the caller is handing over, not starting another round of CPR.
+  if (out.ended && mayEnd && (aidNow === 'cpr_continue')) {
+    given.add(aidNow);
+  } else if (out.engine === 'grok' && aidNow) {
     // The protocol line is not optional: if the model's words do not carry it, it goes first.
     const carries = { not_breathing: /chest|push|compress/i, cpr_continue: /chest|push|compress/i, bleeding: /press/i, unresponsive_breathing: /side|recovery/i, head_injury: /head|neck/i }[aidNow];
     if ((c.lang ?? 'en') === 'en' && carries && !carries.test(out.reply)) out.reply = `${FIRST_AID[aidNow]} ${out.reply}`;
     given.add(aidNow);
     advice = true;
   }
-  if (out.engine === 'grok') c.agent.grokTurns += 1; else c.agent.rulesTurns += 1;
+  if (out.engine === 'grok') { out.reply = spoken(out.reply); c.agent.grokTurns += 1; } else c.agent.rulesTurns += 1;
   c.agent.model = out.model ?? c.agent.model;
   c.agent.lastError = out.error ?? null;
   c.history.push({ role: 'user', content: words }, { role: 'assistant', content: out.reply });
@@ -429,7 +492,22 @@ export async function turn(id, user, text) {
     ...(r?.unit && callerTurns === 0 ? [{ label: c.mode === 'linked' ? 'Already sent' : 'Dispatched', value: `${r.unit}${r.etaSec != null ? ` · ${P.mins(r.etaSec)} min` : ''}`, tone: 'good' }] : []),
   ];
   P.say(c, 'ai', out.reply, { tags });
-  if (out.ended) setTimeout(() => { void end(c.id, null).catch(() => {}); }, 1500).unref?.();
+  // What the caller has said since may make it more urgent: raised at once, and an
+  // ambulance sent now if none is assigned yet (a P1 does not wait out a P3's window).
+  if (c.ctx) {
+    try {
+      if (await P.raiseIfWorse(c, c.ctx)) {
+        const rNow = await P.response(c.ctx.ref);
+        if (!rNow.unit) await (await import('../sim/live.js')).dispatchNow(c.ctx.ref);
+      }
+    } catch (err) {
+      logger.warn({ err: err.message, call: c.id }, '[live-call] priority re-check failed');
+    }
+  }
+  if (out.ended) {
+    c.closing = true;
+    setTimeout(() => { void end(c.id, null).catch(() => {}); }, 1500).unref?.();
+  }
   return { reply: out.reply, call: P.publicCall(c), ended: Boolean(out.ended), engine: out.engine };
 }
 
@@ -464,11 +542,11 @@ export function get(id, user) {
  */
 export async function listen(id, user, audio, mime, { partial: interim = false } = {}) {
   const c = findCall(id, user);
-  if (c.status !== 'live') throw new AppError('conflict', 409, 'This call has ended');
+  if (c.status !== 'live' || c.closing) throw new AppError('conflict', 409, 'This call has ended');
   c.lastAt = Date.now();
   let heard;
   try {
-    heard = await transcribe(audio, mime, c.lang);
+    heard = await transcribe(audio, mime, c.chosenLang ?? c.lang);
   } catch (err) {
     if (err instanceof VoiceError) {
       logger.warn({ call: c.id, kind: err.kind, err: err.message.slice(0, 200) }, '[live-call] speech-to-text failed');
@@ -477,7 +555,10 @@ export async function listen(id, user, audio, mime, { partial: interim = false }
     throw err;
   }
   // The caller simply started speaking another language: the line follows them.
-  if (heard.language && heard.language !== c.lang && heard.text.length > 6) {
+  // An Indian-accented English line guessed as "hi" is still written in Latin letters: the
+  // call stays English. The next line is judged on its own, so nothing is locked in.
+  const SCRIPT = { ar: /[\u0600-\u06FF]/, hi: /[\u0900-\u097F]/, en: /^[^\u0600-\u06FF\u0900-\u097F]*$/ };
+  if (heard.language && heard.language !== c.lang && heard.text.length > 6 && SCRIPT[heard.language]?.test(heard.text)) {
     c.lang = heard.language;
     c.caller.language = heard.language === 'ar' ? 'Arabic' : heard.language === 'hi' ? 'Hindi' : 'English';
   }
@@ -508,3 +589,6 @@ const sweep = setInterval(() => {
   }
 }, 30_000);
 sweep.unref?.();
+
+/** For the tests: the line readers. */
+export const _lines = { GOODBYE, CREW_HERE_OR_BYE, ALL_CLEAR, describesEmergency };

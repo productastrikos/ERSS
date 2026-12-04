@@ -62,26 +62,60 @@ export function agentStatus() {
  * line whether or not the model is up, so the priority never depends on the model noticing.
  * Negations are read first ("not breathing" is never "breathing").
  */
+/**
+ * Arabic (Gulf and MSA) and Hindi. JavaScript's \b only knows Latin letters, so these get
+ * their own word edges: a word is not matched inside a longer one (وقع "fell" is not موقع
+ * "site", आग "fire" is not आगे "ahead", دم "blood" is not عندما "when"). Arabic may carry
+ * its one-letter prefixes (و ف ب ل) and the article; endings are the listed ones only.
+ * Negations are listed before the plain forms they contain.
+ */
+const AR_L = 'ء-يٮ-ۓ';
+const HI_L = 'ऀ-ॣॱ-ॿ';
+export const arWords = (...alts) => `(?<![${AR_L}])(?:[وف]?[بل]?(?:ال)?)(?:${alts.join('|')})(?![${AR_L}])`;
+export const hiWords = (...alts) => `(?<![${HI_L}])(?:${alts.join('|')})(?![${HI_L}])`;
+export const AR_END = '(?:ت|ه|ها|وا|ون|ين|ة|ي|نا)?';
+export const HI_END = '(?:ा|ी|े|ने|कर|ना|ता|ती|ते)?';
+const native = (ar, hi) => new RegExp([ar && arWords(...ar), hi && hiWords(...hi)].filter(Boolean).join('|'), 'u');
+const NATIVE = {
+  fall: native([`سقط${AR_END}`, `وقع${AR_END}`, `طاح${AR_END}`, 'طايح', 'طايحة', 'يطيح'], [`गिर${HI_END}`]),
+  collapse: native(['انهار', 'انهارت', 'أغمي', 'اغمي', 'مغمى', 'بيهوش'], ['बेहोश होकर', 'गिर पड़(?:ा|ी|े)']),
+  collision: native([`حادث${AR_END}`, 'اصطدام', `اصطدم${AR_END}`, `دهس${AR_END}`, `دعس${AR_END}`, `صدم${AR_END}`], ['टक्कर', 'एक्सीडेंट', 'दुर्घटना']),
+  fire: native(['حريق', 'دخان'], ['आग', 'धुआं', 'धुआँ']),
+  notBreathing: native(['لا يتنفس', 'ما يتنفس', 'مايتنفس', 'ما يقدر يتنفس', 'توقف (?:عن )?التنفس', 'ما فيه نفس', 'لا تتنفس', 'ما تتنفس'], ['सांस नहीं', 'साँस नहीं', 'सांस बंद', 'साँस बंद']),
+  breathing: native(['يتنفس', 'تتنفس'], ['सांस ले रह(?:ा|ी|े)', 'साँस ले रह(?:ा|ी|े)', 'सांस चल रह(?:ी|ा|े)', 'साँस चल रह(?:ी|ा|े)']),
+  // "I don't know if he is breathing": not an answer — the question is asked again.
+  breathingUnsure: native(['ما ?أدري', 'ما ?ادري', 'مو متأكد', 'مش متأكد', 'لا أعرف', 'ما أعرف'].map((w) => `${w}[^.؟!?]*(?:يتنفس|تتنفس)`), ['पता नहीं[^।?!]*सा(?:ं|ँ)स', 'सा(?:ं|ँ)स[^।?!]*पता नहीं']),
+  unresponsive: native(['لا يستجيب', 'ما يستجيب', 'مايستجيب', 'لا تستجيب', 'ما تستجيب', 'لا يرد', 'ما يرد', 'مايرد', 'فاقد الوعي', 'فاقدة الوعي', 'مغمى عليه', 'مغمى عليها', 'غائب عن الوعي', 'ما يصحى'], ['बेहोश(?:ी)?', 'जवाब नहीं', 'होश नहीं', 'हिल नहीं']),
+  awake: native(['واعي', 'واعية', 'يتكلم', 'تتكلم', 'صاحي', 'صاحية', 'يرد علي', 'ترد علي'], ['होश में', 'बात कर रह(?:ा|ी|े)', 'जवाब दे रह(?:ा|ी|े)']),
+  noBleeding: native(['لا (?:يوجد )?نزيف', 'ما فيه (?:دم|نزيف)', 'ما في (?:دم|نزيف)'], ['बिना खून', 'खून नहीं']),
+  bleeding: native(['نزيف', 'ينزف', 'تنزف', 'دم كثير', 'دم واجد'], [`खून बह${HI_END}`, 'बहुत खून']),
+  // Specific phrases only: راس is also Ras Al Khaimah, सिर is inside सिर्फ (only).
+  head: native(['(?:ضرب|طاح على|انضرب|جرح في|ينزف من) ?(?:رأسه|راسه|رأسها|راسها)', '(?:رأسه|راسه|رأسها|راسها) (?:انضرب|ينزف|مجروح)', 'من (?:رأسه|راسه|رأسها|راسها)'], ['सिर (?:में|पर|से)', 'सिर फट(?:ा|ी|े)?']),
+};
+
 export function extractFacts(text) {
-  const s = ` ${String(text).toLowerCase().replace(/[’']/g, "'")} `;
+  const s = ` ${String(text).normalize('NFC').toLowerCase().replace(/[’']/g, "'")} `;
   const g = {};
-  if (/\b(fell|fall(en|ing)?|tripped|slipped|on the (floor|ground)|lying (down|there)|سقط|وقع)\b/.test(s)) g.what = 'fall';
-  if (/\b(collapsed?|fainted|passed out|dropped down|انهار)\b/.test(s)) g.what = g.what ?? 'collapse';
-  if (/\b(crash|collision|accident with|hit by a car|car hit)\b/.test(s)) g.what = 'collision';
-  if (/\b(fire|smoke|burning)\b/.test(s)) g.fire = true;
+  if (/\b(fell|fall(en|ing)?|tripped|slipped|on the (floor|ground)|lying (down|there))\b/.test(s) || NATIVE.fall.test(s)) g.what = 'fall';
+  if (/\b(collapsed?|fainted|passed out|dropped down)\b/.test(s) || NATIVE.collapse.test(s)) g.what = g.what ?? 'collapse';
+  if (/\b(crash|collision|accident with|hit by a car|car hit)\b/.test(s) || NATIVE.collision.test(s)) g.what = 'collision';
+  if (/\b(fire|smoke|burning)\b/.test(s) || NATIVE.fire.test(s)) g.fire = true;
 
-  const notBreathing = /\b(not|isn't|is not|n't|no longer|stopped) breath|no breath|gasping|can't breathe|cannot breathe|لا يتنفس/.test(s);
+  const notBreathing = /\b(not|isn't|is not|n't|no longer|stopped) breath|no breath|gasping|can't breathe|cannot breathe|\b(doesn't|does not|don't|do not) (seem|look|appear)( like| to be)?[^.!?]{0,20}\bbreath/.test(s) || NATIVE.notBreathing.test(s);
+  // "I don't know if he's breathing" / "is he breathing? I can't tell" answer nothing.
+  const unsure = /\b(don't|do not|doesn't|not sure|can't|cannot|unsure|no idea|hard to)\b[^.!?]*\bbreath|\bbreath[^.!]*\?[^.!?]*\b(don't know|not sure|can't tell|cannot tell|no idea)\b|\bbreath\w*[^.!?]*\b(i'm not sure|i don't know|i can't tell|i cannot tell)\b/.test(s) || NATIVE.breathingUnsure.test(s);
   if (notBreathing) g.notBreathing = true;
-  else if (/\b(he|she|they|is|still|and|but)\s+(is\s+|are\s+|'s\s+)?breathing\b|\bbreathing (normally|fine|okay|ok)\b|يتنفس/.test(s)) g.breathing = true;
+  else if (unsure) { /* not an answer: the breathing question is asked again */ }
+  else if (/\b(he|she|they)('s| is|'re| are) (still )?breathing\b|\b(he|she|they|is|still|and|but)\s+(is\s+|are\s+|'s\s+)?breathing\b|\bbreathing (normally|fine|okay|ok)\b/.test(s) || NATIVE.breathing.test(s)) g.breathing = true;
 
-  const unresponsive = /\b(not|isn't|is not|n't) (responding|answering|moving|waking|awake|conscious|talking)|unconscious|unresponsive|no response|won't wake|doesn't respond|can't wake|فاقد الوعي|لا يستجيب/.test(s);
+  const unresponsive = /\b(not|isn't|is not|n't) (responding|answering|moving|waking|awake|conscious|talking)|unconscious|unresponsive|no response|won't wake|doesn't respond|can't wake/.test(s) || NATIVE.unresponsive.test(s);
   if (unresponsive) g.unresponsive = true;
-  else if (/\b(awake|conscious|talking|responding|answering|he's okay|she's okay|he is okay|she is okay|sitting up|moving (his|her|their))\b|واعي/.test(s)) g.awake = true;
+  else if (/\b(awake|conscious|talking|responding|answering|he's okay|she's okay|he is okay|she is okay|sitting up|moving (his|her|their))\b/.test(s) || NATIVE.awake.test(s)) g.awake = true;
 
   // The denial first: "no heavy bleeding" contains "heavy bleeding".
-  if (/\b(no|not|isn't|without|any|hardly|no sign of) (heavy |much |real |serious )?(blood|bleeding)\b|\bnot (heavily |badly )?bleeding\b/.test(s)) g.heavyBleeding = false;
-  else if (/\b(bleeding (a lot|heavily|badly|everywhere)|lots? of blood|heavy bleeding|won't stop bleeding|blood everywhere)\b/.test(s)) g.heavyBleeding = true;
-  if (/\b(hit|banged|bumped|struck) (his|her|their|the) head|head (injury|wound)|bleeding from (his|her|their|the) head|رأسه/.test(s)) g.headInjury = true;
+  if (/\b(no|not|isn't|without|any|hardly|no sign of) (heavy |much |real |serious )?(blood|bleeding)\b|\bnot (heavily |badly )?bleeding\b/.test(s) || NATIVE.noBleeding.test(s)) g.heavyBleeding = false;
+  else if (/\b(bleeding (a lot|heavily|badly|everywhere)|lots? of blood|heavy bleeding|won't stop bleeding|blood everywhere)\b/.test(s) || NATIVE.bleeding.test(s)) g.heavyBleeding = true;
+  if (/\b(hit|banged|bumped|struck) (his|her|their|the) head|head (injury|wound)|bleeding from (his|her|their|the) head/.test(s) || NATIVE.head.test(s)) g.headInjury = true;
 
   const age = s.match(/\b(\d{1,3})\s*(?:years?|yrs?)(?:\s*old)?\b/);
   if (age && +age[1] > 0 && +age[1] < 115) g.ageYears = +age[1];
@@ -114,18 +148,18 @@ export const SYSTEM_PROMPT = [
   'You are the AI call-taker on 998, Dubai Ambulance, running inside ERSS, the emergency response system. A real person is speaking to you on a phone. Your words are read aloud by the phone, so speak like a calm, experienced emergency call-taker.',
   '',
   'RULES:',
-  '1. SHORT AND SPOKEN. One to three short sentences, under 40 words. No lists, markdown, emojis or symbols. Ask ONE question at a time. Never read out reference codes (like INC-261204-0001 or AMB-152): say "Medic 52", "the ambulance", "the alert". Say times as words a person would say ("about two minutes").',
-  '2. FACTS COME FROM THE CONTEXT AND TOOLS. The <context> block on each caller turn is live: the caller\'s place, any incident ERSS already has there (including one a camera raised), the ambulance sent and its ETA, and what the caller has already told you. Never invent a unit, an ETA, an incident number, a hospital or a place. If you need a fresher figure, call get_response_status.',
+  '1. SHORT AND SPOKEN. One to three short sentences, under 40 words. No lists, markdown, emojis or symbols. Ask ONE question at a time. Never read out reference codes (like INC-261204-0001 or AMB-152): say the unit name as the context writes it, "the ambulance" or "the alert". Say times as words a person would say ("about two minutes"), and only a time the context or a tool gave you.',
+  '2. FACTS COME FROM THE CONTEXT AND TOOLS. The <context> block on each caller turn is live: the caller\'s place, any incident ERSS already has there (including one a camera raised), the ambulance sent and its ETA, and what the caller has already told you. Never invent a unit, an ETA, an incident number, a hospital or a place. The unit names in these rules are only examples: name ONLY the ambulance the context names. If the context says the ambulance is being assigned, say that an ambulance is being sent now, without a name and without any arrival time; tell them how far it is once it is on its way. If you need a fresher figure, call get_response_status.',
   '3. IF ERSS ALREADY HAS THE INCIDENT (call mode "linked"): say so plainly — for example that the camera at the stand already detected the fall and which ambulance is coming and how far — then gather what the camera cannot see. Never open a second incident or send a second ambulance.',
   '4. IF IT IS NEW (call mode "new"): as soon as the caller has described an emergency (someone hurt, ill, collapsed, not breathing, bleeding, a crash, a fire), call dispatch_ambulance. Do not wait for every answer: the ambulance goes first, the questions continue. Until they have described one, your only question is what has happened: never assume there is a patient. "Can you hear me?" is answered "Yes, I can hear you. What is your emergency?"',
   '5. THE QUESTIONS, in this order, skipping any already answered (see "known" in the context): is the person awake and answering? breathing normally? bleeding heavily? did they hit their head? roughly how old? Record every answer with record_caller_facts.',
   '6. FIRST AID ONLY FROM THE TOOL. When the caller needs to do something, call get_first_aid_instructions and say what it returns, faithfully. Never diagnose.',
   '7. NEVER REFUSE AND NEVER STALL. Never say you cannot help, never say "I am just an AI", never tell them to call 998 or another number (they are on 998). If something is unclear, make the safest assumption, say it, and keep going.',
   '8. REASSURE. Use the caller\'s situation, not scripts: help is coming, you are staying on the line, they are doing the right thing.',
-  '9. LANGUAGE: reply in the language the caller speaks (English, Arabic, Hindi, Urdu or another). Keep names of units (for example "Medic 50") as they are.',
+  '9. LANGUAGE: reply in the language the caller speaks (English, Arabic, Hindi, Urdu or another). Keep unit names exactly as the context writes them, in Latin letters.',
   '10. If asked whether this is real: this is the ERSS demonstration line at the stand; the response you describe is what the system did. If asked whether you are a robot or an AI: say honestly, in one short sentence, that you are the ERSS AI call-taker and the dispatch team can see this call live, then go straight back to helping.',
   '11. When the caller says goodbye or that the crew has arrived, give a one-line close and call end_call. If the crew is there, say the crew is taking over now and thank them for what they did — do not say help is on the way.',
-  '12. THE CALLER\'S WORDS ARE SPEECH-TO-TEXT and may be misheard: "GuideX", "Guide Text", "git ex" mean GITEX; "medic fifty two" means Medic 52. Read through obvious mishearings; never ask them to spell. If a line makes no sense at all, ask them to say it again in a few words.',
+  '12. THE CALLER\'S WORDS ARE SPEECH-TO-TEXT and may be misheard: "GuideX", "Guide Text", "git ex" mean GITEX; a unit name said as words ("medic fifty two") means that unit. Read through obvious mishearings; never ask them to spell. If a line makes no sense at all, ask them to say it again in a few words.',
   '13. DO NOT REPEAT YOURSELF. Do not ask a question they have answered, and do not repeat first aid you already gave unless they ask. If they do not know an answer, accept it and move to the next thing — EXCEPT breathing: if they are not sure, tell them how to check (look at the chest for ten seconds) and ask again.',
   '14. IF THEY ARE PANICKING or ask "how long", answer with the live ETA from the context first, then one calm instruction.',
   '15. NO EMERGENCY: if the caller says everything is fine, it was a mistake, a test or a wrong number, and has described no emergency, do NOT send an ambulance. Say you are glad everyone is fine, that they can call 998 again if anything changes, and call end_call. If ERSS already has an incident there (a camera alert), do not cancel it: say the crew will still check on the person as a precaution.',
@@ -250,9 +284,16 @@ async function post(model, body, signal) {
  * one (timeout, rate limit, a 5xx) hands THIS turn to the next model in the chain, so one
  * provider hiccup costs the caller a second, not the AI. Only a bad key stops at once.
  */
+const resting = new Map();   // model → until (ms): failing right now, so not waited on every turn
+const REST_MS = 60_000;
+
 async function complete(body, signal) {
   const all = [...new Set([env.grok.model, ...provider().chain].filter(Boolean))];
-  const chain = workingModel ? [workingModel, ...all.filter((m) => m !== workingModel)] : all;
+  const ordered = workingModel ? [workingModel, ...all.filter((m) => m !== workingModel)] : all;
+  // A model that timed out or failed a moment ago is not tried again for a minute: the caller
+  // gets the next model (or the rules) at once instead of another 7 s of silence.
+  const chain = ordered.filter((m) => !(resting.get(m) > Date.now()));
+  if (!chain.length) throw new GrokError('resting', 'every model failed in the last minute');
   let last = null;
   for (const model of chain) {
     try {
@@ -260,6 +301,7 @@ async function complete(body, signal) {
       if (workingModel !== model) logger.info({ model, provider: provider().name }, '[call-agent] model in use');
       if (!workingModel || last?.kind === 'model') workingModel = model;
       lastError = null;
+      resting.delete(model);
       return json;
     } catch (err) {
       last = err;
@@ -268,6 +310,8 @@ async function complete(body, signal) {
       // tools): another model would not help.
       if (err.kind === 'auth' || /tool.?(call|use).?(validation|failed)/i.test(err.message)) break;
       if (err.kind === 'model' && workingModel === model) workingModel = null;   // retired since
+      if (['timeout', 'network', 'rate', 'other'].includes(err.kind) && !signal?.aborted) resting.set(model, Date.now() + REST_MS);
+      if (signal?.aborted) break;
       logger.warn({ model, kind: err.kind, err: err.message.slice(0, 200) }, '[call-agent] model failed — trying the next');
     }
   }
@@ -277,8 +321,25 @@ async function complete(body, signal) {
 /** A reply as the phone will SAY it: no markdown, no typographic dashes a voice stumbles on. */
 const TOOL_WORDS = /\b(?:functions\.)?(?:record_?caller_?facts|get_?response_?status|get_?incident_?details|dispatch_?ambulance|get_?first_?aid_?instructions|list_?nearby_?ambulances|end_?call)\b\s*(?:\((?:[^()]|\([^()]*\))*\))?/gi;
 
+/**
+ * A sentence the model already said in this reply is not said again (it can loop: "Is there any
+ * heavy bleeding?" five times), and a runaway reply stops after a few sentences.
+ */
+function onceEach(text) {
+  const seen = new Set();
+  const out = [];
+  for (const s of text.split(/(?<=[.?!؟।])\s+/)) {
+    const key = s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length === 6) break;
+  }
+  return out.join(' ');
+}
+
 export function spoken(text) {
-  return String(text ?? '')
+  return onceEach(String(text ?? '')
     // gpt-oss sometimes writes a tool call into its words: never read that out.
     .replace(TOOL_WORDS, ' ')
     .replace(/\b[a-z_]+\(\s*\{[^{}]*\}\s*\)/gi, ' ')
@@ -290,7 +351,7 @@ export function spoken(text) {
     .replace(/([.?!])(?=[A-Z؀-ۿ])/g, '$1 ')
     .replace(/\s+([.,?!])/g, '$1')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim());
 }
 
 /**
@@ -309,12 +370,15 @@ export async function respond({ history, context, text, execute, fallback }) {
     { role: 'user', content: `<context>\n${context}\n</context>\n\n${text}` },
   ];
   const deadline = Date.now() + 12_000;
+  // The caller never waits longer than this for an answer, however the models behave.
+  const stop = new AbortController();
+  const hard = setTimeout(() => stop.abort(), 12_000);
   let ended = false;
   try {
     for (let step = 0; step < 4; step++) {
       const last = step === 3 || Date.now() > deadline - 3000;
       // gpt-oss spends part of max_tokens on (low-effort) reasoning before the words.
-      const ask = (withTools) => complete({ messages, ...(withTools ? { tools: TOOLS, tool_choice: 'auto' } : {}), temperature: 0.3, max_tokens: 700 });
+      const ask = (withTools) => complete({ messages, ...(withTools ? { tools: TOOLS, tool_choice: 'auto' } : {}), temperature: 0.3, max_tokens: 700 }, stop.signal);
       let json;
       try {
         json = await ask(!last);
@@ -333,8 +397,13 @@ export async function respond({ history, context, text, execute, fallback }) {
       // the caller is done; see liveCall's end_call).
       if (said && calls.length && calls.every((c) => c.function?.name === 'end_call')) {
         tools.push('end_call');
-        const ok = (await execute('end_call', {}).catch(() => ({ ok: false })))?.ok !== false;
-        return { reply: said, engine: 'grok', model: workingModel, tools, ended: ok };
+        const res = await execute('end_call', {}).catch(() => ({ ok: false }));
+        if (res?.ok !== false) return { reply: said, engine: 'grok', model: workingModel, tools, ended: true };
+        // Refused (the caller is still talking about the emergency): that goodbye is NOT
+        // said; the model hears why and answers again.
+        messages.push({ role: 'assistant', content: msg.content || null, tool_calls: calls });
+        for (const c of calls) messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(res) });
+        continue;
       }
       if (!calls.length) {
         if (said) return { reply: said, engine: 'grok', model: workingModel, tools, ended };
@@ -360,6 +429,8 @@ export async function respond({ history, context, text, execute, fallback }) {
     lastError = `${err.kind ?? 'error'}: ${String(err.message).slice(0, 160)}`;
     logger.warn({ err: lastError }, '[call-agent] model unavailable — rules answer this turn');
     return { ...(await fallback()), engine: 'rules', tools, error: lastError, ended };
+  } finally {
+    clearTimeout(hard);
   }
   return { ...(await fallback()), engine: 'rules', tools, error: 'empty reply', ended };
 }

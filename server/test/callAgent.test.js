@@ -32,3 +32,19 @@ test('the reply is made speakable: no markdown, no typographic dashes, no incide
   assert.equal(spoken('A camera‑detected fall'), 'A camera-detected fall');
   assert.match(spoken('INC-261204-0053 is open'), /^this incident is open$/);
 });
+
+test('Arabic and Hindi callers are understood (JavaScript \b does not work for them)', () => {
+  assert.deepEqual(extractFacts('سقط رجل على الأرض ولا يستجيب'), { what: 'fall', unresponsive: true });
+  assert.equal(extractFacts('أبوي طاح وما يتنفس').notBreathing, true);
+  assert.equal(extractFacts('ما فيه دم').heavyBleeding, false);
+  assert.equal(extractFacts('في نزيف قوي من راسه').headInjury, true);
+  assert.deepEqual(extractFacts('أنا في راس الخيمة'), {});
+  assert.deepEqual(extractFacts('एक आदमी गिर गया है और बेहोश है'), { what: 'fall', unresponsive: true });
+  assert.equal(extractFacts('वह सांस नहीं ले रहा है').notBreathing, true);
+  assert.equal(extractFacts('सिर्फ गिर गया, होश में है').headInjury, undefined);
+});
+
+test('a sentence the model repeats is said once', () => {
+  assert.equal(spoken('Is there any heavy bleeding you can see? Is there any heavy bleeding you can see? Is there any heavy bleeding you can see?'), 'Is there any heavy bleeding you can see?');
+  assert.equal(spoken('Keep pushing. Help is coming. keep pushing!'), 'Keep pushing. Help is coming.');
+});

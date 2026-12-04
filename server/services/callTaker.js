@@ -72,6 +72,9 @@ function keep(snapshot) {
 bus.on('sim:reset', () => {
   for (const t of timers) clearTimeout(t);
   timers.clear();
+  // A live call in the middle of a turn finishes it as ended (its short waits are not on
+  // these timers); the next line from that phone is told the call is over.
+  for (const c of [...calls.values()].flat()) { c.status = 'ended'; c.closing = true; }
   calls.clear();
 });
 
@@ -80,6 +83,8 @@ const sleep = (ms) => new Promise((resolve) => {
   t.unref?.();
   timers.add(t);
 });
+/** A wait a reset does not cancel: a live caller's request always gets its answer. */
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
 
 const mins = (sec) => Math.max(1, Math.round(sec / 60));
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -242,11 +247,11 @@ async function response(ref) {
 }
 
 /** Hold the line until the dispatch engine has named an ambulance (or a limit passes). */
-async function waitForUnit(ref, maxMs) {
+async function waitForUnit(ref, maxMs, { live = false } = {}) {
   const until = Date.now() + maxMs;
   let r = await response(ref);
   while (!r.unit && Date.now() < until) {
-    await sleep(1500);
+    await (live ? pause(300) : sleep(1500));
     r = await response(ref);
   }
   return r;
@@ -519,8 +524,22 @@ async function end(call, ctx) {
 // ── For the live 998 call (services/liveCall.js) ─────────────────────────────────
 // The same pipeline, driven by a real caller instead of a script. Exposed as one object so
 // the scripted path above stays exactly as it is.
+/**
+ * A live call's later answers can make the incident more urgent than when it was opened
+ * ("he has stopped breathing"). Raised at once, never lowered. Returns the new priority, or null.
+ */
+async function raiseIfWorse(call, ctx) {
+  const re = triageCall(collectFacts(call.turns), { from: call.startedAt, to: nowIso() }).value;
+  const inc = await incidents.incidentRow(pool, ctx.ref);
+  if (!inc || inc.state === 'closed' || !moreUrgent(re.priority, inc.priority)) return null;
+  await incidentsSvc.update(ctx.ref, { priority: re.priority }, AI_CALL);
+  say(call, 'system', `Priority raised ${inc.priority} → ${re.priority} from what the caller said: ${re.why}`,
+    { tags: [{ label: 'Priority', value: re.priority, tone: re.priority === 'P1' ? 'bad' : 'warn' }] });
+  return re.priority;
+}
+
 export const pipeline = {
-  all, publicCall, say, attach, keep, candidatesNear, announceLink, decideAndDispatch, end,
+  all, publicCall, say, attach, keep, candidatesNear, announceLink, decideAndDispatch, end, raiseIfWorse,
   response, waitForUnit, whereIsHelp, tagsOf, mins, clock,
   register(call) { calls.set(call.id, [call]); },
   nextId: () => `CALL-${Date.now().toString(36).slice(-4).toUpperCase()}${String(++seq).padStart(2, '0')}`,

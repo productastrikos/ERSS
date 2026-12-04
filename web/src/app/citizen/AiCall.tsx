@@ -70,7 +70,7 @@ const SPEECH_START_MS = 160;     // this long above the threshold = they started
 const PAUSE_END_MS = 900;        // this long quiet after speech = their line is done
 const MAX_LINE_MS = 15_000;      // one line is sent at this length even without a pause
 const IDLE_RESTART_MS = 12_000;  // nothing said: start a fresh recording (keeps uploads small)
-const PARTIAL_EVERY_MS = 1400;   // what is heard so far → the dashboard, this often
+const PARTIAL_EVERY_MS = 2500;   // what is heard so far → the dashboard, this often (each one is a Whisper request)
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec) % 60).padStart(2, '0')}`;
 
@@ -127,6 +127,18 @@ export function AiCall({ position, placeName, onClose }: {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const vadRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  /** One recording at a time: a second listen() while one runs (or is opening) does nothing. */
+  const listenOnRef = useRef(false);
+  /** Bumped whenever a recording is abandoned: a listen still waiting for the mic gives up. */
+  const listenGenRef = useRef(0);
+  /** The AI line being spoken; a newer one (a replay) makes the older one's ending a no-op. */
+  const speakGenRef = useRef(0);
+  /** A line is with ERSS (heard → answered): a second recording is not sent on top of it. */
+  const turnBusyRef = useRef(false);
+  /** Whisper failures in a row: one is retried, the second hands the call to the phone's ears. */
+  const sttFailsRef = useRef(0);
+  /** The phone's recogniser failing in a row (venue Wi-Fi): it stops retrying after a few. */
+  const recFailsRef = useRef(0);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   useEffect(() => { speakerRef.current = speaker; }, [speaker]);
   useEffect(() => { langRef.current = lang; }, [lang]);
@@ -151,6 +163,7 @@ export function AiCall({ position, placeName, onClose }: {
 
   const listenBrowser = useCallback(() => {
     if (!RecognitionCtor || endedRef.current || !callId.current) { go('idle'); return; }
+    if (rec.current) return;   // already listening
     stopRecognition();
     const r = new RecognitionCtor();
     r.lang = SPEECH_LANG[langRef.current];
@@ -166,6 +179,7 @@ export function AiCall({ position, placeName, onClose }: {
         else partial += res[0].transcript;
       }
       const shown = `${finalText} ${partial}`.trim();
+      recFailsRef.current = 0;
       setInterim(shown);
       if (callId.current && shown && Date.now() - lastPartial.current > 400) {
         lastPartial.current = Date.now();
@@ -176,6 +190,8 @@ export function AiCall({ position, placeName, onClose }: {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         setError(t('aicall.micDenied'));
         switchEars('none');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        recFailsRef.current += 1;   // network, audio-capture, language-not-supported…
       }
     };
     r.onend = () => {
@@ -183,8 +199,11 @@ export function AiCall({ position, placeName, onClose }: {
       const text = finalText.trim();
       if (text) { sayRef.current(text); return; }
       setInterim('');
+      // The recogniser keeps failing (no network for it, no mic): typing, not an endless chime.
+      if (recFailsRef.current >= 3) { add('system', t('aicall.notHeard')); switchEars('none'); go('idle'); return; }
       // Silence: keep the line open, as a phone call is.
-      if (handsFreeRef.current && phaseRef.current === 'listening' && !endedRef.current) window.setTimeout(() => { if (phaseRef.current === 'listening') listenRef.current(); }, 250);
+      const wait = 250 * 2 ** recFailsRef.current;
+      if (handsFreeRef.current && phaseRef.current === 'listening' && !endedRef.current) window.setTimeout(() => { if (phaseRef.current === 'listening') listenRef.current(); }, wait);
       else if (phaseRef.current === 'listening') go('idle');
     };
     rec.current = r;
@@ -194,6 +213,8 @@ export function AiCall({ position, placeName, onClose }: {
 
   // ── Listening: ERSS hears the recording (Whisper) ───────────────────────────
   const stopCapture = useCallback(() => {
+    listenOnRef.current = false;
+    listenGenRef.current += 1;
     if (vadRef.current != null) { window.clearInterval(vadRef.current); vadRef.current = null; }
     sendNowRef.current = null;
     const r = recorderRef.current;
@@ -255,20 +276,26 @@ export function AiCall({ position, placeName, onClose }: {
 
   const listenServer = useCallback(async () => {
     if (endedRef.current || !callId.current) return;
+    if (listenOnRef.current) return;   // already listening (or opening the mic to)
     stopCapture();
+    listenOnRef.current = true;
+    const gen = listenGenRef.current;
     let stream: MediaStream;
     try {
       stream = await openMic();
     } catch {
+      listenOnRef.current = false;
       setError(t('aicall.micDenied'));
       switchEars('none');
       go('idle');
       return;
     }
-    if (endedRef.current) return;
+    // Hung up, or the AI started talking, while the mic was opening: let it go again.
+    if (endedRef.current) { closeMic(); return; }
+    if (gen !== listenGenRef.current || voiceBusyRef.current) { if (voiceBusyRef.current) releaseMic(); return; }
     const mime = recordMime();
     let recorder: MediaRecorder;
-    try { recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); } catch { switchEars(RecognitionCtor ? 'browser' : 'none'); listenRef.current(); return; }
+    try { recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); } catch { listenOnRef.current = false; switchEars(RecognitionCtor ? 'browser' : 'none'); listenRef.current(); return; }
     const type = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
@@ -287,7 +314,9 @@ export function AiCall({ position, placeName, onClose }: {
     const finish = (send: boolean) => {
       if (done) return;
       done = true;
-      if (vadRef.current != null) { window.clearInterval(vadRef.current); vadRef.current = null; }
+      listenOnRef.current = false;
+      window.clearInterval(vad);
+      if (vadRef.current === vad) vadRef.current = null;
       sendNowRef.current = null;
       setLevel(0);
       setSpeaking(false);
@@ -300,7 +329,10 @@ export function AiCall({ position, placeName, onClose }: {
     };
     sendNowRef.current = () => finish(chunks.length > 0);
 
-    vadRef.current = window.setInterval(() => {
+    let partialsOff = false;
+    const vad = window.setInterval(() => {
+      // A recording abandoned elsewhere (the AI started talking): this timer is stale.
+      if (vadRef.current !== vad) { window.clearInterval(vad); return; }
       const at = Date.now();
       const lvl = levelNow();
       if (lvl < 0) {
@@ -326,16 +358,18 @@ export function AiCall({ position, placeName, onClose }: {
       if (!speechAt && at - t0 > IDLE_RESTART_MS) { finish(false); return; }
       // What is heard so far → this screen and the dashboard, while they are still talking.
       const id = callId.current;
-      if (id && speechAt && !partialBusy && at - partialAt > PARTIAL_EVERY_MS && chunks.length > 2) {
+      if (id && speechAt && !partialBusy && at - partialAt > PARTIAL_EVERY_MS && chunks.length > 2 && !partialsOff) {
         partialBusy = true;
         partialAt = at;
         api.sos.call.listen(id, new Blob(chunks, { type }), true)
           .then((r) => { if (!done && r.heard) setInterim(r.heard); })
-          .catch(() => { /* the whole line still goes */ })
+          // Rate-limited or slow: no more partials on this line; the whole line still goes.
+          .catch(() => { partialsOff = true; })
           .finally(() => { partialBusy = false; });
       }
     }, VAD_TICK_MS);
-  }, [openMic, stopCapture]);
+    vadRef.current = vad;
+  }, [openMic, stopCapture, closeMic, releaseMic]);
 
   const listen = useCallback(() => {
     if (earsRef.current === 'server') void listenServer();
@@ -377,8 +411,10 @@ export function AiCall({ position, placeName, onClose }: {
 
   const speak = useCallback(async (text: string, then?: () => void) => {
     let done = false;
-    const finish = () => { if (done) return; done = true; voiceBusyRef.current = false; then?.(); };
-    if (!speakerRef.current || !text) { finish(); return; }
+    const gen = ++speakGenRef.current;
+    // A line cut off by a newer one (a replay) ends quietly: only the newest moves the call on.
+    const finish = () => { if (done) return; done = true; if (gen !== speakGenRef.current) return; voiceBusyRef.current = false; then?.(); };
+    if (!speakerRef.current || !text || endedRef.current) { finish(); return; }
     voiceBusyRef.current = true;
     releaseMic();   // the phone plays at full volume through its speaker, and the mic does not hear the AI
     go('speaking');
@@ -387,7 +423,9 @@ export function AiCall({ position, placeName, onClose }: {
       try {
         const audio = await api.sos.call.speech(id, text);
         if (!audio) {
-          voiceRef.current = { ...voiceRef.current, tts: false };   // the phone speaks from now on
+          // No server voice for this language (Hindi): the phone says this line. For English
+          // it means the server has no voice at all: the phone speaks from now on.
+          if (langRef.current === 'en') voiceRef.current = { ...voiceRef.current, tts: false };
         } else if (audioRef.current) {
           const el = audioRef.current;
           const url = URL.createObjectURL(audio);
@@ -395,6 +433,7 @@ export function AiCall({ position, placeName, onClose }: {
           el.onended = release;
           el.onerror = () => { URL.revokeObjectURL(url); if (!done) speakOnPhone(text, finish); };
           el.src = url;
+          if (endedRef.current || gen !== speakGenRef.current) { release(); return; }
           await el.play();
           window.setTimeout(release, Math.min(40_000, 3000 + text.length * 90));
           return;
@@ -405,7 +444,7 @@ export function AiCall({ position, placeName, onClose }: {
   }, [speakOnPhone, releaseMic]);
 
   const afterReply = useCallback(() => {
-    if (endedRef.current) return;
+    if (endedRef.current || voiceBusyRef.current) return;
     if (handsFreeRef.current && earsRef.current !== 'none') listen(); else go('idle');
   }, [listen]);
 
@@ -435,11 +474,12 @@ export function AiCall({ position, placeName, onClose }: {
     go('thinking');
     try {
       const out = await api.sos.call.turn(id, text);
+      if (endedRef.current) return;   // hung up while ERSS was answering
       setCall(out.call);
       if (out.engine) setEngine(out.engine === 'grok' ? 'ai' : 'rules');
       answer(out.reply, out.ended);
     } catch (e) {
-      lineFailed(e);
+      if (!endedRef.current) lineFailed(e);
     }
   }, [answer, lineFailed, stopListening]);
   useEffect(() => { sayRef.current = (text) => { void say(text); }; }, [say]);
@@ -447,11 +487,14 @@ export function AiCall({ position, placeName, onClose }: {
   // ── A turn: the recording, heard by ERSS ────────────────────────────────────
   const hear = useCallback(async (audio: Blob) => {
     const id = callId.current;
-    if (!id || endedRef.current) return;
+    if (!id || endedRef.current || turnBusyRef.current) return;
+    turnBusyRef.current = true;
     go('thinking');
     setInterim((s) => s || t('aicall.hearing'));
     try {
       const out = await api.sos.call.listen(id, audio);
+      if (endedRef.current) return;   // hung up while ERSS was answering
+      sttFailsRef.current = 0;
       if (out.lang && out.lang !== langRef.current) { langRef.current = out.lang; setLang(out.lang); }
       setInterim('');
       if (!out.heard) { afterReply(); return; }   // only noise: keep listening
@@ -460,15 +503,21 @@ export function AiCall({ position, placeName, onClose }: {
       if (out.engine) setEngine(out.engine === 'grok' ? 'ai' : 'rules');
       answer(out.reply, out.ended);
     } catch (e) {
+      if (endedRef.current) return;
       setInterim('');
       if ((e as ApiError).status === 503) {
-        // ERSS cannot hear right now: this phone's own recogniser takes over for the call.
-        switchEars(RecognitionCtor ? 'browser' : 'none');
+        // ERSS could not hear that line: asked again once; twice in a row, this phone's own
+        // recogniser takes over for the call.
+        sttFailsRef.current += 1;
+        add('system', t('aicall.notHeard'));
+        if (sttFailsRef.current >= 2) switchEars(RecognitionCtor ? 'browser' : 'none');
         stopCapture();
         afterReply();
         return;
       }
       lineFailed(e);
+    } finally {
+      turnBusyRef.current = false;
     }
   }, [afterReply, answer, lineFailed, stopCapture]);
   useEffect(() => { hearRef.current = (audio) => { void hear(audio); }; }, [hear]);
@@ -481,11 +530,14 @@ export function AiCall({ position, placeName, onClose }: {
     if (!position) return undefined;   // the screen opened already saying so
     // Ask for the microphone while the ring is going, so the line can listen as the AI stops.
     // If the AI is already talking by the time it is granted, let go of it again.
-    if (CAN_RECORD) void openMic().then(() => { if (voiceBusyRef.current) releaseMic(); }).catch(() => { /* asked again, or typed, when it listens */ });
+    if (CAN_RECORD) void openMic().then(() => { if (endedRef.current) closeMic(); else if (voiceBusyRef.current) releaseMic(); }).catch(() => { /* asked again, or typed, when it listens */ });
     api.sos.call.start({ lng: position.lng, lat: position.lat, accuracy: position.accuracy, placeName: placeName ?? undefined, lang: langRef.current })
       .then((out) => {
         if (cancelled) return;
         callId.current = out.call.id;
+        // Hung up while it was ringing: the call ERSS just opened is closed too, not left
+        // live on the dashboard until the idle sweep.
+        if (endedRef.current) { void api.sos.call.end(out.call.id).then(setCall).catch(() => {}); return; }
         voiceRef.current = out.voice ?? null;
         if (out.voice?.stt && CAN_RECORD) { switchEars('server'); setHandsFree(true); }
         setCall(out.call);
@@ -511,6 +563,8 @@ export function AiCall({ position, placeName, onClose }: {
   }, [stopRecognition, closeMic]);
 
   const silence = () => {
+    speakGenRef.current += 1;   // the cut-off line's ending must not start another listen
+    voiceBusyRef.current = false;
     audioRef.current?.pause();
     if (CAN_SPEAK) window.speechSynthesis.cancel();
   };
@@ -624,7 +678,7 @@ export function AiCall({ position, placeName, onClose }: {
       <footer className="aicall__controls">
         {!ended ? (
           <>
-            <button type="button" className="aicall__btn" aria-pressed={!speaker} onClick={() => { setSpeaker((s) => !s); silence(); }}
+            <button type="button" className="aicall__btn" aria-pressed={!speaker} onClick={() => { setSpeaker((s) => !s); const cut = phaseRef.current === 'speaking'; silence(); if (cut) afterReply(); }}
                     aria-label={t(speaker ? 'aicall.mute' : 'aicall.unmute')}>
               {speaker ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
             </button>
