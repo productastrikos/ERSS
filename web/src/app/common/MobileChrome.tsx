@@ -14,14 +14,25 @@ import { useSocketStatus } from '../../lib/socket';
 import { availableLocales, LOCALE_LABELS, switchLocaleAndReload, t, useLocale, type Locale } from '../../lib/i18n';
 import { Segmented } from '../../shared/ui';
 
-/** The strip at the very top of every app screen: Dubai Ambulance at the start, the
- *  Government of Dubai logo at the end, on white in both themes so each keeps its approved
+/** The strip at the very top of every app screen: the Government of Dubai logo at the start,
+ *  Dubai Ambulance at the end, on white in both themes so each keeps its approved
  *  colours — the console header's logo row (console/ConsoleApp.tsx, shell-header__tile). */
 export function MobileLogoBand() {
   return (
     <div className="m-logoband">
-      <img className="m-logoband__dcas" src="/brand/dubai-ambulance-logo.png" alt={t('mobile.logoDcasAlt')} />
       <img className="m-logoband__gov" src="/brand/gov-dubai-logo.svg" alt={t('mobile.logoGovAlt')} />
+      <img className="m-logoband__dcas" src="/brand/dubai-ambulance-logo.png" alt={t('mobile.logoDcasAlt')} />
+    </div>
+  );
+}
+
+/** A faint "Powered by Astrikos" mark pinned to the bottom-right corner of the screen,
+ *  whatever is on it. `raised` lifts it clear of the tab bar once someone is signed in. */
+export function MobilePoweredBy({ raised = false }: { raised?: boolean }) {
+  return (
+    <div className={`m-poweredby${raised ? ' m-poweredby--raised' : ''}`} aria-hidden>
+      <span>{t('console.poweredBy')}</span>
+      <img src="/brand/astrikos-logo.png" alt="" />
     </div>
   );
 }

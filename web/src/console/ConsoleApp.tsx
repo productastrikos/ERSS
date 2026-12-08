@@ -225,8 +225,8 @@ export function ConsoleApp() {
   if (!user) return <LoginScreen />;
   if (user.surface !== 'console') return <WrongSurface />;
 
-  // The top chrome is ONE row: the Dubai Ambulance logo in a white box at the left, the
-  // Government of Dubai logo in a white box at the right — logos only, as the client's
+  // The top chrome is ONE row: the Government of Dubai logo in a white box at the left, the
+  // Dubai Ambulance logo in a white box at the right — logos only, as the client's
   // brand guidelines ask — and the toolbar between them: the product and page title at its
   // start, every tool at its end. The sidebar stays on the right, with its own open/close
   // button at its top; the pages themselves are left-to-right.
@@ -234,7 +234,7 @@ export function ConsoleApp() {
     <div className="shell" data-nav={collapsed ? 'collapsed' : 'open'}>
       <header className="shell-header">
         <div className="shell-header__tile">
-          <AmbulanceLogo className="shell-header__dcas" />
+          <GovLogo className="shell-header__gov" />
         </div>
 
         <div className="shell-header__bar">
@@ -279,8 +279,8 @@ export function ConsoleApp() {
           </div>
         </div>
 
-        <div className="shell-header__tile shell-header__tile--gov">
-          <GovLogo className="shell-header__gov" />
+        <div className="shell-header__tile shell-header__tile--end">
+          <AmbulanceLogo className="shell-header__dcas" />
         </div>
       </header>
 
@@ -364,6 +364,7 @@ export function ConsoleApp() {
         <main className="shell-main">
           {current ? current.render() : null}
         </main>
+        <PoweredBy />
       </div>
 
       <StatusBar />
@@ -374,6 +375,18 @@ export function ConsoleApp() {
       {/* Every download in the console opens here first: preview, edit, then PDF or Excel. */}
       <ReportStudioHost />
       <Toaster />
+    </div>
+  );
+}
+
+// ── Powered-by watermark ─────────────────────────────────────────────────────
+
+/** A faint "Powered by Astrikos" mark in the bottom-right corner of the content area. */
+function PoweredBy() {
+  return (
+    <div className="shell-poweredby" aria-hidden>
+      <span>{t('console.poweredBy')}</span>
+      <img src="/brand/astrikos-logo.png" alt="" />
     </div>
   );
 }

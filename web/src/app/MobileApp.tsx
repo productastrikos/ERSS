@@ -20,7 +20,7 @@ import { CitizenSurface } from './citizen/CitizenSurface';
 import { HospitalSurface } from './partner/HospitalSurface';
 import { AgencySurface } from './partner/AgencySurface';
 import { UaePassOr, UaePassSignIn } from '../shared/uaepass/UaePassSignIn';
-import { LanguageSetting, MobileLogoBand, ThemeToggle } from './common/MobileChrome';
+import { LanguageSetting, MobileLogoBand, MobilePoweredBy, ThemeToggle } from './common/MobileChrome';
 import { ReportStudioHost } from '../shared/report/ReportStudio';
 import './mobile.scss';
 import './mobile-live.scss';
@@ -53,7 +53,7 @@ export function MobileApp() {
     );
   }
 
-  if (!user) return <MobileLogin />;
+  if (!user) return <><MobileLogin /><MobilePoweredBy /></>;
 
   return (
     <>
@@ -64,6 +64,7 @@ export function MobileApp() {
               : <ConsoleAccount />}
       <ReportStudioHost />
       <Toaster />
+      <MobilePoweredBy raised />
     </>
   );
 }

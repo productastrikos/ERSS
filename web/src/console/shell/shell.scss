@@ -38,7 +38,7 @@
 
 /* ── Header ─────────────────────────────────────────────────────────────────── */
 
-/* One row: | Dubai Ambulance | toolbar | Government of Dubai |. Each logo sits in its own
+/* One row: | Government of Dubai | toolbar | Dubai Ambulance |. Each logo sits in its own
    white box at its corner, in its approved colours, with nothing else in it; the blue
    toolbar fills the space between them. */
 .shell-header {
@@ -56,7 +56,7 @@
     padding-inline: var(--sp-24);
     background: var(--app-logo-band-bg);
   }
-  &__tile--gov { min-width: var(--app-sidebar-w); }
+  &__tile--end { min-width: var(--app-sidebar-w); }
 
   &__gov, &__dcas { display: block; width: auto; flex-shrink: 0; }
   &__gov  { height: var(--app-logo-gov-h); }
@@ -194,7 +194,7 @@
 /* ── Arabic ─────────────────────────────────────────────────────────────────── */
 
 /* Right-to-left mirrors what is READ — every page, the toolbar's text, the nav's own labels —
-   but not the frame: the Dubai Ambulance logo stays top-left, the Government of Dubai logo
+   but not the frame: the Government of Dubai logo stays top-left, the Dubai Ambulance logo
    top-right, and the sidebar stays under it on the RIGHT, as the Dubai Government layout
    puts it. So the two frame grids are held left-to-right and their contents are handed
    back to right-to-left. Drawers that open beside the sidebar (detail, detection, toasts)
@@ -229,6 +229,26 @@
   position: relative;
   /* One plain colour under the whole content area — no wash, no gradient. */
   background: var(--app-bg);
+}
+
+/* "Powered by Astrikos" — a small, faint mark in the bottom-right corner of the content
+   area (it shares the main cell, so it clears the sidebar however wide that is). Decorative:
+   no pointer events, never in the way of a page. */
+.shell-poweredby {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  display: flex; align-items: center; gap: var(--sp-6);
+  margin: 0 var(--sp-20) var(--sp-8) 0;
+  font-size: 9px; letter-spacing: 0.04em;
+  color: var(--app-text-faint);
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+
+  img { display: block; height: 26px; width: auto; }
 }
 
 /* ── Sidebar ────────────────────────────────────────────────────────────────── */
@@ -392,7 +412,7 @@
      a white row, the toolbar the full width under them. */
   .shell-header { grid-template-rows: calc(var(--app-logo-gov-h) + 2 * var(--sp-8)) var(--app-toolbar-h); }
   .shell-header__tile { grid-row: 1; padding-inline: var(--sp-12); }
-  .shell-header__tile--gov { grid-column: 3; min-width: 0; }
+  .shell-header__tile--end { grid-column: 3; min-width: 0; }
   .shell-header__bar { grid-row: 2; grid-column: 1 / -1; gap: var(--sp-10); padding-inline: var(--sp-12); }
   .shell-header__tools { gap: var(--sp-8); }
   /* A phone-width alert panel takes the screen's edge, not the tools' — anchored to the
@@ -416,9 +436,14 @@
    product name (the logos say whose console this is), then the clock, then the page title
    (the sidebar marks the current page). Below 761px the header stacks and the toolbar has
    the full width again. */
-@media (max-width: 1100px) {
+/* The Government of Dubai logo's box is the wider one and sits at the toolbar's start, so the
+   product name gives way a little earlier (1500px) to keep the page title whole. */
+@media (max-width: 1500px) {
   .shell-header__brand { display: none; }
-  .shell-header__tools { gap: var(--sp-10); }
+}
+@media (max-width: 1100px) {
+  .shell-header__brand { display: none; }
+  .shell-header__tools { gap: var(--sp-10); }
 }
 @media (min-width: 761px) and (max-width: 960px) {
   .shell-header__clock { display: none; }
@@ -427,7 +452,7 @@
   .shell-header__title { display: none; }
   .shell-header__bar { padding-inline: var(--sp-12); }
   .shell-header__tools { gap: var(--sp-6); }
-  .shell-header__tile--gov { min-width: 0; }
+  .shell-header__tile--end { min-width: 0; }
 }
 
 /* A phone-width toolbar: the page title and the clock give way to the tools. */

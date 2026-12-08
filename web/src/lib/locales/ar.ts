@@ -2412,6 +2412,7 @@ export const ar: Record<string, string> = {
   'console.mobileTitle': 'حساب الهاتف المحمول',
   'console.mobileBody': 'هذا الحساب مخصص لتطبيق الميدان. افتح {path} على هاتف محمول.',
   'console.logo.gov': 'حكومة دبي',
+  'console.poweredBy': 'مدعوم من',
   'console.logo.dcas': 'إسعاف دبي',
   'placeholder.notBuilt': 'لم يُنجز بعد',
   'placeholder.scheduled': '{title} مجدولة ضمن {phase}',

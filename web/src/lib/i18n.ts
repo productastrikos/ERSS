@@ -2595,6 +2595,7 @@ const en: Dict = {
   'console.mobileTitle': 'Mobile account',
   'console.mobileBody': 'This account is for the field application. Open {path} on a phone.',
   'console.logo.gov': 'Government of Dubai',
+  'console.poweredBy': 'Powered by',
   'console.logo.dcas': 'Dubai Ambulance',
   'placeholder.notBuilt': 'Not yet built',
   'placeholder.scheduled': '{title} is scheduled for {phase}',

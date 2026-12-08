@@ -2412,6 +2412,7 @@ export const es: Record<string, string> = {
   'console.mobileTitle': 'Cuenta móvil',
   'console.mobileBody': 'Esta cuenta es para la aplicación de campo. Abra {path} en un teléfono.',
   'console.logo.gov': 'Gobierno de Dubái',
+  'console.poweredBy': 'Desarrollado por',
   'console.logo.dcas': 'Dubai Ambulance',
   'placeholder.notBuilt': 'Aún no construido',
   'placeholder.scheduled': '{title} está programado para {phase}',

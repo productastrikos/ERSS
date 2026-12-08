@@ -135,6 +135,25 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
   &__dcas { height: var(--app-mobile-logo-dcas-h); }
 }
 
+/* ── Powered-by mark (common/MobileChrome.tsx MobilePoweredBy) ───────────────
+   Pinned to the viewport's bottom-right, above everything it overlaps, faint, and never in
+   the way of a tap. Signed in, it sits just above the tab bar. */
+.m-poweredby {
+  position: fixed;
+  right: var(--sp-12);
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex; align-items: center; gap: var(--sp-6);
+  font-size: 9px; letter-spacing: 0.04em;
+  color: var(--app-text-faint);
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+
+  img { display: block; height: 22px; width: auto; }
+  &--raised { bottom: calc(60px + var(--sp-6) + env(safe-area-inset-bottom)); }
+}
+
 /* ── Demo credentials (MobileApp.tsx DemoCredentials) ────────────────────────
    The seeded trial accounts, tappable — typing `RSP-AMB14` off a slide on a phone is the
    single most reliable way to lose a minute of a demonstration. Full-width rows, 44px+
