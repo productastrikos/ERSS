@@ -1439,6 +1439,8 @@ export interface ServerEvents {
   'hospital:prealert': Record<string, unknown>;
   /** The PoC was restarted — to every socket, console and phones alike. Drop what you hold. */
   'sim:reset': { at: string; removed: number };
+  /** Astrikos Studio produced a new result (pushed, or pulled by the bridge). Refetch /api/studio-ai. */
+  'studio:result': { type: string; key: string; computedAt: string };
   /** The caller's own SOS changed; refetch /api/sos/:ref/status. A ping, never the detail. */
   'sos:update': { ref: string; at: string };
   /** The ambulance answering the caller's SOS moved. */
@@ -2109,4 +2111,41 @@ export interface RetroForecast {
     score: { right: number; partly: number; checked: number };
     timeline: Array<{ label: string; at: string; key?: boolean }>;
   };
+}
+
+// ── Astrikos Studio results (server/services/studioBridge.js) ─────────────────
+
+export interface StudioResult<P = unknown> {
+  type: string;
+  key: string;
+  computedAt: string;
+  validUntil: string | null;
+  /** Past valid_until: the console shows it as waiting for Studio. */
+  stale: boolean;
+  source: { kind?: string; name?: string; model?: string; execution?: string; kpi?: string };
+  payload: P;
+  via: 'push' | 'pull';
+  receivedAt: string;
+}
+
+export interface StudioBridgeStatus {
+  pullConfigured: boolean;
+  pushConfigured: boolean;
+  studioUrl: string | null;
+  pullSec: number;
+  lastPullAt: string | null;
+  lastOkAt: string | null;
+  lastError: string | null;
+  steps: Record<string, { ok: boolean; at: string; results?: number; stored?: number; error?: string; ms: number }>;
+}
+
+export interface StudioForecast { unit: string; horizonDays: number; next7: number; total: number; days: Array<{ date: string; calls: number }>; actual: Array<{ date: string; calls: number }> }
+export interface StudioSurgeHour { ts: string; local: string; calls: number; p1Calls: number; typical: number | null; unusual: boolean; kind: 'surge' | 'lull' | null; score: number | null }
+export interface StudioSurge { hours: StudioSurgeHour[]; unusual: number; surges: number; lulls: number; latest: StudioSurgeHour | null }
+export interface StudioKpi { name: string; description: string | null; value: number | null; unit: string | null; state: 'running' | 'stopped'; health: string | null; cadenceSec: number | null; scope: string | null; lastRunAt: string | null }
+export interface StudioModel { execution: string; model: string; modelFile: string; task: string; algorithm: string; target: string | null; metrics: Record<string, number>; features: number | null; trainSamples: number | null; testSamples: number | null; rows: number | null }
+
+export interface StudioAiResponse {
+  bridge: StudioBridgeStatus;
+  results: Partial<Record<'kpi.value' | 'forecast' | 'anomaly' | 'model' | string, StudioResult[]>>;
 }

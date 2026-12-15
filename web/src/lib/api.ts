@@ -24,6 +24,7 @@ import type {
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
   CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
+  StudioAiResponse, StudioBridgeStatus,
 } from './types';
 import { getToken } from './authToken';
 import { t } from './i18n';
@@ -368,6 +369,10 @@ export const api = {
   // ── Intelligence — KPI library and data quality (docs/08, docs/06 §7) ────
   kpiLibrary: () => get<Array<Record<string, unknown>>>('/api/kpi/library'),
   dataQuality: () => get<Array<Record<string, unknown>>>('/api/data-quality'),
+
+  // ── Astrikos Studio — what Studio computed, as the bridge holds it ────────
+  studioAi: () => get<StudioAiResponse>('/api/studio-ai'),
+  studioAiPull: () => post<StudioBridgeStatus>('/api/studio-ai/pull'),
 
   // ── Scenarios ─────────────────────────────────────────────────────────────
   scenarios: {

@@ -979,3 +979,20 @@ CREATE TABLE IF NOT EXISTS _schema_meta (
 
 INSERT INTO _schema_meta (key, value) VALUES ('version', '1.0.0')
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+
+-- ── Astrikos Studio results (services/studioBridge.js) ───────────────────────
+-- What Studio computed (KPI values, forecasts, anomaly scores, model cards, …), pushed by
+-- Studio or pulled by the bridge. One row per result; the console reads the newest per key.
+
+CREATE TABLE IF NOT EXISTS studio_results (
+  id          bigserial PRIMARY KEY,
+  type        text NOT NULL,
+  key         text NOT NULL,
+  computed_at timestamptz NOT NULL,
+  valid_until timestamptz,
+  source      jsonb NOT NULL DEFAULT '{}',
+  payload     jsonb NOT NULL,
+  via         text NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (type, key, computed_at)
+);

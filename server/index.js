@@ -37,6 +37,7 @@ import { startEdgeWatch } from './services/edge.js';
 import { extendHistory } from './db/seed/history.js';
 import { startDemandForecastLoop } from './services/demandForecast.js';
 import { startAdvisoryLoop } from './services/advisories.js';
+import { startStudioBridge } from './services/studioBridge.js';
 
 const { warnings } = validateEnv(logger);
 const startedAt = new Date();
@@ -155,6 +156,7 @@ wireForesight();            // the alerts an incident is about to cause, said be
 startLiveSimulation();      // road watch, AI dispatch and crews — starts itself (config/poc.js)
 startPartnerSim();          // fire engines and patrols driving to the scene
 startEdgeWatch();           // edge analytics devices: marked offline when their heartbeat stops
+startStudioBridge();        // Astrikos Studio's results: received when pushed, pulled every few minutes
 
 // Seeded history ends when the seed last ran. Carry it forward so "today" is never empty —
 // in the background, so a slow catch-up never delays the API coming up.

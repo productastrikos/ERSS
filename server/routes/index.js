@@ -26,10 +26,14 @@ import eventRoutes from './events.js';
 import ingestRoutes from './ingest.js';
 import callRoutes from './calls.js';
 import demoRoutes from './demo.js';
+import studioRoutes from './studio.js';
+import studioAiRoutes from './studioAi.js';
 
 export function registerRoutes(app) {
   app.use('/api/auth/uaepass', uaepassRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/studio', studioRoutes);   // Astrikos Studio: cards and feeds (read key), results pushed back (push key)
+  app.use('/api', studioAiRoutes);        // /studio-ai — Studio's results as the console reads them
   // First of the /api routers: edge devices authenticate with an API key, not a session, so
   // nothing mounted at /api must get to them first (routes/ingest.js).
   app.use('/api', ingestRoutes);          // /ingest/* (devices), /evidence/* (signed), /edge/devices

@@ -53,7 +53,7 @@ import { CommandCentrePage } from './pages/command/CommandCentrePage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { EventsPage } from './pages/events/EventsPage';
 import {
-  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage,
+  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage, StudioPage,
 } from './pages/insights/pages';
 
 /** The one grouped nav section left; Dashboard and Command Centre are standalone (see
@@ -89,6 +89,7 @@ const ROUTES: Route[] = [
   { path: '/insights/performance', label: 'insights.tab.performance',icon: Gauge,           capabilities: ['analytics.view'], section: 'insights', key: 'p', render: () => <PerformancePage /> },
   { path: '/insights/replay',      label: 'insights.tab.replay',     icon: History,         capabilities: ['analytics.view'], section: 'insights', key: 'y', render: () => <ReplayPage /> },
   { path: '/insights/advisory',   label: 'insights.tab.advisory',   icon: TrendingUp,      capabilities: ['analytics.view', 'operations.view', 'advisories.view'], section: 'insights', key: 'a', render: () => <AdvisoryPage /> },
+  { path: '/insights/studio',     label: 'insights.tab.studio',     icon: BrainCircuit,    capabilities: ['analytics.view', 'operations.view', 'advisories.view', 'executive.view'], section: 'insights', key: 's', render: () => <StudioPage /> },
   {
     path: '/command', label: 'nav.commandCentre', icon: Command, section: null, key: 'k',
     // Any-of: whichever of Command Centre's six internal tabs a role can see, they can

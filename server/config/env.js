@@ -54,6 +54,30 @@ export const env = {
     ssl: bool('DB_SSL', false),
   },
 
+  /**
+   * Astrikos Studio (ops/studio/README.md). Studio's backend calls this API server-to-server
+   * for its dashboard cards. It cannot keep a 12-hour session alive, so it sends a fixed
+   * X-Studio-Key instead, which signs it in as STUDIO_ACTOR_REF for GET requests only.
+   * Unset = the Studio adapter is off and the key is never accepted.
+   */
+  studio: {
+    apiKey: str('STUDIO_API_KEY', ''),
+    actorRef: str('STUDIO_ACTOR_REF', 'ADM-0001'),
+    /**
+     * The Studio bridge (services/studioBridge.js): ERSS's side of the results contract.
+     * STUDIO_PUSH_KEY = the key Studio sends (X-Studio-Push-Key) when it posts a result to
+     * /api/studio/results; unset = pushes are refused. STUDIO_URL + STUDIO_BRIDGE_USER/_PASS =
+     * the Studio account the bridge signs in as to pull KPI values, model cards, the forecast
+     * and surge scores; unset = the bridge does not pull. Neither affects operations.
+     */
+    pushKey: str('STUDIO_PUSH_KEY', ''),
+    url: str('STUDIO_URL', ''),
+    bridgeUser: str('STUDIO_BRIDGE_USER', ''),
+    bridgePass: str('STUDIO_BRIDGE_PASS', ''),
+    pullSec: int('STUDIO_PULL_SEC', 300),
+    timeoutMs: int('STUDIO_TIMEOUT_MS', 15000),
+  },
+
   auth: {
     sessionSecret: str('SESSION_SECRET', ''),
     sessionHours: int('SESSION_HOURS', 12),
