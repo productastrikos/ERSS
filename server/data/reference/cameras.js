@@ -24,6 +24,8 @@
  * what the map needs to draw its view cone.
  */
 
+import { GITEX, gitexPlaceName } from './gitex.js';
+
 /** Cameras whose analytics are enabled raise detections; the rest are watch-only. */
 export const CAMERAS = [
   // ── DSO Central Roundabout — the junction the collision happens at ──────────
@@ -85,10 +87,10 @@ export const CAMERAS = [
   // where the junction has one. Each looks at the point the scenario's incident is placed.
   {
     id: 'RTA-CAM-211',
-    name: 'Al Ruwayyah St — DSO east mast',
+    name: '65 Street — DSO mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.40455, lat: 25.12875,
-    bearing: 105, fovDeg: 74, rangeM: 160,
+    lng: 55.38330, lat: 25.12048,
+    bearing: 100, fovDeg: 74, rangeM: 160,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'speed', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -96,10 +98,10 @@ export const CAMERAS = [
   },
   {
     id: 'RTA-CAM-212',
-    name: 'Al Ruwayyah St — eastbound gantry',
+    name: '65 Street — eastbound gantry',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.40690, lat: 25.12770,
-    bearing: 290, fovDeg: 70, rangeM: 150,
+    lng: 55.38530, lat: 25.12058,
+    bearing: 265, fovDeg: 70, rangeM: 150,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -108,10 +110,10 @@ export const CAMERAS = [
   // The corridor of the major-incident scenario, further along the same road.
   {
     id: 'RTA-CAM-241',
-    name: 'Al Ruwayyah St — collision mast',
+    name: '82 Street — collision mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.40640, lat: 25.12700,
-    bearing: 140, fovDeg: 74, rangeM: 160,
+    lng: 55.37870, lat: 25.11510,
+    bearing: 235, fovDeg: 74, rangeM: 160,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'speed', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -119,10 +121,10 @@ export const CAMERAS = [
   },
   {
     id: 'RTA-CAM-242',
-    name: 'Al Ruwayyah St — hard-shoulder mast',
+    name: '82 Street — hard-shoulder mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.40790, lat: 25.12545,
-    bearing: 140, fovDeg: 74, rangeM: 160,
+    lng: 55.37690, lat: 25.11410,
+    bearing: 245, fovDeg: 74, rangeM: 160,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'density', 'smoke'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -130,10 +132,10 @@ export const CAMERAS = [
   },
   {
     id: 'RTA-CAM-243',
-    name: 'Al Ruwayyah St — queue mast',
+    name: '82 Street — queue mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.40360, lat: 25.12985,
-    bearing: 135, fovDeg: 74, rangeM: 160,
+    lng: 55.38260, lat: 25.11730,
+    bearing: 240, fovDeg: 74, rangeM: 160,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'speed', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -141,10 +143,10 @@ export const CAMERAS = [
   },
   {
     id: 'RTA-CAM-221',
-    name: 'Warsan St 1 — International City mast',
+    name: '66 Street — DSO residential mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.41360, lat: 25.15140,
-    bearing: 140, fovDeg: 74, rangeM: 150,
+    lng: 55.37628, lat: 25.12036,
+    bearing: 75, fovDeg: 74, rangeM: 150,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'speed', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -152,10 +154,10 @@ export const CAMERAS = [
   },
   {
     id: 'RTA-CAM-231',
-    name: 'Algeria St — Mirdif mast',
+    name: '39 Street — DSO west mast',
     kind: 'junction', agencyCode: 'RTA',
-    lng: 55.42350, lat: 25.22490,
-    bearing: 35, fovDeg: 74, rangeM: 150,
+    lng: 55.37200, lat: 25.12128,
+    bearing: 50, fovDeg: 74, rangeM: 150,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['incident_detection', 'speed', 'density'],
     clipUrl: '/media/rw_crash_cam_a.mp4',
@@ -168,22 +170,22 @@ export const CAMERAS = [
   // Their clips are 8 s ending on a still person; the console plays them once and holds
   // the last frame (web/src/shared/ui/CctvFeed.tsx), so a motionless body stays motionless.
   {
-    id: 'CCM-L1-CAM-14',
-    name: 'City Centre Mirdif — Level 1 concourse',
+    id: 'SCM-L1-CAM-14',
+    name: 'Silicon Central — Level 1 concourse',
     kind: 'indoor', agencyCode: 'MALL',
-    lng: 55.41020, lat: 25.21830,
-    bearing: 45, fovDeg: 90, rangeM: 45,
-    signalId: null, buildingId: 'CCM', floor: null, roomId: 'CCM-L1-CONC',
+    lng: 55.37470, lat: 25.11262,
+    bearing: 300, fovDeg: 90, rangeM: 45,
+    signalId: null, buildingId: 'SCM', floor: null, roomId: 'SCM-L1-CONC',
     analytics: ['person_down', 'posture', 'occupancy'],
     clipUrl: '/media/mall_fall_cam.mp4',
     idleClipUrl: '/media/mall_fall_cam.mp4',
   },
   {
-    id: 'DTD-CAM-07',
-    name: 'Downtown Dubai — Boulevard plaza, north mast',
+    id: 'DSO-PARK-CAM-07',
+    name: 'Silicon Oasis Park — north mast',
     kind: 'park', agencyCode: 'DM',
-    lng: 55.27580, lat: 25.19930,
-    bearing: 165, fovDeg: 80, rangeM: 90,
+    lng: 55.37870, lat: 25.12672,
+    bearing: 205, fovDeg: 80, rangeM: 90,
     signalId: null, buildingId: null, floor: null, roomId: null,
     analytics: ['person_down', 'posture', 'occupancy'],
     clipUrl: '/media/park_fall_cam.mp4',
@@ -196,7 +198,7 @@ export const CAMERAS = [
     id: 'HOME-TH-0704',
     name: 'DSO Residence Block C, apt 704 — living room (thermal)',
     kind: 'thermal', agencyCode: 'HOMECARE', private: true,
-    lng: 55.38287, lat: 25.12170,
+    lng: 55.37677, lat: 25.12339,
     bearing: 200, fovDeg: 90, rangeM: 8,
     signalId: null, buildingId: 'DSO-RC', floor: 7, roomId: 'DSO-RC-704-LIV',
     analytics: ['person_down', 'posture', 'heat_signature'],
@@ -204,16 +206,41 @@ export const CAMERAS = [
     idleClipUrl: null,
   },
 
+  // ── An edge device's camera: GITEX GLOBAL 2026 (data/reference/gitex.js) ─────
+  // Not a feed ERSS pulls: the device analyses its own camera and PUSHES what it found
+  // (routes/ingest.js). There is no clip until it sends one — the evidence clip of the event
+  // it saw, trimmed and annotated on the device — so `clipUrl` is null and the console plays
+  // the uploaded clip from the detection instead. `edge.deviceId` binds the camera to the one
+  // device allowed to report from it.
+  {
+    id: GITEX.cameraId,
+    name: `${GITEX.event} — ${GITEX.hall} · stand camera (edge AI)`,
+    kind: 'indoor', agencyCode: 'EVENT',
+    lng: GITEX.pin.lng, lat: GITEX.pin.lat,
+    bearing: 270, fovDeg: 90, rangeM: 12,
+    signalId: null, buildingId: null, floor: null, roomId: null,
+    analytics: ['person_down', 'posture', 'occupancy'],
+    clipUrl: null,
+    idleClipUrl: null,
+    edge: { deviceId: GITEX.deviceId },
+    place: {
+      name: gitexPlaceName(),
+      detail: `${GITEX.venue} · ${GITEX.dates}`,
+      accessNote: GITEX.accessNote,
+      lng: GITEX.pin.lng, lat: GITEX.pin.lat,
+    },
+  },
+
 ];
 
 /** Enough of a building to draw "which floor of what" (web FloorStack). */
 export const BUILDINGS = {
-  CCM: {
-    id: 'CCM', name: 'City Centre Mirdif', floors: 3, floorLabels: ['G', 'L1', 'L2'],
+  SCM: {
+    id: 'SCM', name: 'Silicon Central', floors: 3, floorLabels: ['G', 'L1', 'L2'],
     rooms: [
-      { id: 'CCM-G-GATE', name: 'Gate 3 · ambulance bay', floor: 1 },
-      { id: 'CCM-L1-CONC', name: 'Level 1 concourse · by the AED', floor: 2 },
-      { id: 'CCM-L2-FOOD', name: 'Food court', floor: 3 },
+      { id: 'SCM-G-GATE', name: 'North entrance · ambulance bay', floor: 1 },
+      { id: 'SCM-L1-CONC', name: 'Level 1 concourse · by the AED', floor: 2 },
+      { id: 'SCM-L2-FOOD', name: 'Food court', floor: 3 },
     ],
   },
   'DSO-RC': {

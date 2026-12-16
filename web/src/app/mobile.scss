@@ -135,6 +135,25 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
   &__dcas { height: var(--app-mobile-logo-dcas-h); }
 }
 
+/* ── Powered-by mark (common/MobileChrome.tsx MobilePoweredBy) ───────────────
+   Pinned to the viewport's bottom-right, above everything it overlaps, faint, and never in
+   the way of a tap. Signed in, it sits just above the tab bar. */
+.m-poweredby {
+  position: fixed;
+  right: var(--sp-12);
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex; align-items: center; gap: var(--sp-6);
+  font-size: 9px; letter-spacing: 0.04em;
+  color: var(--app-text-faint);
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+
+  img { display: block; height: 22px; width: auto; }
+  &--raised { bottom: calc(60px + var(--sp-6) + env(safe-area-inset-bottom)); }
+}
+
 /* ── Demo credentials (MobileApp.tsx DemoCredentials) ────────────────────────
    The seeded trial accounts, tappable — typing `RSP-AMB14` off a slide on a phone is the
    single most reliable way to lose a minute of a demonstration. Full-width rows, 44px+
@@ -161,6 +180,26 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
     &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
   }
   &__foot { font-size: 10.5px; line-height: 1.45; color: var(--app-text-faint); }
+
+  /* The type → account → (ambulance) area dropdowns. */
+  &__field {
+    display: flex; flex-direction: column; gap: var(--sp-4);
+    > span { font-size: 11px; font-weight: 700; color: var(--app-text-muted); }
+    select {
+      min-height: 44px; padding: var(--sp-8) var(--sp-10);
+      border: 1px solid var(--app-border-soft); border-radius: var(--r-10);
+      background: var(--app-surface-raised); color: var(--app-text); font-size: 14px;
+      &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
+    }
+  }
+  &__hint { font-size: 10.5px; line-height: 1.4; color: var(--app-text-faint); }
+  &__picked {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: var(--sp-8) var(--sp-12); border-radius: var(--r-10);
+    background: var(--app-surface-raised);
+    b { font-size: 13px; font-weight: 700; color: var(--app-text); }
+    small { font-family: var(--font-mono); font-size: 11px; color: var(--app-text-muted); }
+  }
 }
 
 /* ── Emergency numbers — always present, never hidden behind the app ────────── */
@@ -435,7 +474,8 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
 
 /* A labelled setting row on the More tab. */
 .m-setting {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-12);
+  flex-wrap: wrap;   /* three language names do not fit beside the label on a narrow phone */
   min-height: 48px;
   &__label { font-size: 14px; font-weight: 700; color: var(--app-text); }
   .u-seg button { min-height: 36px; padding-inline: var(--sp-14); }
@@ -449,3 +489,6 @@ body.surface-mobile { background: var(--app-mobile-backdrop); }
   inset-inline: var(--sp-12);
   width: auto;
 }
+
+/* The language picker on the sign-in screen (after sign-in it is on the More tab). */
+.m-login__lang { margin-top: var(--sp-16); }

@@ -85,7 +85,25 @@ export function listEvents() {
   return EVENTS.map(summary).sort((a, b) => Date.parse(a.opensAt) - Date.parse(b.opensAt));
 }
 
+/** The event's live summary (status, days away, approval): ERSS's own state, never Studio's. */
+export function summaryFor(ref) {
+  const event = eventByRef(ref);
+  return event ? summary(event) : null;
+}
+
+/** What Astrikos Studio's ERSS · Events flow needs that lives in code, not the database. */
+export function eventInputs(ref) {
+  const event = eventByRef(ref);
+  return event ? { event, hospitals: hospitals() } : null;
+}
+
 export async function planFor(ref) {
+  const plan = await planCore(ref);
+  return plan && { ...plan, value: { ...plan.value, summary: summary(eventByRef(ref)) } };
+}
+
+/** The plan without the live summary: what the ERSS · Events flow computes in Studio. */
+export async function planCore(ref) {
   const event = eventByRef(ref);
   if (!event) return null;
   const hit = cache.get(ref);
@@ -103,7 +121,7 @@ export async function planFor(ref) {
     };
     cache.set(ref, { at: Date.now(), plan });
   }
-  return { ...plan, value: { ...plan.value, summary: summary(event) } };
+  return plan;
 }
 
 export function approve(ref, actor) {

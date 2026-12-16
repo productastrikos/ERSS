@@ -11,7 +11,7 @@ const LIST_SELECT = `
          a.sla_due_at AS "slaDueAt", a.baseline_value AS "baselineValue",
          a.target_value AS "targetValue", a.measured_value AS "measuredValue",
          a.closed_at AS "closedAt", a.dismiss_reason AS "dismissReason",
-         a.detector, a.created_at AS "createdAt"
+         a.detector, a.engine_version AS "engineVersion", a.created_at AS "createdAt"
     FROM advisories a
     LEFT JOIN agencies ag ON ag.id = a.assigned_agency_id
     LEFT JOIN users u     ON u.id = a.owner_user_id
@@ -76,10 +76,11 @@ export async function upsertAdvisory(client, candidate, { ref, engineVersion = '
     [candidate.dedupeKey],
   );
   if (existing.rows[0]) {
+    // engine_version follows whoever last computed it: Astrikos Studio ('studio-…') or ERSS.
     await client.query(
-      `UPDATE advisories SET title = $2, body = $3, evidence = $4, measured_value = $5
+      `UPDATE advisories SET title = $2, body = $3, evidence = $4, measured_value = $5, engine_version = $6
          WHERE id = $1`,
-      [existing.rows[0].id, candidate.title, candidate.body, JSON.stringify(candidate.evidence), candidate.baselineValue ?? null],
+      [existing.rows[0].id, candidate.title, candidate.body, JSON.stringify(candidate.evidence), candidate.baselineValue ?? null, engineVersion],
     );
     return { ref: existing.rows[0].ref, created: false };
   }

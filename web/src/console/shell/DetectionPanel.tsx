@@ -27,10 +27,11 @@ import { timeSec } from '../../lib/format';
 import { openIncident } from '../../lib/router';
 import { openDetection, useOpenDetection } from '../../lib/stores/live';
 import { useNow } from '../../lib/stores/now';
-import { Button, CctvFeed, Chip, Dot, SimulatedChip } from '../../shared/ui';
+import { Button, CctvFeed, Chip, Dot, EdgeFeed, SimulatedChip } from '../../shared/ui';
 import { feedOnce } from '../../shared/ui/cctvOnce';
 import type { Detection, DetectionStage } from '../../lib/types';
 import { FloorStack } from './FloorStack';
+import { DemoBanner, StopAlertButton, StoppedNote } from './EdgeActions';
 import './detection.scss';
 
 /** The server sends severity as a code (HIGH / MEDIUM / LOW); show it in the room's language. */
@@ -56,6 +57,7 @@ function Panel({ detection: d }: { detection: Detection }) {
   const stage = d.stage;
   const severity = d.verdict?.severity ?? 'HIGH';
   const tone = severity === 'HIGH' ? 'danger' : severity === 'MEDIUM' ? 'warning' : 'neutral';
+  const stopped = d.stopped ?? d.edge?.stopped ?? null;
 
   return (
     <aside className="detection" role="dialog" aria-label={t('detection.title')}>
@@ -75,7 +77,11 @@ function Panel({ detection: d }: { detection: Detection }) {
           <Chip tone={d.callsReceived === 0 ? 'accent' : 'neutral'}>
             {t('detection.callsReceived', { n: d.callsReceived })}
           </Chip>
-          <SimulatedChip />
+          {/* An edge device's detection is the real thing, not the simulation: say so. */}
+          {d.edge ? <Chip tone="success" title={t('edge.chipTitle')}>{t('edge.chip')}</Chip> : <SimulatedChip />}
+          {d.edge?.demo && <Chip tone="warning" title={t('edge.demo.banner')}>{t('edge.demo.chip')}</Chip>}
+          {d.edge?.test && <Chip tone="info">{t('edge.chipTest')}</Chip>}
+          {d.edge?.late && <Chip tone="warning" title={t('edge.chipLateTitle')}>{t('edge.chipLate')}</Chip>}
         </div>
         <div className="detection__where">
           <strong>{d.place.name}</strong>
@@ -87,11 +93,20 @@ function Panel({ detection: d }: { detection: Detection }) {
       <StageTimeline stages={stagesOf(d)} index={index} />
 
       <div className="detection__scroll">
+        {/* A fall played on a screen at the booth: said before anything else is read. */}
+        {d.edge?.demo && <DemoBanner demo={d.edge.demo} />}
+        {stopped && <StoppedNote stopped={stopped} />}
         {index >= 0 && <Evidence d={d} live={stage === 'sensor'} />}
         {/* A person down: the feed from the first second — the room watches the stillness
             being counted on the picture it is counted from. */}
         {d.hold && <CctvWall d={d} />}
-        {d.hold && reached(d, 'still') && <Stillness d={d} />}
+        {d.cancelled && !stopped && (
+          <div className="detection__alert is-cancelled">
+            <div className="detection__alert-tag"><Check aria-hidden /> {t('edge.cancelled')}</div>
+            <div className="detection__alert-meta">{d.cancelled.reason} · {timeSec(d.cancelled.at)}</div>
+          </div>
+        )}
+        {d.hold && reached(d, 'still') && !d.cancelled && <Stillness d={d} />}
         {reached(d, 'validate') && <Corroboration d={d} live={stage === 'validate'} />}
         {reached(d, 'confirm') && d.verdict && <Verdict d={d} />}
         {/* An indoor detection is a place in a building, not a dot on a map — the stack
@@ -105,6 +120,14 @@ function Panel({ detection: d }: { detection: Detection }) {
         {reached(d, 'alert') && <AlertBanner d={d} />}
         {reached(d, 'incident') && <Sop d={d} />}
       </div>
+
+      {/* An edge alert that is not a real incident: one plain button, before or after the
+          incident exists (server services/ingest.js stopAlert). */}
+      {d.edge && !d.cancelled && !stopped && (
+        <div className="detection__foot">
+          <StopAlertButton detectionId={d.id} incidentRef={d.incidentRef} block />
+        </div>
+      )}
     </aside>
   );
 }
@@ -143,9 +166,11 @@ function Evidence({ d, live }: { d: Detection; live: boolean }) {
     <Section title={t('detection.section.evidence')} live={live}>
       <dl className="detection__grid">
         {d.evidence.filter((e) => !e.stage || passed(d, e.stage)).map((e) => (
-          <div key={e.label} className={e.anomalous ? 'is-anomalous' : ''}>
+          <div key={e.label} className={[e.anomalous && 'is-anomalous', e.why && 'has-why'].filter(Boolean).join(' ')}>
             <dt>{e.label}</dt>
             <dd>{e.value}</dd>
+            {/* The threshold, and why this value matters — read by the operator and the room. */}
+            {e.why && <dd className="detection__why">{e.why}</dd>}
           </div>
         ))}
       </dl>
@@ -239,7 +264,9 @@ function CctvWall({ d }: { d: Detection }) {
       <div className="detection__cctv">
         {d.cameras.map((c) => (
           <figure key={c.id} className={c.primary ? 'is-primary' : ''}>
-            <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />
+            {d.edge && c.primary
+              ? <EdgeFeed d={d} />
+              : <CctvFeed src={c.clipUrl} label={c.name} once={feedOnce(d, c)} />}
             {!d.hold && <span className="detection__rec"><Dot tone="danger" /> {t('detection.rec')}</span>}
             <figcaption>
               {c.id}

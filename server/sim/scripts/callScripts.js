@@ -44,8 +44,9 @@ export const COLLISION_WITNESS = {
 export const COLLAPSE_BYSTANDER = {
   id: 'collapse_bystander',
   caller: { number: '+971 55 ••• 2096', language: 'English' },
-  // Algeria St, Mirdif — the site the driver-collapsed scenario was routed for (demoScenarios DEMO-3).
-  location: { lng: 55.42418, lat: 25.22569, name: 'Algeria St — Mirdif' },
+  // 39 Street, Silicon Oasis — the site the driver-collapsed scenario uses (demoScenarios DEMO-3),
+  // Medic 22's by road.
+  location: { lng: 55.37283, lat: 25.12185, name: '39 Street — Dubai Silicon Oasis' },
   turns: [
     { say: 'A man just collapsed on the pavement by the bus stop! He is lying there — I do not know what to do!', gives: { what: 'collapse', patients: 1 } },
     { ask: 'Stay calm, I am here to help. Is he awake — does he answer if you shout to him or squeeze his shoulders?', say: 'No… nothing. He is not answering me at all.', gives: { unresponsive: true } },
@@ -57,7 +58,7 @@ export const COLLAPSE_BYSTANDER = {
 };
 
 /**
- * A passer-by finds the jogger the park camera has already raised (demoScenarios DEMO-8).
+ * A passer-by finds the man the park camera has already raised (demoScenarios DEMO-8).
  * The AI links the call to the open incident; the caller's answers ("not breathing
  * normally") are put to the same triage and checked against the priority already set.
  * @type {CallScript}
@@ -66,11 +67,11 @@ export const PLAZA_COLLAPSE_WITNESS = {
   id: 'plaza_collapse_witness',
   caller: { number: '+971 52 ••• 6613', language: 'English', offsetM: 30, bearingDeg: 150 },
   turns: [
-    { say: "A man just collapsed on the plaza by the Burj Khalifa — he held his chest and went down! People are standing around him, he isn't moving!", gives: { what: 'collapse', patients: 1 } },
+    { say: "A man just collapsed in Silicon Oasis Park, by the playground — he held his chest and went down! People are standing around him, he isn't moving!", gives: { what: 'collapse', patients: 1 } },
     { ask: 'Is he awake — does he answer if you shout to him or tap his shoulders?', say: "No… I'm tapping him, nothing. His eyes are half open.", gives: { unresponsive: true } },
     { ask: 'Is he breathing normally? Look at his chest for ten seconds.', say: "His chest is moving a little… but it's not normal, it's like gasping.", gives: { notBreathing: true } },
   ],
-  closing: "Okay. A security guard is bringing a defibrillator and asking people to step back. I'm staying with him.",
+  closing: "Okay. The park security guard is bringing a defibrillator and asking people to step back. I'm staying with him.",
 };
 
 export const CALL_SCRIPTS = { collision_witness: COLLISION_WITNESS, collapse_bystander: COLLAPSE_BYSTANDER, plaza_collapse_witness: PLAZA_COLLAPSE_WITNESS };

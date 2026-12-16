@@ -24,13 +24,18 @@ const BACKEND_PORT = 4327;
 module.exports = {
   apps: [
     {
-      // `serve` (npm i -g serve) with -s: every unknown path returns index.html, which is
-      // what makes /dashboard and /app survive a refresh — the SPA owns its routing
-      // (web/src/lib/router.ts) and nginx must not answer 404 for a client-side path.
+      // ops/serve-web.mjs, not pm2's built-in `serve`: pm2's server ignores byte ranges, so
+      // Safari would not play the camera videos at all and Chrome could not seek them (feeds
+      // froze on their first frame). Ours serves ranges, returns index.html for every unknown
+      // route (so /dashboard and /app survive a refresh; the SPA owns its routing,
+      // web/src/lib/router.ts) and a real 404 for a missing file. No dependencies.
       name: `erss_${FRONTEND_PORT}`,
-      script: 'serve',
-      args: `./dist -s -p ${FRONTEND_PORT}`,
-      cwd: join(ROOT, 'web'),
+      script: join(ROOT, 'ops', 'serve-web.mjs'),
+      env: {
+        WEB_ROOT: join(ROOT, 'web', 'dist'),
+        PORT: String(FRONTEND_PORT),
+      },
+      cwd: ROOT,
       autorestart: true,
       max_restarts: 10,
     },

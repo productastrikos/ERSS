@@ -40,6 +40,13 @@ export function errorHandler(logger) {
       return res.status(err.status).json(err.toJSON());
     }
 
+    // The body parsers' own refusals (too large, malformed JSON, wrong charset) are the
+    // caller's mistake: their 4xx, not a 500.
+    if (err.type && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+      logger.warn({ type: err.type, path: req.path }, err.message);
+      return res.status(err.status).json({ error: { code: err.type === 'entity.too.large' ? 'too_large' : 'bad_request', message: err.message } });
+    }
+
     // Database-level failures: connection, authentication and missing-object errors are
     // all "the database is not usable", not "the application has a bug". They must be
     // 503 with the target named, so a misconfiguration is self-diagnosing — the DSO

@@ -61,31 +61,30 @@ function OnceFeed({ src, label, className, once, onFail }: {
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [held, setHeld] = useState(false);
+  /** Where the clip is, in seconds: the pre-alarm tag follows the picture, not a clock. */
+  const [pos, setPos] = useState(0);
   const now = useNow();
-  const elapsedSec = (now - Date.parse(once.startedAt)) / 1000;
 
-  // In step with the detection: a feed opened late (a second panel, a remount) starts where
-  // the first one is, and one opened after the clip has run out opens on the held frame.
+  // In step with the detection while its clip is still running: a second panel opened a few
+  // seconds later joins where the first one is. Opened after the clip's window — the operator
+  // clicked in later, or this computer's clock and the server's disagree — the clip plays
+  // once from the start and then holds, so the fall is always seen, never only its last frame.
   useEffect(() => {
     const v = video.current;
     if (!v) return undefined;
+    setHeld(false);
     const sync = () => {
       const at = (Date.now() - Date.parse(once.startedAt)) / 1000;
-      if (Number.isFinite(v.duration) && at >= v.duration - 0.1) {
-        v.currentTime = Math.max(0, v.duration - 0.05);
-        v.pause();
-        setHeld(true);
-      } else {
-        if (at > 0.5) v.currentTime = at;
-        void v.play().catch(() => { /* autoplay refused: the first frame still shows */ });
-      }
+      const inWindow = Number.isFinite(at) && at > 0.5 && Number.isFinite(v.duration) && at < v.duration - 1;
+      v.currentTime = inWindow ? at : 0;
+      void v.play().catch(() => { /* autoplay refused: the first frame still shows */ });
     };
     if (v.readyState >= 1) sync();
     else v.addEventListener('loadedmetadata', sync, { once: true });
     return () => v.removeEventListener('loadedmetadata', sync);
   }, [src, once.startedAt]);
 
-  const preAlarm = !held && elapsedSec < once.bufferSec;
+  const preAlarm = !held && pos < once.bufferSec;
 
   return (
     <div className={`cctv-feed cctv-once${held ? ' is-held' : ''}${once.thermal ? ' is-thermal' : ''} ${className}`}>
@@ -94,6 +93,7 @@ function OnceFeed({ src, label, className, once, onFail }: {
         src={src}
         muted playsInline preload="auto"
         aria-label={label}
+        onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onEnded={() => setHeld(true)}
         onError={onFail}
       />

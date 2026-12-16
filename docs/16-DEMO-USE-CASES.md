@@ -80,10 +80,10 @@ notice. No one calls.
 
 ## 3 · Home thermal camera — resident collapses (DSO apartment)
 
-**Story.** A 74-year-old woman who lives alone is enrolled in a senior home-care programme;
-a thermal sensor in her living room watches for falls. She walks from the kitchen, stops,
-clutches her chest and sinks to the floor. The thermal image shows her body heat, and as she
-lies there the floor under her warms into a heat print while her hands and feet fade slightly
+**Story.** A 74-year-old man who lives alone is enrolled in a senior home-care programme;
+a thermal sensor in his living room watches for falls. He walks from the kitchen, stops,
+clutches his chest and sinks to the floor. The thermal image shows his body heat, and as he
+lies there the floor under him warms into a heat print while his hands and feet fade slightly
 — the change is in the video itself.
 
 **What the dashboard shows**
@@ -211,13 +211,13 @@ right. A TV on the wall glows faint orange; a kettle in the kitchen doorway is a
 bright spot. Slight sensor noise, soft edges typical of a thermal sensor, 16:9, realistic
 thermal surveillance look. The camera never moves, no zoom, no cuts.
 
-0–2 s: an elderly woman, seen only as a glowing yellow-white human heat silhouette with no
+0–2 s: an elderly man, seen only as a glowing yellow-white human heat silhouette with no
 facial detail, walks slowly from the kitchen doorway toward the sofa.
-2–4 s: she stops, raises one hand to her chest, sways and bends forward.
-4–5.5 s: she sinks to her knees and slumps onto her side on the rug in front of the sofa.
-5.5–8 s: she lies completely motionless. While she lies there the floor under her body
-slowly warms into a soft orange halo spreading outward around her silhouette, and her hands
-and feet gradually fade from yellow to darker orange as they cool. Her torso stays bright.
+2–4 s: he stops, raises one hand to his chest, sways and bends forward.
+4–5.5 s: he sinks to his knees and slumps onto his side on the rug in front of the sofa.
+5.5–8 s: he lies completely motionless. While he lies there the floor under his body
+slowly warms into a soft orange halo spreading outward around his silhouette, and his hands
+and feet gradually fade from yellow to darker orange as they cool. His torso stays bright.
 No movement of the body at all.
 
 No text, no numbers, no temperature scale, no timestamp, no watermark, no audio.

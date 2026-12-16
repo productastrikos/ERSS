@@ -13,7 +13,9 @@
                     mistake available during a redeploy, so the file cannot be in
                     the bundle at all.
     web/dist/       rebuilt on the server by `npm run build` (step 3 of REDEPLOY.md)
-    _archive/, docs/, *.docx, logs, ops/release/
+    _archive/, docs/, *.docx, *.pptx, logs, ops/release/
+    server/env_bck_*/  local copies of server/.env (real secrets)
+    var/            evidence clips and snapshots uploaded by edge devices in development
 
   web/.env.production IS included - it holds no secret and is what bakes the backend
   subdomain into the bundle at build time.
@@ -77,6 +79,9 @@ try {
     '--exclude=./_archive'
     '--exclude=./docs'
     '--exclude=*.docx'
+    '--exclude=*.pptx'
+    '--exclude=./server/env_bck_*'
+    '--exclude=./var'
     '--exclude=*.log'
     '--exclude=.vite'
     '--exclude=.DS_Store'

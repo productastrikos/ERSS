@@ -79,7 +79,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   p1: 'alerts.cat.p1', waiting: 'alerts.cat.waiting', offer: 'alerts.cat.offer',
   breach: 'alerts.cat.breach', arrival: 'alerts.cat.arrival', coverage: 'alerts.cat.coverage', hospital: 'alerts.cat.hospital',
   redispatch: 'alerts.cat.redispatch',
-  duplicate: 'alerts.cat.duplicate', call: 'alerts.cat.call', forecast: 'alerts.cat.forecast',
+  duplicate: 'alerts.cat.duplicate', call: 'alerts.cat.call', forecast: 'alerts.cat.forecast', sos: 'alerts.cat.sos',
 };
 const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall, open_advisory: TrendingUp } as const;
 

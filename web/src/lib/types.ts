@@ -510,9 +510,41 @@ export type HospitalRanking = EngineResult<{
   requirement: { capability: string; why: string } | null;
 }>;
 
+/** Who computed a figure (server/services/analyticsSource.js). */
+export interface Provenance {
+  source: 'studio' | 'erss';
+  /** Studio: the flow or model that computed it. */
+  name?: string;
+  computedAt?: string | null;
+  via?: string;
+  /** ERSS: why not Studio — no-studio-result | studio-stale | studio-other-period | local-mode | scoped-view */
+  reason?: string | null;
+  /** ERSS: when Studio's last result was computed, if there was one. */
+  studioAt?: string | null;
+  /** The Studio flow that computes it (flows/erss/…) and its page in Studio, when known. */
+  flow?: string;
+  link?: string | null;
+  /** Studio: how long the flow took to compute it. */
+  ms?: number | null;
+}
+
+export interface AnalyticsSourceFeature {
+  label: string; studio: string; mode: 'auto' | 'studio' | 'local'; freshSec: number;
+  source: 'studio' | 'erss' | null; reason: string | null; since: string | null; servedAt: string | null; lastStudioAt: string | null;
+  shadow: { at: string; agree?: boolean; error?: string; pending?: boolean; diffs?: Record<string, { studio: number | null; erss: number | null; diff: number | null; ok: boolean }> } | null;
+}
+export interface AnalyticsSources {
+  overall: 'studio' | 'erss' | 'mixed' | 'unknown';
+  onStudio: number;
+  fellBack: number;
+  features: Record<string, AnalyticsSourceFeature>;
+}
+
 export interface KpiToday {
   window: { from: string; to: string };
   source: string;
+  /** Astrikos Studio's figures, or ERSS's own (with why). */
+  provenance?: Provenance;
   calls: number;
   responded: number;
   responseP50Sec: number | null;
@@ -610,7 +642,7 @@ export type OpeningState = 'idle' | 'running' | 'done' | 'failed';
 
 // ── Camera detection ─────────────────────────────────────────────────────────
 
-export type DetectionType = 'rta_junction' | 'vehicle_fire' | 'person_down_mall' | 'person_down_home' | 'person_down_public';
+export type DetectionType = 'rta_junction' | 'vehicle_fire' | 'person_down_mall' | 'person_down_home' | 'person_down_public' | 'person_down_event';
 /** `still` only for a person down: they must stay down and not move before anything is raised. */
 export type DetectionStage = 'sensor' | 'still' | 'validate' | 'confirm' | 'alert' | 'incident';
 
@@ -634,6 +666,8 @@ export interface Camera {
   analytics: string[];
   clipUrl: string;
   idleClipUrl: string;
+  /** A camera whose own AI pushes to ERSS: it has no clip, it has a device with a live preview. */
+  edgeDeviceId?: string | null;
 }
 
 export interface SopStep {
@@ -665,7 +699,7 @@ export interface Detection {
   /** When the current stage began. */
   stageAt?: string | null;
   /** A person down: how long they must stay still; the clip's length and when in it they reach the floor. */
-  hold?: { stillSec: number; clipSec: number; downAtSec: number } | null;
+  hold?: { stillSec: number; clipSec?: number; downAtSec?: number; external?: boolean } | null;
   detectedAt: string;
   cameras: Array<{
     id: string; name: string; kind: CameraKind; private?: boolean;
@@ -687,8 +721,9 @@ export interface Detection {
       roomId: string;
     };
   };
-  /** `stage`: a row that is only known once that stage has passed (e.g. "no movement 10 s"). */
-  evidence: Array<{ label: string; value: string; anomalous: boolean; stage?: DetectionStage }>;
+  /** `stage`: a row that is only known once that stage has passed (e.g. "no movement 10 s").
+   *  `why`: the threshold and why the value matters, shown under it (edge AI, contract v0.4). */
+  evidence: Array<{ label: string; value: string; anomalous: boolean; stage?: DetectionStage; why?: string }>;
   corroboration: Array<{ source: string; result: string }>;
   verdict: {
     label: string; severity: 'LOW' | 'MEDIUM' | 'HIGH'; confidence: number;
@@ -700,6 +735,120 @@ export interface Detection {
   incidentRef: string | null;
   alertId: string | null;
   error: string | null;
+  /** Pushed by an edge device's own AI (server routes/ingest.js), not scripted. */
+  edge?: EdgeDetection | null;
+  /** Ended without an incident: the person got up, or the device withdrew it. */
+  cancelled?: { at: string; reason: string } | null;
+  /** "Stop alert — not a real incident" (an operator, or the device withdrawing it). */
+  stopped?: EdgeStop | null;
+}
+
+/** How the body moved as the person went down, and the thresholds the device used (v0.4). */
+export interface EdgeKinematics {
+  torsoAngleBeforeDeg?: number | null;
+  torsoAngleAfterDeg?: number | null;
+  peakDescentHps?: number | null;
+  peakAngularDps?: number | null;
+  descentMs?: number | null;
+  thresholds?: {
+    fallDescentHps?: number | null; slowDescentHps?: number | null;
+    flatAngleDeg?: number | null; standingAngleDeg?: number | null; angularDps?: number | null;
+  } | null;
+}
+
+/** DEMO MODE: the fall was played on a screen in front of the camera. */
+export interface EdgeDemo {
+  source: 'manual' | 'screen_detected';
+  confidence: number | null;
+  note: string | null;
+}
+
+export type EdgeStopReason = 'person_fine' | 'not_a_fall' | 'demo_or_test' | 'duplicate' | 'device_withdrawn';
+
+export interface EdgeStop {
+  at: string;
+  reason: EdgeStopReason;
+  reasonText: string;
+  by: { name: string; role: string; ref: string; edge: boolean };
+  note: string | null;
+  incidentRef: string | null;
+}
+
+/** GET /api/edge/model — what the operators' decisions say about the device's alerts. */
+export interface EdgeModelFeedback {
+  since: string | null;
+  raised: number;
+  confirmed: number;
+  stopped: number;
+  rehearsals: number;
+  feedback: { real: number; notReal: number };
+  beforeIncident: { since: string; stopped: number; gotUp: number; withdrawn: number };
+}
+
+/** What an edge device reported about a detection it raised (contract v0.2). */
+export interface EdgeDetection {
+  deviceId: string;
+  eventId: string;
+  cameraId: string;
+  model: { name?: string; version?: string } | null;
+  people: { inView: number | null; down: number; within2m: number | null };
+  persons: Array<{ trackId?: number | string; state?: string; stillSec?: number; bbox?: [number, number, number, number] }>;
+  frame: { w: number; h: number } | null;
+  stillSec: number;
+  thresholdSec: number;
+  fallAt: string;
+  /** Signed, relative to the API — pass through apiUrl(). */
+  snapshotUrl: string | null;
+  clip: {
+    status: 'pending' | 'received' | 'none';
+    /** `quick`: the small clip a device on a slow link sends first; `full` replaces it. */
+    quality?: 'quick' | 'full';
+    url: string | null;
+    startAt: string | null;
+    endAt: string | null;
+    bytes: number | null;
+    receivedAt?: string;
+  };
+  recoveredAt: string | null;
+  notes: Array<{ at: string; type: string; text: string }>;
+  /** Sent from the device's "Send test alert" — a rehearsal. */
+  test?: boolean;
+  /** Waited on the device while it was offline — no automatic dispatch. */
+  late?: { queuedSec: number | null } | null;
+  kinematics?: EdgeKinematics | null;
+  /** DEMO MODE: played on a screen in front of the camera — run in full, labelled everywhere. */
+  demo?: EdgeDemo | null;
+  privacy?: { faceBlur?: boolean } | null;
+  stopped?: EdgeStop | null;
+}
+
+/** An edge analytics device's live state (`edge:status`, GET /api/edge/devices). */
+export interface EdgeDevice {
+  deviceId: string;
+  online: boolean;
+  lastSeenAt: string | null;
+  uptimeSec: number | null;
+  model: { name?: string; version?: string; runtime?: string } | null;
+  /** The device's own view of its uplink and its send queue. */
+  link: { uplinkKBps?: number | null; rttMs?: number | null; queued?: number; oldestQueuedSec?: number | null; failed?: number } | null;
+  cameras: Array<{
+    cameraId: string;
+    name: string;
+    place: { name: string; detail?: string; lng: number; lat: number };
+    status: 'ok' | 'no_signal' | 'degraded' | 'offline';
+    fps: number | null;
+    frame: { w: number; h: number } | null;
+    peopleInView: number | null;
+    peopleDown: number | null;
+    persons: Array<{ trackId?: number | string; state?: string; down?: boolean; stillSec?: number }>;
+    activeEventId: string | null;
+    /** v0.4: what the device runs with right now. */
+    kinematics?: EdgeKinematics | null;
+    demo?: { on: boolean; source?: 'manual' | 'screen_detected'; confidence?: number | null; note?: string } | null;
+    privacy?: { faceBlur?: boolean } | null;
+    calibration?: { cameraHeightM?: number | null; stillThresholdSec?: number | null; stillnessPx?: number | null; tiltDeg?: number | null } | null;
+  }>;
+  preview: { cameraId: string; capturedAt: string; dataUrl: string } | null;
 }
 
 export interface LiveAssignment {
@@ -751,6 +900,7 @@ export interface LiveAssignments {
 export interface LiveSummary {
   at: string;
   kpi: KpiToday;
+  trendProvenance?: Provenance;
   targets: Record<Priority, number>;
   fleet: {
     available: number; standby: number; relocating: number; assigned: number; responding: number;
@@ -863,6 +1013,8 @@ export interface AlmanacCell {
   withinTargetPct: number | null;
 }
 export interface AlmanacResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { weeks: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -878,6 +1030,8 @@ export interface AlmanacResult {
 }
 
 export interface MonthlyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { months: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -897,6 +1051,8 @@ export interface MonthlyResult {
 }
 
 export interface DailyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -916,6 +1072,8 @@ export interface CallTypeRow {
   predictedCalls: number; predictedChangePct: number | null;
 }
 export interface CallTypesResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -948,6 +1106,7 @@ export interface RadialPriority {
 }
 
 export interface RadialResult {
+  provenance?: Provenance;
   at: string;
   centre: { lng: number; lat: number };
   radiusM: number;
@@ -987,6 +1146,7 @@ export interface CompareRow {
 /** One extrapolated metric for the window after this one. */
 export interface CompareNext { predicted: number; lower80: number; upper80: number; method: string }
 export interface CompareResult {
+  provenance?: Provenance;
   at: string;
   window: { days: number };
   source: string;
@@ -1008,6 +1168,7 @@ export interface CompareResult {
 }
 
 export interface CallCentreResult {
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1037,6 +1198,8 @@ export interface CallCentreResult {
 }
 
 export interface EtaAccuracyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1053,6 +1216,8 @@ export interface EtaAccuracyResult {
 }
 
 export interface PerformanceResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1308,6 +1473,8 @@ export interface ServerEvents {
   'alert:new': AlertItem;
   'sim:state': SimState;
   'detection:stage': Detection;
+  /** An edge analytics device's live state, about once a second while it is online. */
+  'edge:status': EdgeDevice;
   /** A 999 call the AI call-taker is on, each time a line is said. */
   'call:update': CallRecord;
   'decision:update': DecisionPreview;
@@ -1320,6 +1487,10 @@ export interface ServerEvents {
   'hospital:prealert': Record<string, unknown>;
   /** The PoC was restarted — to every socket, console and phones alike. Drop what you hold. */
   'sim:reset': { at: string; removed: number };
+  /** Astrikos Studio produced a new result (pushed, or pulled by the bridge). Refetch /api/studio-ai. */
+  'studio:result': { type: string; key: string; computedAt: string };
+  /** An analytic value switched between Astrikos Studio and ERSS's own calculation. */
+  'analytics:source': { feature: string; source: 'studio' | 'erss'; reason: string | null; at: string };
   /** The caller's own SOS changed; refetch /api/sos/:ref/status. A ping, never the detail. */
   'sos:update': { ref: string; at: string };
   /** The ambulance answering the caller's SOS moved. */
@@ -1862,7 +2033,21 @@ export interface CallRecord {
   transcript: CallLine[];
   facts: Array<{ label: string; value: string; tone?: 'good' | 'warn' | 'bad' }> | null;
   handling: Array<{ ok: boolean; text: string }>;
-  simulated: true;
+  /** False for a LIVE 998 call: a real person on a phone (server services/liveCall.js). */
+  simulated: boolean;
+  live?: boolean;
+  /** What a live caller is saying right now, before they finish the sentence. */
+  partial?: string | null;
+  /** The voice agent behind a live call — never the key. */
+  agent?: { provider: string; ready: boolean; model: string; grokTurns: number; rulesTurns: number; lastError?: string | null } | null;
+}
+
+/** What the live 998 line can do on the server: hear the caller (Whisper), speak (a voice). */
+export interface CallVoice {
+  stt: boolean;
+  sttModel: string | null;
+  tts: boolean;
+  ttsNote: string | null;
 }
 
 export interface ForecastItem {
@@ -1884,8 +2069,29 @@ export interface ForecastItem {
 export interface Forecast {
   method: string;
   caveats: string[];
-  value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[] };
+  value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[]; ml?: MlPrediction };
 }
+
+/**
+ * Astrikos Studio's ML prediction for one incident (server/services/studioPredict.js): its
+ * response time and whether it meets its target, from what was known once the ambulance was
+ * chosen. `provenance.source` is 'none' when there is nothing (yet): not dispatched, or Studio
+ * could not answer — ERSS has no ML model of its own to fall back on.
+ */
+export interface MlPrediction {
+  responseSec?: number | null;
+  withinTargetPct?: number | null;
+  targetSec?: number | null;
+  algorithm?: string;
+  execution?: string;
+  inputs?: { priority: string; kind: string; zoneClass: string | null; unitKind: string; hour: number; weekday: number; routeEtaSec: number };
+  /** Once the ambulance has arrived: what happened, to hold the prediction to account. */
+  actual?: { responseSec: number; withinTarget: boolean | null } | null;
+  provenance: { source: 'studio' | 'none'; reason?: string; name?: string; computedAt?: string; ms?: number | null; model?: string };
+  /** The models' last check against completed responses; a model that failed it is held back (its figure is null). */
+  check?: MlCheck | null;
+}
+export type MlCheck = { at: string; responses: number; responseMaeSec: number | null; baselineMaeSec: number; responsePasses: boolean; withinTargetRightPct: number | null; baseRatePct: number; targetPasses: boolean };
 
 // ── Events — planned mass gatherings and the AI's medical-cover plan ─────────
 
@@ -1927,6 +2133,7 @@ export interface EventMove { at: string | null; phase: EventPhaseKey; from: (At 
 export interface EventFinding { key: string; tone: 'bad' | 'warn' | 'good' | 'info'; at: string | null; title: string; detail: string; suggest: string | null }
 export interface EventPlan {
   method: string; caveats: string[]; computedAt: string;
+  provenance?: Provenance;
   value: {
     summary: EventSummary;
     reachM: number;
@@ -1969,11 +2176,90 @@ export interface PastAdvisory {
 }
 export interface RetroForecast {
   method: string; caveats: string[];
+  provenance?: Provenance;
   value: {
+    ml?: MlPrediction;
     incidentRef: string; at: string; headline: string; retro: true;
     incident: { ref: string; kind: string; priority: Priority; complaint: string | null; source: string; zoneName: string | null; reportedAt: string };
     items: Array<ForecastItem & { outcome: { verdict: 'right' | 'partly' | 'wrong' | 'unknown'; text: string } }>;
     score: { right: number; partly: number; checked: number };
     timeline: Array<{ label: string; at: string; key?: boolean }>;
   };
+}
+
+// ── Astrikos Studio results (server/services/studioBridge.js) ─────────────────
+
+export interface StudioResult<P = unknown> {
+  type: string;
+  key: string;
+  computedAt: string;
+  validUntil: string | null;
+  /** Past valid_until: the console shows it as waiting for Studio. */
+  stale: boolean;
+  source: { kind?: string; name?: string; model?: string; execution?: string; kpi?: string };
+  payload: P;
+  via: 'push' | 'pull';
+  receivedAt: string;
+}
+
+/** The Data sources page (server/services/dataCatalogue.js). */
+export interface DataCatalogueApi {
+  subsystem: string; api: string; what: string;
+  kind: 'studio' | 'model' | 'live' | 'erss';
+  feature: string | null;
+  studio?: string | null;
+  flow?: { path: string | null; link: string | null; schedule?: string } | null;
+  mode?: string;
+  freshSec?: number | null;
+  source?: 'studio' | 'erss' | null;
+  reason?: string | null;
+  since?: string | null;
+  servedAt?: string | null;
+  lastStudioAt?: string | null;
+  queue?: { waiting: number; active: number; answers: number; msP50: number | null; lastAsked: string | null } | null;
+  model?: string | null;
+}
+export interface DataCatalogueFlow {
+  flow: string; name: string; title: string; path: string; link: string | null; feature: string; mode: string;
+  endpoints: string[]; requests: number; active: number; waiting: number; hits: number;
+  lastAsked: string | null; answers: number; lastAnswer: string | null; msP50: number | null;
+}
+export interface DataCatalogueModel {
+  key: string; execution: string; task: string; algorithm: string; file: string; trainedAt: string | null;
+  metrics: Record<string, number | string> | null; target: string | null; features: number | null; trainSamples: number | null;
+}
+export interface DataCatalogue {
+  at: string;
+  bridge: StudioBridgeStatus;
+  summary: { apis: number; studio: number; onStudioNow: number; fallback: number; notAskedYet: number; model: number; live: number; erss: number };
+  apis: DataCatalogueApi[];
+  flows: DataCatalogueFlow[];
+  ml: {
+    models: DataCatalogueModel[];
+    predictions: { predictions: number; today: number; lastAt: string | null; msP50: number | null } | null;
+    backtest: null | { error: string } | (MlCheck & { ms: number });
+  };
+}
+
+export interface StudioBridgeStatus {
+  pullConfigured: boolean;
+  pushConfigured: boolean;
+  studioUrl: string | null;
+  pullSec: number;
+  lastPullAt: string | null;
+  lastOkAt: string | null;
+  lastError: string | null;
+  steps: Record<string, { ok: boolean; at: string; results?: number; stored?: number; error?: string; ms: number }>;
+}
+
+export interface StudioForecast { unit: string; horizonDays: number; next7: number; total: number; days: Array<{ date: string; calls: number }>; actual: Array<{ date: string; calls: number }> }
+export interface StudioSurgeHour { ts: string; local: string; calls: number; p1Calls: number; typical: number | null; unusual: boolean; kind: 'surge' | 'lull' | null; score: number | null }
+export interface StudioSurge { hours: StudioSurgeHour[]; unusual: number; surges: number; lulls: number; latest: StudioSurgeHour | null }
+export interface StudioKpi { name: string; description: string | null; value: number | null; unit: string | null; state: 'running' | 'stopped'; health: string | null; cadenceSec: number | null; scope: string | null; lastRunAt: string | null }
+export interface StudioModel { execution: string; model: string; modelFile: string; task: string; algorithm: string; target: string | null; metrics: Record<string, number>; features: number | null; trainSamples: number | null; testSamples: number | null; rows: number | null }
+
+export interface StudioAiResponse {
+  bridge: StudioBridgeStatus;
+  sources?: AnalyticsSources;
+  results: Partial<Record<'kpi.value' | 'forecast' | 'anomaly' | 'model' | string, StudioResult[]>>;
 }

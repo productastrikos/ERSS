@@ -21,6 +21,8 @@ export type LngLat = [number, number];
 
 /** The columnar payload from /api/insights/geo. */
 export interface GeoSurface {
+  /** Who computed it: the Astrikos Studio flow, or ERSS and why (shared/source). */
+  provenance?: import('../../../lib/types').Provenance;
   at: string;
   window: { months: number; to: string };
   source: string;

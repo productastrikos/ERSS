@@ -19,6 +19,7 @@ import type { ForecastItem } from '../../lib/types';
 import { t } from '../../lib/i18n';
 import { useForecast } from '../../lib/stores/calls';
 import { useNow } from '../../lib/stores/now';
+import { MlPrediction } from '../../shared/source/MlPrediction';
 import './calls.scss';
 
 /** Likelihood → i18n key, resolved with t() at render time. */
@@ -65,6 +66,7 @@ export function Foresight({ incidentRef }: { incidentRef: string }) {
         <span className="fsight__head">{headline}</span>
       </h4>
       <p className="dtl-sec__lede">{t('foresight.lede')}</p>
+      <MlPrediction ml={data.value.ml} />
       <ul className="fsight__list">
         {list.map((i) => (
           <li key={i.key} className={`fsight__item${fresh[i.key] ? ' is-new' : ''}`} data-tone={i.tone} data-likelihood={i.likelihood}>

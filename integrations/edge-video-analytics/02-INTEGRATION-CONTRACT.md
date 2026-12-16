@@ -1,8 +1,10 @@
-# 02 · Integration contract — v0.1 (DRAFT)
+# 02 · Integration contract — v0.2
 
-> **Proposed, not implemented.** Nothing below exists on the ERSS server yet. Every endpoint,
-> field and limit is open for change until it is marked *Agreed* in
-> [DECISIONS.md](DECISIONS.md). Put objections in [QUESTIONS.md](QUESTIONS.md).
+> **Implemented on the ERSS side** (server `routes/ingest.js`, `services/ingest.js`,
+> `services/edge.js`, `services/evidence.js`). Sections 1–9 are the v0.1 proposal; what v0.2
+> added or changed is in **§10**, and where they differ §10 wins. v0.3 is **§11**, v0.4
+> (kinematics, demo mode, face blur, stopping an alert) is **§12**. Put objections in
+> [QUESTIONS.md](QUESTIONS.md).
 
 ## 1. Principles
 
@@ -262,3 +264,171 @@ clip server must be reachable *from* ERSS. The push design has none of those wea
 - The path stays `/api/ingest/…`; the body carries `schemaVersion`.
 - Inside `0.x`, changes are **additive** (new optional fields). Unknown fields are ignored.
 - A breaking change bumps the major version and is announced in [CHANGELOG.md](CHANGELOG.md).
+
+## 10. v0.2 — what was built (2026-12-03)
+
+Everything in §3–§9 holds, with these additions and decisions. `schemaVersion` is `"0.2"`;
+a v0.1 sender (one `person_down` message, then the clip) still works unchanged.
+
+### 10.1 Two phases on `POST /api/ingest/detections`
+
+| `phase` | Sent when | ERSS does | Answer |
+|---|---|---|---|
+| `fall` | a person is seen going down (stillness ≈ 0 s) | starts the detection: map flies to the camera, the dashboard shows the device's live preview and counts the stillness from `stillSec` | `202 {status:"holding"}` |
+| `person_down` *(default)* | the person has been down and still for `rule.stillThresholdSec` (10 s) | continues: validate → confirm → **alert** → **incident** (≈ 4 s), auto-dispatch | `202 {status:"confirmed"}` |
+
+- Same `eventId` for both. A phase already received (or an earlier one) → `200 {duplicate:true}`.
+- `person_down` without a `fall` first is accepted (it starts and confirms at once).
+- A `fall` that is never confirmed and never withdrawn is withdrawn by ERSS after **3 minutes**.
+- New optional body fields: `people.within2m`, `persons[]` (`trackId`, `bbox`, `stillSec`,
+  `state`, `torsoAngle`), `frame {w,h}`, `location {lat,lng,venue,event,hall,booth}`.
+  `location` is **informational** — the incident is placed from ERSS's camera registry
+  (`data/reference/cameras.js` → `place`), never from the device.
+
+### 10.2 Follow-up events
+
+| `type` | Before confirmation | After the incident exists |
+|---|---|---|
+| `person_recovered` | **cancels** the detection — no incident ("got up") | timeline line on the incident |
+| `withdrawn` | cancels the detection | timeline line |
+| `people_down_changed` + `peopleDown` | patients the incident will be created with | raises the incident's patient count (never lowers it) |
+| `person_moved`, `attended` | noted on the detection | timeline line |
+
+Answer: `202` with the same shape as `GET …/{eventId}`.
+
+### 10.3 Heartbeat — about once a second, with a preview
+
+`POST /api/ingest/heartbeat` every **1 s** (not 30 s): the dashboard shows the stand camera's
+live counters and, while a person is down, its live picture. Offline after **10 s** of silence.
+
+```json
+{ "schemaVersion": "0.2", "deviceId": "gitex-edge-01", "uptimeSec": 812,
+  "model": { "name": "yolo11s-pose", "version": "onnx-640", "runtime": "onnxruntime-cpu" },
+  "cameras": [{ "cameraId": "GITEX-DEC-CAM-01", "status": "ok", "fps": 14.8, "frame": { "w": 1280, "h": 720 },
+                "peopleInView": 3, "peopleDown": 1,
+                "persons": [{ "trackId": 2, "state": "CONFIRMED_FALL", "down": true, "stillSec": 6.2 }],
+                "activeEventId": "gitex-edge-01-GITEX-DEC-CAM-01-20261208T063712Z-a1b2" }],
+  "preview": { "cameraId": "GITEX-DEC-CAM-01", "mime": "image/jpeg", "capturedAt": "…", "dataBase64": "…" } }
+```
+
+`preview` is optional, ≤ 80 KB decoded (≈ 480 px wide JPEG, quality 60).
+
+### 10.4 Status answer
+
+`GET /api/ingest/detections/{eventId}` → `{ eventId, detectionId, stage, status: "holding"|"confirmed"|"cancelled", incidentRef, clip: { received }, response: { unit, state, etaSec } | null }`
+— `response` is the ambulance ERSS sent, so the device's own screen can show it.
+
+### 10.5 Clip upload as built
+
+`PUT …/{eventId}/clip`: `video/mp4`, ≤ 25 MB, must start with an MP4 `ftyp` box, SHA-256
+checked when `X-Content-SHA256` is sent. `201 {clipUrl}` · `200` identical clip again ·
+`404` event unknown (retry) · `413` too large · `415` not video/mp4 · `422` bad SHA / not MP4.
+The console receives a **signed, expiring link** to it (`/api/evidence/clips/…?exp&sig`).
+
+### 10.6 Server settings (ERSS side)
+
+| Variable | Meaning |
+|---|---|
+| `EDGE_DEVICES` | `deviceId:apiKey` pairs, comma-separated (24+ character keys in production). Empty in development → `gitex-edge-01` / `dev-edge-key` |
+| `EVIDENCE_DIR` | where clips and snapshots are kept — outside the release folder in production |
+| `EVIDENCE_LINK_HOURS` | how long a signed evidence link lives (default 24) |
+
+nginx: the clip path needs `client_max_body_size 26m` ([DEPLOY.md](../../DEPLOY.md)).
+
+## 11. v0.3 — built for a bad network (2026-12-03)
+
+The device does all the analysis and keeps working with no network at all; the network only
+carries what ERSS needs. v0.3 adds what a venue Wi-Fi or a phone hotspot needs. All additive.
+
+### 11.1 Device behaviour (the reference edge node does all of this)
+
+| Rule | Why |
+|---|---|
+| Every alert, follow-up and clip is written to disk before the first attempt and deleted only when ERSS accepts it. Network failures are retried **forever** (2, 4 … 60 s per message). | An hour without network loses nothing |
+| Two lanes on two connections: **urgent** (alerts, follow-ups) and **bulk** (clips). Order is kept inside an event; across events an alert always goes before another event's clip. | A clip crawling up a slow link never delays the next alert |
+| Keep-alive HTTPS, reconnecting before a connection the server may have closed (idle > 4 s). | A TLS handshake per message costs seconds on a slow link |
+| The uplink is measured from real uploads; snapshot, preview and clip sizes follow it. On a very slow link the `fall` alert goes without a snapshot. | The alert must arrive in a second or two |
+| Heartbeat every 1 s while somebody is down, every 5 s otherwise; the preview frame only while somebody is down, plus one small frame a minute to keep the link measured. | ≈ 2–4 MB/h idle instead of ≈ 100 MB/h |
+| 404 on a clip or follow-up is retried for 30 min, then parked. Any other 4xx is parked at once (visible and retryable on the device's screen). | Nothing silently disappears |
+
+### 11.2 New fields
+
+| Where | Field | Meaning |
+|---|---|---|
+| `POST /detections` body | `delivery.queuedSec`, `delivery.attempt` | How long this message waited on the device, on the device's own clock |
+| `POST /detections` body | `test: true` | Sent with "Send test alert" on the device — labelled TEST everywhere, run in full |
+| `PUT …/clip` header | `X-Clip-Quality: quick \| full` | On a slow link a small quick clip first; the full one replaces it (never the reverse) |
+| heartbeat body | `link {uplinkKBps, rttMs, queued, oldestQueuedSec, failed}` | Shown on the dashboard badge ("2 waiting to send") |
+
+### 11.3 What ERSS does with them
+
+- **Late report.** `delivery.queuedSec` > `EDGE_LATE_AFTER_SEC` (default 300): the detection and the incident
+  are created and labelled *Late report*, the alert is a warning not a critical, and **automatic dispatch is
+  held** — a fall seen minutes ago while offline is a dispatcher's decision, not the AI's.
+- **Test alert.** Labelled *TEST* on the alert, the detection, the incident and its complaint; dispatched
+  like a real one so the rehearsal shows the ambulance.
+- **Quick, then full clip.** The console plays the quick clip at once ("QUICK CLIP · full quality on its
+  way") and switches to the full one when it lands.
+- **ERSS restarted between the alert and the clip.** The incident's timeline keeps the device's `eventId`;
+  a clip, follow-up or status question for an event ERSS no longer has in memory is matched to its incident
+  through it, so nothing 404s for ever after a deploy.
+- Device offline after **20 s** without a heartbeat (was 10 s).
+
+## 12. v0.4 — how the body moved, demo mode, face blur, stopping an alert (2026-12-04)
+
+All additive; a v0.3 sender works unchanged. `schemaVersion` is `"0.4"`. The same three blocks may
+also be sent on each heartbeat camera entry (the device's current settings), plus `calibration`.
+
+### 12.1 New fields on `POST /api/ingest/detections` (and heartbeat `cameras[]`)
+
+```json
+"kinematics": {
+  "torsoAngleBeforeDeg": 84, "torsoAngleAfterDeg": 18,
+  "peakDescentHps": 1.4, "peakAngularDps": 210, "descentMs": 700,
+  "thresholds": { "fallDescentHps": 1.2, "slowDescentHps": 0.3, "flatAngleDeg": 55, "standingAngleDeg": 70, "angularDps": 90 }
+},
+"demo": { "on": true, "source": "screen_detected", "confidence": 0.87, "note": "booth screen" },
+"privacy": { "faceBlur": true }
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kinematics.torsoAngleBeforeDeg` / `AfterDeg` | number \| null | Torso angle **from the floor** before and after the fall (90 upright, 0 flat) |
+| `kinematics.peakDescentHps` | number \| null | Fastest vertical drop, in **body-heights per second** |
+| `kinematics.peakAngularDps` | number \| null | Fastest tipping of the torso, degrees per second |
+| `kinematics.descentMs` | number \| null | Upright to the floor, ms (supersedes `posture.descentMs`) |
+| `kinematics.thresholds.*` | number \| null | The rule's thresholds: `fallDescentHps` (fall trigger), `slowDescentHps` (sitting-down speed), `flatAngleDeg` (under it the body is horizontal), `standingAngleDeg` (upright from), `angularDps` (tipping trigger) |
+| `demo.on` | boolean | **Demo mode**: the fall is played on a screen in front of the camera |
+| `demo.source` | `manual` \| `screen_detected` | Switched on by the operator, or the device recognised a screen |
+| `demo.confidence`, `demo.note` | number 0–1, string ≤ 200 | Optional |
+| `privacy.faceBlur` | boolean | Faces are blurred on the device before any picture leaves it |
+| heartbeat only: `calibration` | object | `cameraHeightM`, `stillThresholdSec`, `stillnessPx`, `tiltDeg` — shown as "Site calibration" |
+
+Every field is optional and nullable; a missing threshold falls back to the values above.
+
+### 12.2 What ERSS does with them
+
+- **Reasoning rows.** Each measured value becomes an evidence row with the threshold and why it
+  matters, e.g. *Torso angle 84° → 18° from the floor — upright is 70–90°; under 55° the body is
+  horizontal, so the person is lying, not sitting* and *Vertical drop 1.4 body-heights/s — fall
+  trigger 1.2; sitting down is about 0.3 over 2–3 s, so this was an uncontrolled drop*; likewise
+  tipping speed and descent time. The verdict's "ruled out" answers (sat or knelt down, sudden
+  descent) are computed from the same numbers (`server/services/edgeReasoning.js`).
+- **Demo mode** runs like `test: true` (the full response, so the room sees the ambulance) and is
+  labelled everywhere a person reads it: `DEMO MODE · ` in front of the alert title, verdict and
+  complaint, a banner on the detection panel and the incident, an evidence row.
+- **Face blur** adds the evidence row *Faces blurred on the device*.
+
+### 12.3 Stopping an alert, and `withdrawn` after confirmation
+
+- The console has **Stop alert — not a real incident** (capability `incident.close`: dispatcher,
+  duty officer, admin) with a reason: *Person is fine · Not a fall · Demo or test · Duplicate*.
+  Before the incident exists the detection ends; after, the incident is closed (`false_alarm`, or
+  `duplicate`) and every ambulance still on its way is stood down; a crew already on scene is
+  cleared. Every stop writes an incident timeline row (who, role, when, reason), an alert-feed
+  entry and an audit entry.
+- **Change to §3.4 / §10.2 (supersedes D-008 for the booth):** a `withdrawn` event received
+  **after** confirmation now stands the response down the same way — the timeline says
+  *Stopped from the edge device*. A crew already taking a patient to hospital is never stopped;
+  the withdrawal is then only written on the timeline.
+- `GET …/{eventId}` → `status` may now also be `"stopped"`.

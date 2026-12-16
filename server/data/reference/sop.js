@@ -115,6 +115,35 @@ export const SOPS = {
     ],
   },
 
+  /**
+   * A visitor down at a mass event — raised by an edge device's own AI (routes/ingest.js),
+   * GITEX GLOBAL 2026 at the Dubai Exhibition Centre. The event has its own ambulance post,
+   * so the crew is minutes away; what the platform adds is that nobody had to phone.
+   */
+  person_down_event: {
+    key: 'person_down_event',
+    title: 'Person down at an exhibition — not moving after a fall',
+    leadAgency: 'DCAS',
+    supportingAgencies: ['Event security', 'Venue medical post'],
+    advisory: {
+      headline: 'Fall confirmed by the stand camera — event security to the patient, keep the aisle clear for the stretcher',
+      clearTimeEstMin: null,
+      rows: [
+        { label: 'Crew access', value: 'Exhibition Boulevard → DEC North service entrance → hall aisle to the stand' },
+        { label: 'Event cover', value: 'GITEX standby ambulance on Exhibition Boulevard — first by road' },
+        { label: 'Evidence', value: 'Trimmed clip of the fall from the stand camera, attached to the incident' },
+      ],
+    },
+    steps: [
+      { id: 'security', label: 'Alert event security control — hall, stand, camera', owner: 'Event security', auto: true, action: 'agency.notify' },
+      { id: 'medic', label: 'Venue first-aider to the patient with the AED', owner: 'Venue medical post', auto: true, action: null },
+      { id: 'aisle', label: 'Clear the aisle from the service entrance to the stand', owner: 'Event security', auto: true, action: null },
+      { id: 'cctv', label: 'Watch the evidence clip and the stand camera until help reaches them', owner: 'DCAS', auto: false, action: 'cctv.open' },
+      { id: 'dispatch', label: 'Dispatch the GITEX standby ambulance', owner: 'DCAS', auto: false, action: 'dispatch.approve' },
+      { id: 'meet', label: 'Security meets the crew at the service entrance and walks them in', owner: 'Event security', auto: false, action: null },
+    ],
+  },
+
   /** A resident fallen at home, alone — a home-care programme's sensor raised it. */
   person_down_home: {
     key: 'person_down_home',

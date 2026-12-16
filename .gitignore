@@ -6,3 +6,11 @@ node_modules/
 ENV TEMP/
 dist/
 *.log
+# Evidence uploaded by edge devices in development (server/services/evidence.js)
+var/
+# Local copies of server/.env taken before a redeploy — real secrets, never committed
+server/env_bck_*/
+# Astrikos Studio push: live Studio dump and the ids of what was created (ops/studio/README.md)
+ops/studio/snapshot/
+ops/studio/.studio-state.json
+ops/studio/data/

@@ -24,6 +24,7 @@ import { t, dateLocale } from '../../../lib/i18n';
 import { toast } from '../../../lib/stores/toast';
 import type { EventExitLoad, EventFinding, EventPhaseKey, EventPlan, EventPost, EventSummary, FruinBand } from '../../../lib/types';
 import { ErrorState, Skeleton } from '../../../shared/ui';
+import { SourceLine } from '../../../shared/source/SourceLine';
 import { MapCanvas, type MapCanvasHandle } from '../../../shared/map/MapCanvas';
 import { createMapView, setLayerData, type MapSelection } from '../../../shared/map/layerRegistry';
 import { buildingsLayer } from '../../../shared/map/layers';
@@ -274,6 +275,7 @@ export function EventsPage() {
                 </div>
               </header>
 
+              <SourceLine items={[plan?.provenance]} />
               <div className="events__kpis">
                 <div><span>{t('events.kpi.peakCrowd')}</span><strong>{k(v.peak.people)}</strong><small>{t('events.kpi.losAt', { los: v.peak.worstZone.los, zone: v.peak.worstZone.name.split(' (')[0] })}</small></div>
                 <div><span>{t('incident.patients')}</span><strong>≈{v.patients.presentations}</strong><small>{t('events.kpi.transports', { n: v.patients.transports, rate: v.patients.peakPerHour })}</small></div>

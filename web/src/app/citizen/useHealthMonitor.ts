@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DEMO_MAX_BPM, DEMO_MIN_BPM, DEMO_REST_BPM, DEMO_SPIKE_BPM,
   evaluate, hasPhoneHealth, loadRules, loadSource, saveRules, saveSource, startBluetooth, startDemo, startPhone,
   type Alarm, type Connection, type DemoConnection, type DemoScenario, type Finding, type Reading, type Rules,
   type SourceKind,
@@ -24,6 +25,9 @@ export interface HealthMonitor {
   disconnect: () => void;
   /** Only while the demo sensor is connected. */
   scenario: ((s: DemoScenario) => void) | null;
+  /** The rate the demo sensor is aimed at, and the dial that moves it (null off the demo sensor). */
+  demoBpm: number;
+  setDemoBpm: ((bpm: number) => void) | null;
   /** An alert that should start the SOS countdown, until dismissed or consumed. */
   trigger: Alarm | null;
   dismiss: (snoozeMs: number) => void;
@@ -41,6 +45,7 @@ export function useHealthMonitor(paused: boolean): HealthMonitor {
   const [now, setNow] = useState(() => Date.now());
   const [trigger, setTrigger] = useState<Alarm | null>(null);
   const [isDemo, setIsDemo] = useState(false);
+  const [demoBpm, setDemoBpmState] = useState<number>(DEMO_REST_BPM);
 
   const conn = useRef<Connection | null>(null);
   const generation = useRef(0);
@@ -81,6 +86,7 @@ export function useHealthMonitor(paused: boolean): HealthMonitor {
       if (generation.current !== gen) { c.stop(); return; }
       conn.current = c;
       setIsDemo(kind === 'demo');
+      if (kind === 'demo') setDemoBpmState(DEMO_REST_BPM);
       setDeviceName(c.name);
       setStatus('live');
     } catch (e) {
@@ -137,13 +143,23 @@ export function useHealthMonitor(paused: boolean): HealthMonitor {
     setTrigger(null);
   }, []);
 
-  const scenario = useCallback((s: DemoScenario) => (conn.current as DemoConnection | null)?.setScenario(s), []);
+  const scenario = useCallback((s: DemoScenario) => {
+    (conn.current as DemoConnection | null)?.setScenario(s);
+    setDemoBpmState(s === 'spike' ? DEMO_SPIKE_BPM : DEMO_REST_BPM);
+  }, []);
+
+  const setDemoBpm = useCallback((bpm: number) => {
+    const v = Math.min(DEMO_MAX_BPM, Math.max(DEMO_MIN_BPM, Math.round(bpm)));
+    (conn.current as DemoConnection | null)?.setBpm(v);
+    setDemoBpmState(v);
+  }, []);
 
   return {
     source, status, deviceName, error, readings,
     latest: readings[readings.length - 1] ?? null,
     finding, rules, setRules, connect, disconnect,
     scenario: isDemo ? scenario : null,
+    demoBpm, setDemoBpm: isDemo ? setDemoBpm : null,
     trigger, dismiss: release, consume: release,
   };
 }

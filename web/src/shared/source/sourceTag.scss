@@ -1,0 +1,71 @@
+// SourceTag.tsx — where a figure came from.
+.source-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--app-border);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--app-text-muted);
+  vertical-align: middle;
+  svg { width: 11px; height: 11px; flex: none; }
+
+  &.is-studio { color: var(--app-info-strong, var(--app-info)); border-color: var(--app-info-border, var(--app-border)); background: var(--app-info-bg, transparent); }
+  &.is-link { text-decoration: none; cursor: pointer; &:hover { filter: brightness(1.15); text-decoration: underline; } }
+  .source-tag__out { width: 9px; height: 9px; opacity: .7; }
+  &.is-fallback { color: var(--app-warning-strong, var(--app-warning)); border-color: var(--app-warning-border, var(--app-border)); background: var(--app-warning-bg, transparent); }
+}
+
+// SourceLine.tsx — where every figure on a page came from.
+.source-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 0 var(--sp-12, 12px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--app-text-muted);
+  svg { width: 14px; height: 14px; flex: none; }
+  &.is-studio { color: var(--app-info-strong, var(--app-info)); border-color: var(--app-info-border, var(--app-border)); background: var(--app-info-bg, transparent); }
+  &.is-fallback { color: var(--app-warning-strong, var(--app-warning)); border-color: var(--app-warning-border, var(--app-border)); background: var(--app-warning-bg, transparent); }
+  .source-line__flow { font-size: 11px; opacity: .8; }
+  .source-line__open {
+    display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto;
+    color: inherit; font-weight: 600; text-decoration: none;
+    svg { width: 12px; height: 12px; }
+    &:hover { text-decoration: underline; }
+  }
+}
+
+// MlPrediction.tsx — Studio's ML prediction for one incident.
+.ml-pred {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--app-info-border, var(--app-border));
+  background: var(--app-info-bg, transparent);
+  font-size: 12px;
+  line-height: 18px;
+  > svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--app-info-strong, var(--app-info)); }
+  > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  b { font-weight: 600; color: var(--app-info-strong, var(--app-info)); }
+  span { color: var(--app-text); }
+  .ml-pred__actual { color: var(--app-text-muted); }
+  small { color: var(--app-text-muted); font-size: 11px; }
+  &.is-none { border-color: var(--app-border); background: transparent; > svg, b { color: var(--app-text-muted); } }
+}
+
+.ml-pred__held { color: var(--app-warning-strong, var(--app-warning)); }

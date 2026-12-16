@@ -20,7 +20,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, CalendarRange, Command, Crosshair, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, TrendingUp, UserRound,
+  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, CalendarRange, Command, Crosshair, Database, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, TrendingUp, UserRound,
 } from 'lucide-react';
 
 import { useSession, usePoc, useCan, loadBootstrap, signIn, signOut, setClock } from '../lib/stores/session';
@@ -51,6 +51,8 @@ import { LiveOpsPage } from './pages/liveops/LiveOpsPage';
 import { IntelligencePage } from './pages/intelligence/IntelligencePage';
 import { CommandCentrePage } from './pages/command/CommandCentrePage';
 import { ReportsPage } from './pages/reports/ReportsPage';
+import { DataSourcesPage } from './pages/datasources/DataSourcesPage';
+import { AnalyticsStatus } from './shell/AnalyticsStatus';
 import { EventsPage } from './pages/events/EventsPage';
 import {
   OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage,
@@ -98,13 +100,15 @@ const ROUTES: Route[] = [
   },
   // Every incident, kept — preview, edit and download its report (PDF / Excel).
   { path: '/reports', label: 'nav.reports', icon: FileText, capabilities: ['operations.view', 'analytics.view', 'executive.view'], section: null, key: 'e', render: () => <ReportsPage /> },
+  // Where every API's data comes from now: Astrikos Studio, ERSS's fallback, or live operations.
+  { path: '/data-sources', label: 'nav.dataSources', icon: Database, capabilities: ['operations.view', 'analytics.view', 'executive.view', 'advisories.view'], section: null, key: 's', render: () => <DataSourcesPage /> },
   // Kept, reachable by URL, but not part of the ambulance service's everyday nav.
   { path: '/intelligence', label: 'nav.intelligence', icon: Gauge, capabilities: ['intelligence.view'], section: null, render: () => <IntelligencePage /> },
 ];
 
 /** Rendered with no group eyebrow, in this exact order, around the "Insights" group. */
 const STANDALONE_BEFORE = ['/dashboard', '/live', '/events'];
-const STANDALONE_AFTER = ['/command', '/reports'];
+const STANDALONE_AFTER = ['/command', '/reports', '/data-sources'];
 
 const SECTIONS: Array<{ key: Section; label: string }> = [
   { key: 'insights', label: 'nav.section.insights' },
@@ -225,8 +229,8 @@ export function ConsoleApp() {
   if (!user) return <LoginScreen />;
   if (user.surface !== 'console') return <WrongSurface />;
 
-  // The top chrome is ONE row: the Dubai Ambulance logo in a white box at the left, the
-  // Government of Dubai logo in a white box at the right — logos only, as the client's
+  // The top chrome is ONE row: the Government of Dubai logo in a white box at the left, the
+  // Dubai Ambulance logo in a white box at the right — logos only, as the client's
   // brand guidelines ask — and the toolbar between them: the product and page title at its
   // start, every tool at its end. The sidebar stays on the right, with its own open/close
   // button at its top; the pages themselves are left-to-right.
@@ -234,7 +238,7 @@ export function ConsoleApp() {
     <div className="shell" data-nav={collapsed ? 'collapsed' : 'open'}>
       <header className="shell-header">
         <div className="shell-header__tile">
-          <AmbulanceLogo className="shell-header__dcas" />
+          <GovLogo className="shell-header__gov" />
         </div>
 
         <div className="shell-header__bar">
@@ -279,8 +283,8 @@ export function ConsoleApp() {
           </div>
         </div>
 
-        <div className="shell-header__tile shell-header__tile--gov">
-          <GovLogo className="shell-header__gov" />
+        <div className="shell-header__tile shell-header__tile--end">
+          <AmbulanceLogo className="shell-header__dcas" />
         </div>
       </header>
 
@@ -364,6 +368,7 @@ export function ConsoleApp() {
         <main className="shell-main">
           {current ? current.render() : null}
         </main>
+        <PoweredBy />
       </div>
 
       <StatusBar />
@@ -374,6 +379,18 @@ export function ConsoleApp() {
       {/* Every download in the console opens here first: preview, edit, then PDF or Excel. */}
       <ReportStudioHost />
       <Toaster />
+    </div>
+  );
+}
+
+// ── Powered-by watermark ─────────────────────────────────────────────────────
+
+/** A faint "Powered by Astrikos" mark in the bottom-right corner of the content area. */
+function PoweredBy() {
+  return (
+    <div className="shell-poweredby" aria-hidden>
+      <span>{t('console.poweredBy')}</span>
+      <img src="/brand/astrikos-logo.png" alt="" />
     </div>
   );
 }
@@ -408,6 +425,8 @@ function StatusBar() {
         <Dot tone={live === 'live' ? 'success' : live === 'offline' ? 'danger' : 'warning'} />
         {' '}{live === 'live' ? t('live.live') : t(`live.${live}`)}
       </span>
+
+      <AnalyticsStatus />
 
       {boot?.integrations && (
         <>

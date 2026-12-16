@@ -220,6 +220,20 @@ server {
 
     client_max_body_size 12m;          # field photos from the responder app
 
+    # An edge device's evidence clip (PUT /api/ingest/detections/:eventId/clip, ≤ 25 MB —
+    # integrations/edge-video-analytics). Only this path gets the larger limit.
+    location ~ ^/api/ingest/detections/[^/]+/clip$ {
+        client_max_body_size 26m;
+        proxy_pass http://127.0.0.1:4327;
+        proxy_http_version 1.1;
+        proxy_set_header Host       $host;
+        proxy_set_header X-Real-IP  $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_read_timeout 120s;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:4327;
         proxy_http_version 1.1;

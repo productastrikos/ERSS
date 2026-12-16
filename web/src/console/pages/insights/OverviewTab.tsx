@@ -16,6 +16,8 @@ import { Card, Skeleton, ErrorState, EmptyState, Segmented, AdvisoryStrip, type 
 import { BarList, HeatGrid, LineChart, StatTile, ForecastNote, FilterNote, PredictionLegend } from '../../../shared/charts';
 import { buildTrend, shortDay, shortMonth } from '../../../shared/charts/series';
 import { FilterBar } from '../../../shared/filters/FilterBar';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
 import { toggleValue, pickCell } from '../../../shared/filters/actions';
 import {
   useFilters, filterKey, toQuery, windowDays, windowMonths, windowWeeks,
@@ -48,6 +50,7 @@ export function OverviewTab() {
   return (
     <div className={`insights__overview${stale ? ' is-stale' : ''}`}>
       <FilterBar />
+      {!loading && <SourceLine items={[monthly.data?.provenance, almanac.data?.provenance, daily.data?.provenance, types.data?.provenance]} />}
 
       {loading && <Skeleton height={420} />}
       {error && <ErrorState body={error} />}
@@ -211,13 +214,14 @@ export function OverviewTab() {
             <div className="insights__split">
               <div className="insights__main">
                 <Card title={t('insights.overview.top10')} subtitle={t('insights.overview.callMixSub', { days: ty.window.days })}
-                      actions={<PredictionLegend interval={f.predict ? f.interval : 0} />}>
+                      actions={<><PredictionLegend interval={f.predict ? f.interval : 0} /><SourceTag p={ty.provenance} compact /></>}>
                   <BarList items={bars(ty.top)} format={count} showPredicted={f.predict}
                            selected={f.kind} onSelect={(k) => toggleValue(f, 'kind', k)} />
                   <FilterNote filters={ty.filters} />
                   <ForecastNote meta={{ method: ty.forecast.method, caveats: ty.forecast.caveats }}  show={f.predict} />
                 </Card>
-                <Card title={t('insights.overview.bottom10')} subtitle={t('insights.overview.bottomSub')}>
+                <Card title={t('insights.overview.bottom10')} subtitle={t('insights.overview.bottomSub')}
+                      actions={<SourceTag p={ty.provenance} compact />}>
                   {ty.bottom.length ? (
                     <BarList items={bars(ty.bottom, 'var(--series-4)')} format={count} showPredicted={f.predict}
                              selected={f.kind} onSelect={(k) => toggleValue(f, 'kind', k)} />
@@ -226,7 +230,8 @@ export function OverviewTab() {
               </div>
 
               <div className="insights__rail">
-                <Card title={t('insights.overview.monthly')} subtitle={`${m.window.months} ${t('insights.overview.months')}`}>
+                <Card title={t('insights.overview.monthly')} subtitle={`${m.window.months} ${t('insights.overview.months')}`}
+                      actions={<SourceTag p={m.provenance} compact />}>
                   <LineChart series={monthTrend.series} xLabels={(x) => shortMonth(monthTrend.labels[x] ?? '')}
                              forecastFromX={f.predict ? monthTrend.forecastFromX : null} />
                   <ForecastNote meta={m.forecastMeta} horizon={m.forecast.length} unit={t('insights.overview.months')}  show={f.predict} />
@@ -234,7 +239,8 @@ export function OverviewTab() {
                 <Card title={t('insights.overview.daily')}
                       subtitle={d.partialDay
                         ? t('insights.overview.dailyPartial', { days: d.window.days, n: count(d.partialDay.calls) })
-                        : t('insights.overview.dailySub', { days: d.window.days })}>
+                        : t('insights.overview.dailySub', { days: d.window.days })}
+                      actions={<SourceTag p={d.provenance} compact />}>
                   <LineChart series={dayTrend.series} height={140} xLabels={(x) => shortDay(dayTrend.labels[x] ?? '')}
                              forecastFromX={f.predict ? dayTrend.forecastFromX : null} />
                   <ForecastNote meta={d.forecastMeta} horizon={d.forecast.length} unit={t('insights.overview.days')}  show={f.predict} />
@@ -244,11 +250,14 @@ export function OverviewTab() {
 
             <Card title={t('insights.overview.almanac')} subtitle={t('insights.overview.almanacSub', { weeks: alm.weeks })}
                   actions={(
-                    <Segmented value={gridMode} ariaLabel={t('chart.showForecastGrid')} onChange={setGridMode}
-                      options={[
-                        { value: 'measured' as const, label: t('chart.measured') },
-                        { value: 'forecast' as const, label: t('chart.forecast') },
-                      ]} />
+                    <>
+                      <Segmented value={gridMode} ariaLabel={t('chart.showForecastGrid')} onChange={setGridMode}
+                        options={[
+                          { value: 'measured' as const, label: t('chart.measured') },
+                          { value: 'forecast' as const, label: t('chart.forecast') },
+                        ]} />
+                      <SourceTag p={alm.provenance} compact />
+                    </>
                   )}>
               <HeatGrid rows={DOW} cols={Array.from({ length: 24 }, (_, h) => String(h))} cells={cells}
                         colLabel={(h) => (h % 3 === 0 ? String(h).padStart(2, '0') : '')}

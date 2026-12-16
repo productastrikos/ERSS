@@ -24,7 +24,7 @@ import { toast } from '../../lib/stores/toast';
 import type { AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle } from '../../lib/types';
 import { Button, Card, Chip, EmptyState, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
 import { UaePassVerified } from '../../shared/uaepass/UaePassSignIn';
-import { AppearanceSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
+import { AppearanceSetting, LanguageSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
 import { TrackMap, type TrackUnit } from '../TrackMap';
 import { agencyAlertMap, agencyMap } from '../mobileMap';
 import { mmss, placeLine } from './format';
@@ -160,6 +160,7 @@ export function AgencySurface() {
                 </div>
                 <UaePassVerified method={user?.authMethod} />
                 <AppearanceSetting />
+                <LanguageSetting />
                 <Button variant="secondary" size="lg" block onClick={() => void signOut()}>{t('auth.signOut')}</Button>
               </div>
             </Card>

@@ -22,6 +22,8 @@ import type { RadialResult } from '../../../lib/types';
 import { DemandSurface } from './DemandSurface';
 import { PriorityPanel } from './PriorityPanel';
 import { useInsight } from './useInsight';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
 
 const RADII = [250, 500, 750, 1000, 1500, 2000];
 const kindLabel = (k: string) => { const s = t(`kind.${k}`); return s === `kind.${k}` ? k.replace(/_/g, ' ') : s; };
@@ -170,6 +172,7 @@ export function RadialSearchTab() {
   return (
     <div className={`insights__radial${result.stale ? ' is-stale' : ''}`}>
       <FilterBar note={t('insights.radial.emirateNote')} />
+      {centre && r && <SourceLine items={[r.provenance]} />}
 
       <Card title={t('insights.radial.where')} flush>
         <div className="insights__radial-controls">
@@ -229,17 +232,17 @@ export function RadialSearchTab() {
 
           <AdvisoryStrip findings={radialFindings(r)} note={t('insights.radial.note')} />
 
-          <Card title={t('insights.prio.title')} subtitle={t('insights.prio.subtitle')} flush>
+          <Card title={t('insights.prio.title')} subtitle={t('insights.prio.subtitle')} actions={<SourceTag p={r.provenance} compact />} flush>
             <PriorityPanel rows={r.byPriority} selected={f.priority}
                            onSelect={(v) => toggleValue(f, 'priority', v)} />
           </Card>
 
           <div className="pillar__grid">
-            <Card title={t('insights.radial.byKind')} subtitle={t('chart.clickToFilter')}>
+            <Card title={t('insights.radial.byKind')} subtitle={t('chart.clickToFilter')} actions={<SourceTag p={r.provenance} compact />}>
               <BarList items={r.byKind.map((k) => ({ key: k.kind, label: kindLabel(k.kind), value: k.calls }))} format={count}
                        selected={f.kind} onSelect={(v) => toggleValue(f, 'kind', v)} />
             </Card>
-            <Card title={t('insights.radial.bySource')} subtitle={t('chart.clickToFilter')}>
+            <Card title={t('insights.radial.bySource')} subtitle={t('chart.clickToFilter')} actions={<SourceTag p={r.provenance} compact />}>
               <BarList items={r.bySource.map((x) => ({ key: x.source, label: SOURCE_LABEL[x.source] ?? x.source, value: x.calls }))}
                        format={count} tone="var(--series-3)"
                        selected={f.source} onSelect={(v) => toggleValue(f, 'source', v)} />
@@ -264,7 +267,7 @@ export function RadialSearchTab() {
                 highlight: h.hour === peakHour,
               }))} format={count} onSelect={(hour) => pickHour(f, Number(hour))} />
             </Card>
-            <Card title={t('insights.radial.stations')}>
+            <Card title={t('insights.radial.stations')} actions={<SourceTag p={r.provenance} compact />}>
               {r.nearestStations.length ? (
                 <ul className="insights__list">
                   {r.nearestStations.map((s) => <li key={s.ref}><span>{s.name}</span><span className="mono">{(s.distanceM / 1000).toFixed(1)} km</span></li>)}
@@ -273,7 +276,7 @@ export function RadialSearchTab() {
             </Card>
           </div>
 
-          <Card title={t('insights.radial.buildings')} subtitle={t('insights.radial.buildingsSub')} flush>
+          <Card title={t('insights.radial.buildings')} subtitle={t('insights.radial.buildingsSub')} actions={<SourceTag p={r.provenance} compact />} flush>
             {r.buildings.length === 0 ? <EmptyState title={t('insights.radial.noBuildings')} /> : (
               <table className="pillar__table">
                 <thead><tr><th>{t('incident.building')}</th><th className="numeric">{t('insights.radial.calls')}</th><th className="numeric">P1/P2</th><th>{t('incident.floor')}</th></tr></thead>

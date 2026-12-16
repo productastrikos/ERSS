@@ -64,6 +64,8 @@ import * as traffic from './traffic.js';
 import * as decisions from '../services/decisions.js';
 import { effectiveRules, loadRules } from '../services/dispatchRules.js';
 import { TRIAL_CREWS, shiftStartToday } from '../data/reference/crews.js';
+import { HOSPITALS } from '../data/reference/facilities.js';
+import { GITEX } from '../data/reference/gitex.js';
 
 // ── Settings and state ────────────────────────────────────────────────────────
 
@@ -533,11 +535,11 @@ function applySettings({ intensity, autoDispatch, pace } = {}) {
   if (pace === 'real' || pace === 'brisk') settings.pace = pace;
 }
 
-/** A dispatcher takes a call back from the AI. */
-export function hold(incidentRef) {
+/** A dispatcher takes a call back from the AI — or the platform does, saying why (`why`). */
+export function hold(incidentRef, why = 'Held by a dispatcher — the AI will not send an ambulance until it is released') {
   held.add(incidentRef);
   pendingAuto.delete(incidentRef);
-  decisions.note(incidentRef, 'held', 'Held by a dispatcher — the AI will not send an ambulance until it is released');
+  decisions.note(incidentRef, 'held', why);
   broadcast(true);
   return publicState();
 }
@@ -959,6 +961,7 @@ const STRAY_M = 2500;
  */
 async function alignTrialFleet() {
   if (!poc.enabled) return;
+  await ensureEventPosts();
   for (const [ref, stationRef] of Object.entries(poc.homes)) {
     await query(
       `UPDATE units SET home_station_id = s.id, crew_size = COALESCE($3, crew_size)
@@ -977,6 +980,96 @@ async function alignTrialFleet() {
     [poc.fleet, STRAY_M],
   );
   if (rowCount) logger.info({ moved: rowCount }, '[sim] trial ambulances returned to their stations');
+  await alignHospitals();
+  await snapTrialStations();
+}
+
+/**
+ * The event's own ambulance post and its crew — GITEX GLOBAL 2026 at Expo City
+ * (data/reference/gitex.js). Not in the reference seed, which predates the event, so created
+ * here when missing: a database seeded on any machine gets the same post and the same
+ * ambulance, by ref, the first time the simulation starts. Idempotent; an ambulance on a job
+ * is never touched (alignTrialFleet below only brings an idle one home).
+ */
+async function ensureEventPosts() {
+  for (const s of GITEX.standby) await ensureEventPost(s);
+}
+
+async function ensureEventPost(s) {
+  try {
+    await query(
+      `INSERT INTO stations (ref, name, agency_id, zone_id, kind, dispatchable, bays, geom)
+       SELECT $1, $2, a.id,
+              (SELECT z.id FROM zones z WHERE ST_Contains(z.geom, ST_SetSRID(ST_MakePoint($3, $4), 4326))
+                ORDER BY z.area_km2 NULLS LAST LIMIT 1),
+              'standby_point', true, 2, ST_SetSRID(ST_MakePoint($3, $4), 4326)
+         FROM agencies a WHERE a.code = 'DCAS'
+       ON CONFLICT (ref) DO UPDATE SET name = EXCLUDED.name, geom = EXCLUDED.geom`,
+      [s.stationRef, s.stationName, s.lng, s.lat],
+    );
+    const { rowCount } = await query(
+      `INSERT INTO units (ref, callsign, kind, agency_id, home_station_id, capabilities, crew_size, status,
+                          shift_start, shift_end, current_geom, current_speed, last_seen_at)
+       SELECT $1, $2, 'ALS', a.id, st.id, ARRAY['als','defib'], $3, 'available',
+              (SELECT shift_start FROM units WHERE ref = 'AMB-122'), (SELECT shift_end FROM units WHERE ref = 'AMB-122'),
+              st.geom, 0, now()
+         FROM agencies a, stations st WHERE a.code = 'DCAS' AND st.ref = $4
+       ON CONFLICT (ref) DO NOTHING`,
+      [s.unitRef, s.callsign, TRIAL_CREWS[s.unitRef]?.crew.length ?? 2, s.stationRef],
+    );
+    if (rowCount) logger.info({ unit: s.unitRef, station: s.stationRef }, '[sim] GITEX standby ambulance created at Expo City');
+  } catch (err) {
+    logger.warn({ err: err.message, station: s.stationRef }, '[sim] GITEX standby post not created');
+  }
+}
+
+/** The hospitals config/poc.js holds to the reference file: position and capabilities. */
+async function alignHospitals() {
+  for (const ref of poc.alignedHospitals ?? []) {
+    const h = HOSPITALS.find((x) => x.ref === ref);
+    if (!h) continue;
+    await query(
+      `UPDATE hospitals SET geom = ST_SetSRID(ST_MakePoint($2, $3), 4326), capabilities = $4
+        WHERE ref = $1 AND (NOT ST_Equals(geom, ST_SetSRID(ST_MakePoint($2, $3), 4326)) OR capabilities <> $4)`,
+      [ref, h.lng, h.lat, h.capabilities],
+    ).catch((err) => logger.warn({ err: err.message, ref }, '[sim] hospital not aligned'));
+  }
+}
+
+/**
+ * A trial station's point onto its road. Station positions are approximate (data/reference/
+ * facilities.js) and can sit in a block; a crew parked there would start every job, and end
+ * every return, with a straight line across the ground to the street. Moved once — the
+ * snapped point is on the road, so the next start finds nothing to move. Background: the
+ * router not answering leaves the station where it is.
+ */
+async function snapTrialStations() {
+  if (!poc.enabled) return;
+  const { rows } = await query(
+    `SELECT s.ref, ST_X(s.geom) AS lng, ST_Y(s.geom) AS lat FROM stations s WHERE s.ref = ANY($1::text[])`,
+    [Object.values(poc.homes)],
+  );
+  if (!rows.length) return;
+  const pts = rows.map((r) => [Number(r.lng), Number(r.lat)]);
+  const snapped = await osrm.snapAndMeasure(pts[0], pts).catch(() => null);
+  if (!snapped) return;
+  for (let i = 0; i < rows.length; i++) {
+    const s = snapped[i];
+    // Beyond 300 m the "nearest road" is a guess about a different street: leave it.
+    if (!s || s.snapM < 8 || s.snapM > 300) continue;
+    await query(
+      `UPDATE stations SET geom = ST_SetSRID(ST_MakePoint($2, $3), 4326) WHERE ref = $1`,
+      [rows[i].ref, s.location[0], s.location[1]],
+    );
+    // An idle crew parked at the old point moves with its station.
+    await query(
+      `UPDATE units u SET current_geom = ST_SetSRID(ST_MakePoint($2, $3), 4326)
+         FROM stations s WHERE s.ref = $1 AND u.home_station_id = s.id AND u.ref = ANY($4::text[])
+          AND u.status IN ('available', 'standby') AND ST_DWithin(u.current_geom::geography, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, 5)`,
+      [rows[i].ref, s.location[0], s.location[1], poc.fleet, pts[i][0], pts[i][1]],
+    );
+    logger.info({ station: rows[i].ref, movedM: Math.round(s.snapM) }, '[sim] trial station moved onto its road');
+  }
 }
 
 async function ensureRun(actor) {
@@ -1570,7 +1663,7 @@ function planRoute(crew, from, to, leg, { chosen = null, proposed = null, traffi
     }
     if (crew.routeToken !== token) return;   // superseded while routing
     const onRoad = Boolean(raw);
-    const path = await buildPath(raw ?? { coords: straightLine(from, to), steps: [], speeds: [] }, from, to, leg, trafficAt, mode);
+    const path = await buildPath(raw ?? { coords: straightLine(from, to), steps: [], speeds: [] }, from, to, leg, trafficAt, mode, { onRoad });
     if (crew.routeToken !== token) return;
     // Each crew drives a touch differently — the same road, ±3 % on the clock.
     crew.pace = rand(0.97, 1.03);
@@ -1599,11 +1692,18 @@ function planRoute(crew, from, to, leg, { chosen = null, proposed = null, traffi
 /** A path the crew can drive: anchored at where it is and where it is going, with the
  *  (simulated) traffic on it — once per leg (sim/traffic.js) — and the speed profile the
  *  drive model builds over it, congested stretches included. */
-async function buildPath(raw, from, to, leg, trafficAt, mode = 'emergency') {
+async function buildPath(raw, from, to, leg, trafficAt, mode = 'emergency', { onRoad = true } = {}) {
   let c = raw.coords;
   let speeds = raw.speeds ?? [];
-  if (haversine(c[0], from) > 25) { c = [from, ...c]; speeds = speeds.length ? [speeds[0], ...speeds] : speeds; }
-  if (haversine(c[c.length - 1], to) > 25) { c = [...c, to]; speeds = speeds.length ? [...speeds, speeds[speeds.length - 1]] : speeds; }
+  // The road ends where the ROAD ends. The scene, the hospital and the station are pins, and a
+  // pin can sit off the carriageway — in a mall, a car park, a hospital's grounds, a park. The
+  // router's route stops at the kerb nearest the pin; joining that kerb to the pin with a
+  // straight line is an ambulance driving across the ground, so the crew pulls up at the kerb.
+  // Only the start is joined: a crew is where it is (on a road — its last leg ended on one,
+  // and its station is snapped onto its road at start, alignTrialFleet), and a short gap there
+  // is the rounding between its fix and the router's snap.
+  if (haversine(c[0], from) > 25 && (!onRoad || haversine(c[0], from) <= 80)) { c = [from, ...c]; speeds = speeds.length ? [speeds[0], ...speeds] : speeds; }
+  if (!onRoad && haversine(c[c.length - 1], to) > 25) { c = [...c, to]; speeds = speeds.length ? [...speeds, speeds[speeds.length - 1]] : speeds; }
   const cum = [0];
   for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + haversine(c[i - 1], c[i]));
   const total = cum[cum.length - 1];
@@ -1629,15 +1729,15 @@ function planDeviceHospitalRoute(asgRef, from, to) {
 }
 
 const REROUTE_EVERY_MS = 4000;
-const REROUTE_TRIES = 15;
+const REROUTE_MAX_MS = 10_000;
 
 /**
- * A crew put on a straight line because routing did not answer keeps asking for the
- * road, and joins it from wherever it has got to — no ambulance drives a whole leg
- * across the desert because one request was slow.
+ * A crew with no road because routing did not answer waits (drive() holds it) and keeps
+ * asking for the road for as long as the leg stands — every 4 s, easing to every 10 s. No
+ * ambulance drives across the ground because one request was slow, and none gives up and
+ * does so after a minute either.
  */
 function scheduleReroute(crew, token, to, leg, tries = 0) {
-  if (tries >= REROUTE_TRIES) return;
   const timer = setTimeout(async () => {
     if (crew.routeToken !== token || !crew.path || crew.arrived || crew.path.onRoad) return;
     const { at } = pointAlong(crew.path, crew.path.travelled);
@@ -1649,12 +1749,12 @@ function scheduleReroute(crew, token, to, leg, tries = 0) {
     }
     const path = await buildPath(road.best.raw, at, to, leg, Date.now(), leg === 'return' || leg === 'relocate' ? 'return' : 'emergency');
     if (crew.routeToken !== token || !crew.path || crew.arrived) return;
-    // Joining the road on the move: the profile's standing start does not apply.
-    crew.elapsed = Math.min(path.drive?.tcum?.[3] ?? 0, 6);
+    // The crew has been waiting where it was: a standing start.
+    crew.elapsed = 0;
     crew.path = { ...path, onRoad: true, startedAt: Date.now() };
     if (leg === 'scene' && crew.asgRef) storeProposedRoute(crew, road.best.raw.coords);
-    logger.info({ unit: crew.unitRef, leg }, '[sim] back on the road route');
-  }, REROUTE_EVERY_MS);
+    logger.info({ unit: crew.unitRef, leg, waitedTries: tries + 1 }, '[sim] road found — crew on its way');
+  }, Math.min(REROUTE_MAX_MS, REROUTE_EVERY_MS + tries * 1000));
   timer.unref?.();
 }
 
@@ -1781,6 +1881,13 @@ async function stepCrew(crew, dtSec) {
 async function drive(crew, dtSec) {
   const p = crew.path;
   if (!p || crew.arrived) return;
+  // No road yet — routing has not answered. The crew waits where it is for the road rather
+  // than setting off across the ground on the straight line; scheduleReroute keeps asking and
+  // swaps the road in, and the crew leaves from here.
+  if (p.onRoad === false) {
+    crew.nowMps = 0;
+    return;
+  }
   let mps;
   if (p.drive) {
     // Follow the speed profile IN TIME (engines/drive.js): away from rest, up to the road's
@@ -2032,6 +2139,8 @@ export function remainingPathFor(asgRef) {
 }
 
 function remaining(path) {
+  // A crew waiting for its road has no road to draw — never the straight line it is NOT driving.
+  if (path.onRoad === false) return null;
   const { at } = pointAlong(path, path.travelled);
   let i = 1;
   while (i < path.cum.length - 1 && path.cum[i] < path.travelled) i++;
@@ -2050,6 +2159,8 @@ export function startLiveSimulation() {
   // The AI's reasoning is written down from the moment an incident exists, and reads the
   // countdown and the drive from here (services/decisions.js). Wired BEFORE the dispatcher
   // so an incident's preview exists by the time its countdown is set.
+  // The event's posts and a crew account per trial ambulance, on every database at boot.
+  void ensureEventPosts().then(ensureDemoAccounts);
   decisions.wireDecisions();
   decisions.setProviders({ pending: pendingFor, live: liveFor });
   wireAutoDispatch();
@@ -2105,3 +2216,103 @@ export function startLiveSimulation() {
 
 /** Used by nowMs-free helpers elsewhere; exported for tests. */
 export const _internal = { pointAlong, haversine, bearing, straightLine, nowMs };
+
+// ── Demo sign-in: a crew account for every trial ambulance, and "bring it to the use case" ──
+//
+// The field app's sign-in lists every trial ambulance with where it is based. Signing in as
+// one with a demo AREA chosen (the place the next use case plays: Silicon Oasis, the GITEX
+// booth, …) brings that ambulance to a post in that area, so the phone in the presenter's
+// hand is the crew the AI sends. The move holds for the rest of the run (the unit's home is
+// the new post until the server restarts, so a scenario's "fleet home" step keeps it there).
+
+const ORIGINAL_HOMES = Object.freeze({ ...poc.homes });
+
+/** Where each demo area's ambulances wait — DCAS stations and posts, nearest the area first. */
+export const DEMO_AREAS = Object.freeze({
+  dso: { label: 'Dubai Silicon Oasis', stations: ['STN-DCAS-111', 'STN-DCAS-11', 'STN-DCAS-110', 'STN-DCAS-112'] },
+  gitex: { label: 'GITEX — Expo City', stations: ['STN-GITEX-03', 'STN-GITEX-01', 'STN-GITEX-02'] },
+  intl: { label: 'International City', stations: ['STN-DCAS-107', 'STN-DCAS-105', 'STN-DCAS-13', 'STN-DCAS-108'] },
+  mirdif: { label: 'Mirdif', stations: ['STN-DCAS-97', 'STN-DCAS-100', 'STN-DCAS-09', 'STN-DCAS-98'] },
+});
+
+/**
+ * One crew phone per trial ambulance (RSP-<unit>), plus the GITEX guest (a citizen at the
+ * stand who rings 998). Upserted on start so every database — the laptop's, the server's —
+ * has them without a re-seed. The password is the shared demo password.
+ */
+async function ensureDemoAccounts() {
+  try {
+    const { hashPassword } = await import('../lib/auth.js');
+    const hash = await hashPassword('erss2026');
+    const people = [
+      ...poc.fleet.map((unitRef) => {
+        const lead = TRIAL_CREWS[unitRef]?.crew.find((c) => c.role === 'lead') ?? TRIAL_CREWS[unitRef]?.crew[0];
+        return { ref: `RSP-${unitRef.replace('-', '')}`, name: lead?.name ?? `${unitRef} crew`, role: 'responder', unit: unitRef };
+      }),
+      { ref: 'CIT-0998', name: 'GITEX visitor', role: 'citizen', unit: null },
+    ];
+    for (const p of people) {
+      await query(
+        `INSERT INTO users (ref, name, role, agency_id, unit_id, password_hash)
+         VALUES ($1, $2, $3, (SELECT id FROM agencies WHERE code = 'DCAS' AND $3 = 'responder'), (SELECT id FROM units WHERE ref = $4), $5)
+         ON CONFLICT (ref) DO UPDATE SET unit_id = COALESCE(EXCLUDED.unit_id, users.unit_id)`,
+        [p.ref, p.name, p.role, p.unit, hash],
+      );
+    }
+  } catch (err) {
+    logger.warn({ err: err.message }, '[sim] demo accounts not ensured');
+  }
+}
+
+/**
+ * Bring a trial ambulance to a post in a demo area (or back home with area 'home').
+ * An ambulance on a job is not moved now — its new home is where it drives when it clears.
+ */
+export async function relocateUnit(unitRef, area) {
+  if (!poc.fleet.includes(unitRef)) throw new AppError('conflict', 409, `${unitRef} is not in the trial fleet`);
+  let stationRef;
+  if (area === 'home') {
+    stationRef = ORIGINAL_HOMES[unitRef];
+  } else {
+    const a = DEMO_AREAS[area];
+    if (!a) throw new AppError('validation_failed', 400, `Unknown demo area ${area}`);
+    if (a.stations.includes(poc.homes[unitRef])) {
+      stationRef = poc.homes[unitRef];
+    } else {
+      const taken = new Set(Object.entries(poc.homes).filter(([u]) => u !== unitRef).map(([, s]) => s));
+      stationRef = a.stations.find((s) => !taken.has(s)) ?? a.stations[0];
+    }
+  }
+  const st = await one('SELECT id, name, ST_X(geom) AS lng, ST_Y(geom) AS lat FROM stations WHERE ref = $1', [stationRef]);
+  if (!st) throw new AppError('conflict', 409, `Station ${stationRef} not found`);
+  poc.homes[unitRef] = stationRef;
+  await query('UPDATE units SET home_station_id = $2 WHERE ref = $1', [unitRef, st.id]);
+  const { rows } = await pool.query(
+    `UPDATE units u SET current_geom = ST_SetSRID(ST_MakePoint($2, $3), 4326), status = 'available', current_speed = 0,
+            standby_geom = NULL, standby_reason = NULL, standby_advisory_id = NULL, last_seen_at = now()
+      WHERE u.ref = $1 AND u.status NOT IN ('off_duty', 'out_of_service')
+        AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.unit_id = u.id
+              AND a.state IN ('offered','acknowledged','enroute','onscene','transporting','at_hospital','resolved_on_scene'))
+      RETURNING u.id, u.callsign`,
+    [unitRef, st.lng, st.lat],
+  );
+  const moved = rows.length > 0;
+  if (moved) {
+    crews.delete(rows[0].id);
+    await reportPosition({ unitId: rows[0].id, unitRef, lng: st.lng, lat: st.lat, speed: 0, heading: null, status: 'available', runId });
+  }
+  logger.info({ unit: unitRef, area, station: stationRef, moved }, '[sim] demo: ambulance brought to the use-case area');
+  return { unitRef, area, station: { ref: stationRef, name: st.name, lng: st.lng, lat: st.lat }, moved };
+}
+
+/** Each trial ambulance and where it is based right now — for the sign-in list. */
+export async function demoCrews() {
+  const { rows } = await pool.query(
+    `SELECT u.ref, u.callsign, u.kind, s.ref AS station_ref, s.name AS station_name
+       FROM units u LEFT JOIN stations s ON s.id = u.home_station_id WHERE u.ref = ANY($1::text[])`, [poc.fleet]);
+  const area = (stationRef) => Object.entries(DEMO_AREAS).find(([, a]) => a.stations.includes(stationRef))?.[0] ?? null;
+  return poc.fleet.map((ref) => rows.find((r) => r.ref === ref)).filter(Boolean).map((r) => ({
+    unitRef: r.ref, account: `RSP-${r.ref.replace('-', '')}`, callsign: r.callsign, kind: r.kind,
+    station: r.station_name, area: area(r.station_ref),
+  }));
+}

@@ -10,6 +10,8 @@
 
 import type { GeoSurface } from '../shared/map/geo/hexbin';
 import type {
+  Provenance, DataCatalogue,
+  CallVoice,
   Bootstrap, SessionUser, Zone, Agency, Station, Hospital, MakaniPoint, Aed,
   Incident, Unit, Assignment, Advisory, Paged, ApiErrorShape, GeoJSONFeatureCollection,
   AgencyNotification, Patient, IncidentDetail, Recommendation, Correlation, HospitalRanking,
@@ -18,11 +20,12 @@ import type {
   IncidentReport, ReportDraft, ReportRow, VitalsPack,
   AlmanacResult, MonthlyResult, DailyResult, CallTypesResult, RadialResult, CompareResult,
   CallCentreResult, PerformanceResult, EtaAccuracyResult, ReplayableItem, ReplayResult,
-  FilterOptions, Camera, Detection,
+  FilterOptions, Camera, Detection, EdgeDevice, EdgeModelFeedback, EdgeStopReason,
   DecisionTrace, AutoDispatchReport, UnitDetail, DispatchRules, DispatchRulesState,
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
   CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
+  StudioAiResponse, StudioBridgeStatus, AnalyticsSources,
 } from './types';
 import { getToken } from './authToken';
 import { t } from './i18n';
@@ -31,6 +34,9 @@ import { ensureServerText, localizeServerText } from './serverText';
 /** In dev, Vite proxies /api to the backend so the browser sees ONE origin — cookies
  *  and CORS then behave exactly as they do behind nginx in production. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
+
+/** A path the API hands out for the browser to load directly (a signed evidence clip). */
+export const apiUrl = (path: string | null | undefined): string | null => (path ? `${BASE}${path}` : null);
 
 /**
  * A fresh Idempotency-Key — one per user intent (one click), reused if that click is
@@ -186,6 +192,17 @@ export const api = {
   /** The camera estate the detection engine watches — drawn on the live map whether or
    *  not anything is happening on it. */
   cameras: () => get<Camera[]>('/api/cameras'),
+  /** Edge analytics devices and what they see right now (server services/edge.js). */
+  edgeDevices: () => get<EdgeDevice[]>('/api/edge/devices'),
+  /** "Stop alert — not a real incident" (incident.close), feedback and the model card. */
+  edge: {
+    stopDetection: (detectionId: string, reason: EdgeStopReason) =>
+      post<{ status: string; incidentRef: string | null }>(`/api/edge/detections/${encodeURIComponent(detectionId)}/stop`, { reason }),
+    stopIncident: (ref: string, reason: EdgeStopReason) =>
+      post<{ status: string; incidentRef: string | null }>(`/api/edge/incidents/${encodeURIComponent(ref)}/stop`, { reason }),
+    feedback: (ref: string, real: boolean) => post<{ incidentRef: string; real: boolean }>(`/api/edge/incidents/${encodeURIComponent(ref)}/feedback`, { real }),
+    model: () => get<EdgeModelFeedback>('/api/edge/model'),
+  },
 
   // ── Map layers (ported from the retired FastAPI) ──────────────────────────
   layers: {
@@ -354,6 +371,14 @@ export const api = {
   kpiLibrary: () => get<Array<Record<string, unknown>>>('/api/kpi/library'),
   dataQuality: () => get<Array<Record<string, unknown>>>('/api/data-quality'),
 
+  // ── Astrikos Studio — what Studio computed, as the bridge holds it ────────
+  studioAi: () => get<StudioAiResponse>('/api/studio-ai'),
+  studioAiPull: () => post<StudioBridgeStatus>('/api/studio-ai/pull'),
+  /** Which source each analytic value is on now: Astrikos Studio or ERSS's fallback. */
+  analyticsSources: () => get<AnalyticsSources>('/api/studio-ai/sources'),
+  /** The Data sources page: every API, and whether its data comes from Studio right now. */
+  studioCatalogue: (backtest = false) => get<DataCatalogue>('/api/studio-ai/catalogue', backtest ? { backtest: '1' } : undefined),
+
   // ── Scenarios ─────────────────────────────────────────────────────────────
   scenarios: {
     list: () => get<Array<{ ref: string; name: string; summary: string; tier: number; duration_sec: number }>>('/api/scenarios'),
@@ -412,7 +437,7 @@ export const api = {
     /** The AI advisory page: every incident the AI has forecast for. */
     advisedIncidents: () => get<{ incidents: AdvisedIncident[] }>('/api/live/advisory/incidents'),
     /** Past incidents from the record — like Replay's list. */
-    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[] }>('/api/live/advisory/past', priority ? { priority } : undefined),
+    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[]; provenance?: Provenance }>('/api/live/advisory/past', priority ? { priority } : undefined),
     /** One past incident: the forecast at dispatch, checked against what happened. */
     advisoryRetro: (ref: string) => get<RetroForecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/retro`),
     /** How one incident's forecast changed, version by version. */
@@ -493,6 +518,12 @@ export const api = {
   /** The patient's own vitals on an incident (citizen wearable), with the trend analysis. */
   incidentVitals: (ref: string) => get<VitalsPack | null>(`/api/incidents-vitals/${ref}`),
 
+  /** The field app's demo sign-in (server routes/demo.js). */
+  demo: {
+    crews: () => get<{ crews: Array<{ unitRef: string; account: string; callsign: string; kind: string; station: string | null; area: string | null }> }>('/api/demo/crews'),
+    moveMyUnit: (area: string) =>
+      post<{ unitRef: string; area: string; moved: boolean; station: { ref: string; name: string } }>('/api/demo/my-unit/area', { area }),
+  },
   sos: {
     create: (data: {
       kind?: string; lng: number; lat: number; accuracy?: number; silent?: boolean; note?: string;
@@ -507,6 +538,32 @@ export const api = {
     /** A deliberately narrow projection: never the unit's position history, never
      *  another caller's incident. */
     status: (ref: string) => get<SosStatus>(`/api/sos/${ref}/status`),
+    /** A LIVE 998 call from this phone: the AI call-taker answers (server routes/calls.js). */
+    call: {
+      start: (data: { lng: number; lat: number; accuracy?: number; placeName?: string; lang?: 'en' | 'ar' | 'hi' }) =>
+        post<{ call: CallRecord; greeting: string | null; resumed?: boolean; voice?: CallVoice }>('/api/calls/live', data),
+      turn: (id: string, text: string) =>
+        post<{ reply: string; call: CallRecord; ended: boolean; engine?: 'grok' | 'rules' }>(`/api/calls/live/${id}/turn`, { text }),
+      /** The caller's recorded voice: ERSS hears it (Whisper). `partial`: they are still
+       *  talking — only what is heard so far comes back (and shows on the dashboard). */
+      listen: (id: string, audio: Blob, partial = false) =>
+        request<{ heard: string; lang?: 'en' | 'ar' | 'hi'; partial?: boolean; reply?: string | null; call?: CallRecord; ended?: boolean; engine?: 'grok' | 'rules' }>(
+          `/api/calls/live/${id}/listen`, { method: 'POST', body: audio, headers: { 'Content-Type': audio.type || 'audio/webm' }, query: partial ? { partial: 1 } : undefined }),
+      /** The AI's line in ERSS's voice — null when the phone should speak it itself. */
+      speech: async (id: string, text: string, signal?: AbortSignal): Promise<Blob | null> => {
+        const token = getToken();
+        const res = await fetch(`${BASE}/api/calls/live/${id}/speech`, {
+          method: 'POST', credentials: 'omit', signal,
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ text }),
+        });
+        if (res.status !== 200) return null;
+        return res.blob();
+      },
+      partial: (id: string, text: string) => post<void>(`/api/calls/live/${id}/partial`, { text }),
+      end: (id: string) => post<CallRecord>(`/api/calls/live/${id}/end`),
+      get: (id: string) => get<CallRecord>(`/api/calls/live/${id}`),
+    },
     /** The demonstration caller's place — a road near the paired crew — and who that crew is. */
     demoPlace: () => get<SosDemoPlace | null>('/api/sos/demo-place'),
     /** The nearest free ambulance to each place — for a place picker. */

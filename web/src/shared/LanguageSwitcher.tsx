@@ -7,7 +7,9 @@ import { availableLocales, LOCALE_LABELS, switchLocaleAndReload, t, useLocale, t
  *   inline    in the console's header tool row (and on the sign-in card) — it takes its
  *             own place in the layout, so it can never sit over the Government of Dubai
  *             logo in the header's corner tile;
- *   floating  pinned to the corner, for the phone apps, which have no header row for it.
+ *   floating  pinned to the corner. No longer used: on the phone apps it sat on the Government
+ *             of Dubai logo, so they carry the choice on their More tab and sign-in screen
+ *             instead (app/common/MobileChrome.tsx LanguageSetting).
  */
 export function LanguageSwitcher({ variant = 'floating' }: { variant?: 'floating' | 'inline' }) {
   const current = useLocale();

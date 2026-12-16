@@ -54,6 +54,41 @@ export const env = {
     ssl: bool('DB_SSL', false),
   },
 
+  /**
+   * Astrikos Studio (ops/studio/README.md). Studio's backend calls this API server-to-server
+   * for its dashboard cards. It cannot keep a 12-hour session alive, so it sends a fixed
+   * X-Studio-Key instead, which signs it in as STUDIO_ACTOR_REF for GET requests only.
+   * Unset = the Studio adapter is off and the key is never accepted.
+   */
+  studio: {
+    apiKey: str('STUDIO_API_KEY', ''),
+    actorRef: str('STUDIO_ACTOR_REF', 'ADM-0001'),
+    /**
+     * The Studio bridge (services/studioBridge.js): ERSS's side of the results contract.
+     * STUDIO_PUSH_KEY = the key Studio sends (X-Studio-Push-Key) when it posts a result to
+     * /api/studio/results; unset = pushes are refused. STUDIO_URL + STUDIO_BRIDGE_USER/_PASS =
+     * the Studio account the bridge signs in as to pull KPI values, model cards, the forecast
+     * and surge scores; unset = the bridge does not pull. Neither affects operations.
+     */
+    pushKey: str('STUDIO_PUSH_KEY', ''),
+    url: str('STUDIO_URL', ''),
+    bridgeUser: str('STUDIO_BRIDGE_USER', ''),
+    bridgePass: str('STUDIO_BRIDGE_PASS', ''),
+    pullSec: int('STUDIO_PULL_SEC', 300),
+    timeoutMs: int('STUDIO_TIMEOUT_MS', 15000),
+    /**
+     * Where each analytic value on the console comes from (services/analyticsSource.js).
+     * auto = Studio's result while it is fresh, ERSS's own calculation when it is not (the
+     * default); studio = Studio's result only, even when out of date; local = ERSS only.
+     * ANALYTICS_SOURCE_OVERRIDES sets single values: "kpi.today=local,advisories=studio".
+     */
+    sourceMode: str('ANALYTICS_SOURCE', 'auto'),
+    /** How long a console page waits for Studio to compute a figure it was just asked for
+     *  before ERSS computes it instead (services/studioInsights.js). */
+    insightWaitMs: int('STUDIO_INSIGHT_WAIT_MS', 8000),
+    sourceOverrides: list('ANALYTICS_SOURCE_OVERRIDES'),
+  },
+
   auth: {
     sessionSecret: str('SESSION_SECRET', ''),
     sessionHours: int('SESSION_HOURS', 12),
@@ -83,6 +118,30 @@ export const env = {
     acr: str('UAEPASS_ACR', 'urn:safelayer:tws:policies:authentication:level:low'),
   },
 
+  /**
+   * Edge analytics devices — a camera's own AI pushing detections in (routes/ingest.js,
+   * integrations/edge-video-analytics). EDGE_DEVICES is `deviceId:apiKey` pairs, comma
+   * separated; each key is bound to its one device. Empty in development falls back to a
+   * single dev device (validateEnv says so); empty in production turns the ingest off.
+   * EVIDENCE_DIR holds the clips and snapshots the devices upload — keep it OUTSIDE the
+   * release folder so a redeploy does not move the evidence with the old code.
+   */
+  edge: {
+    devices: list('EDGE_DEVICES').map((pair) => {
+      const at = pair.indexOf(':');
+      return at > 0 ? { id: pair.slice(0, at).trim(), key: pair.slice(at + 1).trim() } : null;
+    }).filter((d) => d && d.id && d.key),
+    evidenceDir: str('EVIDENCE_DIR', ''),
+    /** How long a signed evidence link (a clip, a snapshot) stays valid. */
+    evidenceLinkHours: int('EVIDENCE_LINK_HOURS', 24),
+    /**
+     * An alert that waited longer than this on the device (it was offline — `delivery.queuedSec`)
+     * is a LATE REPORT: recorded and shown, but no ambulance is sent automatically for a fall
+     * that happened that long ago. A person decides.
+     */
+    lateAfterSec: int('EDGE_LATE_AFTER_SEC', 300),
+  },
+
   /** Extend seeded history to "now" at start-up, so today's figures are never empty. */
   historyCatchup: str('HISTORY_CATCHUP', 'on') !== 'off',
 
@@ -97,6 +156,22 @@ export const env = {
     model: str('LLM_MODEL', ''),
     baseUrl: str('LLM_BASE_URL', ''),
     get enabled() { return Boolean(this.provider && (this.apiKey || this.provider === 'ollama')); },
+  },
+
+  /**
+   * The live 998 call's voice agent (services/callAgent.js, services/callVoice.js):
+   * OpenAI-compatible. The key says the provider: `gsk_…` is Groq (chat + Whisper speech-to-
+   * text + Orpheus voice), `xai-…` is xAI Grok (chat only). No key → the agent still answers,
+   * from its rules (never a silent line). GROK_MODEL / GROK_BASE_URL empty → the provider's own.
+   */
+  grok: {
+    apiKey: str('GROK_API_KEY', '') || str('GROQ_API_KEY', '') || str('XAI_API_KEY', ''),
+    model: str('GROK_MODEL', ''),
+    baseUrl: str('GROK_BASE_URL', ''),
+    timeoutMs: int('GROK_TIMEOUT_MS', 7000),
+    sttModel: str('CALL_STT_MODEL', 'whisper-large-v3-turbo'),
+    ttsVoiceEn: str('CALL_TTS_VOICE_EN', 'troy'),
+    ttsVoiceAr: str('CALL_TTS_VOICE_AR', 'fahad'),
   },
 
   integrations: {
@@ -147,6 +222,17 @@ export function validateEnv(log = console) {
       env.auth.eidHashSalt = 'dev-only-eid-salt';
       warnings.push('EID_HASH_SALT not set — using a development default');
     }
+  }
+
+  if (!env.edge.devices.length) {
+    if (env.isProd) {
+      warnings.push('EDGE_DEVICES not set — edge analytics ingest (/api/ingest) is off');
+    } else {
+      env.edge.devices = [{ id: 'gitex-edge-01', key: 'dev-edge-key' }];
+      warnings.push('EDGE_DEVICES not set — using the development edge device gitex-edge-01 / dev-edge-key');
+    }
+  } else if (env.isProd && env.edge.devices.some((d) => d.key.length < 24)) {
+    problems.push('EDGE_DEVICES keys must be at least 24 characters in production');
   }
 
   if (env.isProd && env.corsOrigins.includes('*')) {

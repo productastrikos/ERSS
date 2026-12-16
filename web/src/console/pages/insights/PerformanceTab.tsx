@@ -21,6 +21,9 @@ import { toggleValue, pickHour } from '../../../shared/filters/actions';
 import { useFilters, filterKey, toQuery, windowDays, horizonDays, setFilters } from '../../../lib/filters';
 import { count, duration, durationLong, pct, UNIT_KIND_LABEL, durationUnit } from '../../../lib/format';
 import { useInsight } from './useInsight';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
+import { EdgeModelCard } from './EdgeModelCard';
 import { usePoc } from '../../../lib/stores/session';
 import type { PerformanceResult } from '../../../lib/types';
 
@@ -100,6 +103,7 @@ export function PerformanceTab() {
     <div className={`insights__performance${result.stale ? ' is-stale' : ''}`}>
       <p className="pillar__sub">{t('insights.performance.sub')}</p>
       <FilterBar />
+      {!result.loading && <SourceLine items={[r?.provenance]} />}
 
       {result.loading && <Skeleton height={300} />}
       {result.error && <ErrorState body={result.error} />}
@@ -157,7 +161,7 @@ export function PerformanceTab() {
                   subtitle={r.partialDay
                     ? t('insights.performance.trendPartial', { time: duration(r.partialDay.p50Sec), n: count(r.partialDay.calls) })
                     : t('insights.performance.trendSub')}
-                  actions={<PredictionLegend interval={f.predict ? f.interval : 0} />}>
+                  actions={<><PredictionLegend interval={f.predict ? f.interval : 0} /><SourceTag p={r.provenance} compact /></>}>
               <LineChart series={headline.series} height={150} yFormat={(v) => duration(Math.round(v))}
                          xLabels={(x) => shortDay(headline.labels[x] ?? '')}
                          forecastFromX={f.predict ? headline.forecastFromX : null} />
@@ -166,31 +170,36 @@ export function PerformanceTab() {
             </Card>
 
             <div className="pillar__grid">
-              <Card title={t('kpi.withinTarget')} subtitle={t('insights.performance.attainmentSub')}>
+              <Card title={t('kpi.withinTarget')} subtitle={t('insights.performance.attainmentSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <LineChart series={attainment.series} height={130} yFormat={(v) => `${Math.round(v)}%`}
                            xLabels={(x) => shortDay(attainment.labels[x] ?? '')}
                            forecastFromX={f.predict ? attainment.forecastFromX : null}
                            target={90} targetLabel={t('insights.performance.target90')} yMaxHint={100} />
               </Card>
-              <Card title={t('kpi.calls')} subtitle={t('insights.performance.volumeSub')}>
+              <Card title={t('kpi.calls')} subtitle={t('insights.performance.volumeSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <LineChart series={volume.series} height={130} xLabels={(x) => shortDay(volume.labels[x] ?? '')}
                            forecastFromX={f.predict ? volume.forecastFromX : null} />
               </Card>
 
-              <Card title={t('insights.performance.stages')} subtitle={t('insights.performance.stagesSub')}>
+              <Card title={t('insights.performance.stages')} subtitle={t('insights.performance.stagesSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <BarList items={r.stages.filter((s) => s.meanSec != null).map((s) => ({ label: s.label, value: s.meanSec as number }))}
                          format={durationLong} />
                 <p className="pillar__footnote">{t('insights.performance.closeMean', { time: durationLong(r.closeMeanSec ?? 0) })}</p>
               </Card>
 
-              <Card title={t('insights.performance.byPriority')} subtitle={t('chart.clickToFilter')}>
+              <Card title={t('insights.performance.byPriority')} subtitle={t('chart.clickToFilter')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <BarList items={r.byPriority.map((p) => ({
                   key: p.priority, label: p.priority, value: p.p50Sec ?? 0,
                   detail: t('insights.performance.rowDetail', { n: count(p.calls), pct: pct(p.withinTargetPct) }),
                 }))} format={(v) => duration(v)} selected={f.priority} onSelect={(v) => toggleValue(f, 'priority', v)} />
               </Card>
 
-              <Card title={t('insights.performance.byZoneClass')} subtitle={t('chart.clickToFilter')}>
+              <Card title={t('insights.performance.byZoneClass')} subtitle={t('chart.clickToFilter')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 {r.byZoneClass.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byZoneClass.map((z) => ({
                     key: z.class, label: serverText(z.class), value: z.p50Sec ?? 0,
@@ -200,7 +209,8 @@ export function PerformanceTab() {
                 )}
               </Card>
 
-              <Card title={t('insights.performance.byUnitKind')} subtitle={t('chart.clickToFilter')}>
+              <Card title={t('insights.performance.byUnitKind')} subtitle={t('chart.clickToFilter')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 {r.byUnitKind.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byUnitKind.map((u) => ({
                     key: u.unitKind, label: UNIT_KIND_LABEL[u.unitKind] ?? u.unitKind, value: u.p50Sec ?? 0,
@@ -210,7 +220,8 @@ export function PerformanceTab() {
                 )}
               </Card>
 
-              <Card title={t('insights.performance.byStation')} subtitle={t('chart.clickToFilter')} className="pillar__span2">
+              <Card title={t('insights.performance.byStation')} subtitle={t('chart.clickToFilter')} className="pillar__span2"
+                    actions={<SourceTag p={r.provenance} compact />}>
                 {r.byStation.length === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <BarList items={r.byStation.map((s) => ({
                     key: s.stationRef, label: s.station, value: s.p50Sec ?? 0,
@@ -223,7 +234,8 @@ export function PerformanceTab() {
               {/* Response seconds and call counts are different measures on different
                   scales, so they get a chart each rather than one plot with two
                   meanings — a shared axis between them would invent a relationship. */}
-              <Card title={t('insights.performance.byHour')} subtitle={t('insights.performance.byHourSub')}>
+              <Card title={t('insights.performance.byHour')} subtitle={t('insights.performance.byHourSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <LineChart
                   series={[{ name: t('kpi.responseP50'), points: r.byHour.map((h) => ({ x: h.hour, y: h.p50Sec })) }]}
                   height={140} xTickEvery={3} yFormat={(v) => duration(Math.round(v))}
@@ -231,14 +243,16 @@ export function PerformanceTab() {
                   onSelectX={(hour) => pickHour(f, hour)} />
               </Card>
 
-              <Card title={t('insights.performance.volumeByHour')} subtitle={t('insights.performance.byHourSub')}>
+              <Card title={t('insights.performance.volumeByHour')} subtitle={t('insights.performance.byHourSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 <LineChart
                   series={[{ name: t('kpi.calls'), points: r.byHour.map((h) => ({ x: h.hour, y: h.calls })), tone: 'var(--series-2)' }]}
                   height={140} xTickEvery={3} xLabels={(x) => `${String(x).padStart(2, '0')}:00`}
                   onSelectX={(hour) => pickHour(f, hour)} />
               </Card>
 
-              <Card title={t('insights.performance.preempt')} subtitle={t('insights.performance.preemptSub')}>
+              <Card title={t('insights.performance.preempt')} subtitle={t('insights.performance.preemptSub')}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 {r.preempt.requests === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <div className="insights__kpirow insights__kpirow--tight">
                     <StatTile label={t('insights.performance.preemptRequests')} value={count(r.preempt.requests)} unit={t('insights.performance.unitRequests')} />
@@ -249,7 +263,8 @@ export function PerformanceTab() {
                 )}
               </Card>
 
-              <Card title={t('insights.performance.eta')} subtitle={t('insights.performance.etaSub', { n: r.eta.samples })}>
+              <Card title={t('insights.performance.eta')} subtitle={t('insights.performance.etaSub', { n: r.eta.samples })}
+                    actions={<SourceTag p={r.provenance} compact />}>
                 {r.eta.samples === 0 ? <EmptyState title={t('common.noData')} /> : (
                   <>
                     <div className="insights__kpirow insights__kpirow--tight">
@@ -279,6 +294,9 @@ export function PerformanceTab() {
           </>
         );
       })()}
+
+      {/* The edge AI's learning loop (a preview) — shown only where an edge device is registered. */}
+      <EdgeModelCard />
     </div>
   );
 }

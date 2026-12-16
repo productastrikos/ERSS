@@ -274,6 +274,16 @@
   /* Behind a drawer laid over the page (the console sidebar on a narrow screen). */
   --app-scrim: rgba(0, 0, 0, 0.55);
 
+  /* An edge camera's burn-in over its own picture (shared/ui EdgeFeed) — white on dark in both
+     themes, because it sits on video, not on the page. */
+  --app-cctv-burnin-bg:     rgba(0, 0, 0, 0.6);
+  --app-cctv-burnin-hover:  rgba(0, 0, 0, 0.8);
+  --app-cctv-burnin-fg:     #FFFFFF;
+  --app-cctv-burnin-edge:   rgba(255, 255, 255, 0.35);
+  --app-cctv-clip-tag:      rgba(10, 132, 255, 0.85);
+  --app-cctv-pending-bg:    rgba(255, 181, 71, 0.88);
+  --app-cctv-pending-fg:    #1A1205;
+
   /* The demo pilot's finger and its narration — a "show touches" dot, readable over any
      screen, fixed in both themes. */
   --app-pilot-finger:      rgba(30, 30, 34, 0.30);

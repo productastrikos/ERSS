@@ -21,6 +21,8 @@ import { type ChartFilters, useFilters, filterKey, toQuery, windowDays, horizonD
 import { duration, durationLong, pct, decimal1, count as fmtCount, time as fmtTime } from '../../../lib/format';
 import { t } from '../../../lib/i18n';
 import '../pillar.scss';
+import { SourceTag } from '../../../shared/source/SourceTag';
+import type { Provenance } from '../../../lib/types';
 
 type Tab = 'demand' | 'risk' | 'anomaly' | 'equity' | 'coverage' | 'crowd' | 'preempt';
 
@@ -132,6 +134,7 @@ interface DemandData {
   accuracyWindowDays: number;
   method: string;
   filters: Envelope;
+  provenance?: Provenance;
 }
 
 function DemandTab({ data, f }: { data: DemandData; f: ChartFilters }) {
@@ -179,7 +182,8 @@ function DemandTab({ data, f }: { data: DemandData; f: ChartFilters }) {
         </Card>
       </div>
 
-      <Card title={t('analytics.demand.curve', { hours: data.horizonHours })} subtitle={t('analytics.demand.curveSub')}>
+      <Card title={t('analytics.demand.curve', { hours: data.horizonHours })} subtitle={t('analytics.demand.curveSub')}
+            actions={<SourceTag p={data.provenance} />}>
         {data.byBucket.length === 0 ? <EmptyState title={t('analytics.demand.noForecast')} /> : (
           <LineChart series={curve} height={150} xLabels={(x) => labels[x] ?? ''}
                      forecastFromX={0} yFormat={(v) => decimal1(v)} />

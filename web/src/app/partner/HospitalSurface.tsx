@@ -27,7 +27,7 @@ import { toast } from '../../lib/stores/toast';
 import type { HospitalBoard, PartnerAlert } from '../../lib/types';
 import { Button, Card, Chip, EmptyState, ErrorState, SimulatedChip, Skeleton } from '../../shared/ui';
 import { UaePassVerified } from '../../shared/uaepass/UaePassSignIn';
-import { AppearanceSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
+import { AppearanceSetting, LanguageSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
 import { TrackMap, type TrackUnit } from '../TrackMap';
 import { hospitalAlertMap, hospitalMap } from '../mobileMap';
 import { mmss, placeLine } from './format';
@@ -397,6 +397,7 @@ function MoreTab({ onRebind }: { onRebind: () => Promise<void> | void }) {
         </div>
         <UaePassVerified method={user?.authMethod} />
         <AppearanceSetting />
+        <LanguageSetting />
         {trial && options.length > 0 && (
           <label className="p-more__field">
             <span><Building2 aria-hidden /> {t('partner.hospital.bind')}</span>

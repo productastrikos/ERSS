@@ -34,7 +34,7 @@ import { useDemoDrive, pathLength, haversine, DRIVE_SPEED_MPS, type DriveState }
 import { usePilot, type Pilot, type PilotPace } from './usePilot';
 import { PilotLayer } from './PilotLayer';
 import { AiCopilot } from './AiCopilot';
-import { AppearanceSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
+import { AppearanceSetting, LanguageSetting, LiveBadge, MobileLogoBand, ThemeToggle } from '../common/MobileChrome';
 import { VitalsCard } from '../../shared/vitals/VitalsCard';
 import { openReport } from '../../shared/report/store';
 import { ExportButton } from '../../shared/report/ExportButton';
@@ -284,6 +284,7 @@ export function ResponderSurface() {
           <Card title={t('partner.tab.more')}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-12)' }}>
               <AppearanceSetting />
+              <LanguageSetting />
               <Button variant="secondary" size="lg" block onClick={() => void signOut()}>{t('auth.signOut')}</Button>
             </div>
           </Card>
@@ -536,6 +537,9 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
     && haversine(a.routeProposed[0], [unitLng, unitLat]) < 300 ? a.routeProposed : null;
   const own = planned?.key === planKey ? planned : null;
   const plan = proposed ? { key: planKey, path: proposed, distanceM: pathLength(proposed), onRoad: true } : own;
+  // Only a ROAD is driven. The straight line routing falls back to when it does not answer is
+  // shown as a guide, never driven: an ambulance never crosses the ground on the map.
+  const drivable = plan?.onRoad ? plan : null;
   const drivingThisLeg = drive.leg === leg && (drive.running || drive.arrived);
 
   const beginDrive = (path: LngLat[], thisLeg: 'scene' | 'hospital') => {
@@ -576,12 +580,12 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
   if (a.state === 'acknowledged') {
     primary = btn(<><Play aria-hidden /> {t(demo ? 'responder.goDemo' : 'responder.go')}</>, async () => {
       const r = await onAct(a.ref, 'enroute');
-      if (r && plan) beginDrive(plan.path, 'scene');
+      if (r && drivable) beginDrive(drivable.path, 'scene');
     }, 'primary', 'go');
   } else if (a.state === 'enroute') {
     primary = (
       <>
-        {!drive.running && plan && demo && btn(<><Play aria-hidden /> {t('responder.driveToPatient')}</>, () => beginDrive(plan.path, 'scene'), 'secondary', 'drive-scene')}
+        {!drive.running && drivable && demo && btn(<><Play aria-hidden /> {t('responder.driveToPatient')}</>, () => beginDrive(drivable.path, 'scene'), 'secondary', 'drive-scene')}
         {btn(<><MapPin aria-hidden /> {t('responder.arrivedOnScene')}</>, () => { onStopDrive(); void onAct(a.ref, 'onscene'); }, drive.running ? 'secondary' : 'primary', 'onscene')}
       </>
     );
@@ -617,7 +621,7 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
   } else if (a.state === 'transporting') {
     primary = (
       <>
-        {!drive.running && plan && demo && btn(<><Play aria-hidden /> {t('responder.driveToHospital', { name: hospital?.name ?? t('citizen.head.hospitalGeneric') })}</>, () => beginDrive(plan.path, 'hospital'), 'secondary', 'drive-hospital')}
+        {!drive.running && drivable && demo && btn(<><Play aria-hidden /> {t('responder.driveToHospital', { name: hospital?.name ?? t('citizen.head.hospitalGeneric') })}</>, () => beginDrive(drivable.path, 'hospital'), 'secondary', 'drive-hospital')}
         {btn(<><Building2 aria-hidden /> {t('responder.atHospitalHandover')}</>, () => { onStopDrive(); void onAct(a.ref, 'at_hospital'); }, drive.running ? 'secondary' : 'primary', 'athospital')}
       </>
     );
@@ -625,7 +629,7 @@ function JobView({ job, unit, busy, error, drive, onAct, onStartDrive, onStopDri
     primary = btn(<><CircleCheck aria-hidden /> {t('responder.clearService')}</>, () => void onAct(a.ref, 'clear'), 'primary', 'clear');
   }
 
-  const hospitalPlan = leg === 'hospital' ? plan?.path ?? null : null;
+  const hospitalPlan = leg === 'hospital' ? drivable?.path ?? null : null;
   useEffect(() => {
     if (driveWhenReady.current !== 'hospital' || !hospitalPlan || drive.running) return;
     driveWhenReady.current = null;

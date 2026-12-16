@@ -43,9 +43,10 @@ export const HOSPITALS = [
   },
   {
     ref: 'HOS-04', name: 'Fakeeh University Hospital', area: 'Dubai Silicon Oasis', operator: 'private',
-    lng: 55.3790, lat: 25.1220, edBeds: 42,
-    capabilities: ['trauma_l1', 'hyperbaric', 'obstetric', 'general'],
-    note: '350 beds, 35 adult ICU, 10 paediatric ICU. One of only three hyperbaric sites.',
+    // Position from OpenStreetMap (the hospital building, DSO); was 830 m off, on open ground.
+    lng: 55.38725, lat: 25.12165, edBeds: 42,
+    capabilities: ['trauma_l1', 'cath_lab', 'hyperbaric', 'obstetric', 'general'],
+    note: '350 beds, 35 adult ICU, 10 paediatric ICU, cardiac catheterisation lab. One of only three hyperbaric sites.',
   },
   {
     ref: 'HOS-05', name: 'Saudi German Hospital', area: 'Al Barsha', operator: 'private',

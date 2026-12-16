@@ -15,7 +15,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { Camera, X } from 'lucide-react';
 import { t } from '../../../lib/i18n';
-import { CctvFeed, SimulatedChip } from '../../ui';
+import { CctvFeed, Chip, EdgeFeed, SimulatedChip } from '../../ui';
 import { feedOnce } from '../../ui/cctvOnce';
 import { useNow } from '../../../lib/stores/now';
 import { openDetection } from '../../../lib/stores/live';
@@ -75,9 +75,11 @@ function FeedBody({ detection }: { detection: Detection }) {
     <PopupBody
       eyebrow={<><Camera aria-hidden /> {t('map.layer.cameras')} · {cam.name}</>}
       title={detection.place.name}
-      chips={<SimulatedChip />}
+      chips={detection.edge ? <Chip tone="success" title={t('edge.chipTitle')}>{t('edge.chip')}</Chip> : <SimulatedChip />}
     >
-      <CctvFeed className="map-popup__media" src={cam.clipUrl} label={cam.name} once={feedOnce(detection, cam)} />
+      {detection.edge
+        ? <EdgeFeed className="map-popup__media" d={detection} />
+        : <CctvFeed className="map-popup__media" src={cam.clipUrl} label={cam.name} once={feedOnce(detection, cam)} />}
       {detection.hold && <HoldStatus d={detection} />}
     </PopupBody>
   );
@@ -91,13 +93,14 @@ function FeedBody({ detection }: { detection: Detection }) {
 function HoldStatus({ d }: { d: Detection }) {
   const now = useNow();
   const total = d.hold?.stillSec ?? 10;
-  const n = d.stage === 'still' && d.stageAt ? Math.min(total, Math.max(0, Math.floor((now - Date.parse(d.stageAt)) / 1000))) : null;
-  const label = d.stage === 'sensor' ? t('cctv.hold.sensor')
+  const n = d.stage === 'still' && d.stageAt && !d.cancelled ? Math.min(total, Math.max(0, Math.floor((now - Date.parse(d.stageAt)) / 1000))) : null;
+  const label = d.cancelled ? t('cctv.hold.cancelled')
+    : d.stage === 'sensor' ? t('cctv.hold.sensor')
     : d.stage === 'still' ? t('cctv.hold.still', { n: n ?? 0, total })
       : d.stage === 'incident' && d.incidentRef ? t('cctv.hold.incident', { ref: d.incidentRef })
         : t('cctv.hold.confirming', { total });
   return (
-    <button type="button" className={`map-popup__hold is-${d.stage ?? 'sensor'}`} onClick={() => openDetection(d.id)}>
+    <button type="button" className={`map-popup__hold is-${d.cancelled ? 'cancelled' : d.stage ?? 'sensor'}`} onClick={() => openDetection(d.id)}>
       <span>{label}</span>
       {n != null && <i aria-hidden><b style={{ width: `${(100 * n) / total}%` }} /></i>}
     </button>

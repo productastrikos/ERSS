@@ -15,7 +15,7 @@ import { audit } from '../lib/audit.js';
 import { jurisdiction } from '../config/jurisdiction.js';
 import { pocFleet } from '../config/poc.js';
 import { actorFrom, auditActor } from '../services/actor.js';
-import { kpisToday } from '../services/kpi.js';
+import { kpisToday, responseTrendToday } from '../services/kpi.js';
 import { gstMidnightIso } from '../services/eta.js';
 import * as alerts from '../services/alerts.js';
 import * as sim from '../sim/live.js';
@@ -27,6 +27,8 @@ import * as dispatchSvc from '../services/dispatch.js';
 import * as callTaker from '../services/callTaker.js';
 import * as foresight from '../services/foresight.js';
 import * as foresightRetro from '../services/foresightRetro.js';
+import { serve } from '../services/studioInsights.js';
+import { mlFor } from '../services/studioPredict.js';
 import { CALL_SCRIPTS } from '../sim/scripts/callScripts.js';
 import * as dispatchRules from '../services/dispatchRules.js';
 import { autoDispatchReport, unitDetail } from '../services/liveDetail.js';
@@ -177,14 +179,8 @@ router.get('/live/summary', LIVE_VIEW, wrap(async (req, res) => {
         FROM hospitals h LEFT JOIN assignments a ON a.hospital_id = h.id AND a.state = 'transporting'
        GROUP BY h.id
        ORDER BY h.ed_occupied::float / NULLIF(h.ed_beds, 0) DESC NULLS LAST`),
-    pool.query(`
-      SELECT EXTRACT(HOUR FROM r.reported_at AT TIME ZONE 'Asia/Dubai')::int AS hour,
-             percentile_cont(0.5) WITHIN GROUP (ORDER BY r.response_sec) AS p50,
-             COUNT(*)::int AS n
-        FROM v_incident_response r
-       WHERE r.reported_at >= $1 AND r.response_sec IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM incidents x WHERE x.id = r.id AND x.is_resting)
-       GROUP BY 1 ORDER BY 1`, [midnight]),
+    // Today's median response by hour — Astrikos Studio's, or ERSS's when Studio's is not fresh.
+    responseTrendToday(actorFrom(req.user)),
   ]);
 
   const status = Object.fromEntries(fleet.rows.map((r) => [r.status, r.n]));
@@ -224,7 +220,8 @@ router.get('/live/summary', LIVE_VIEW, wrap(async (req, res) => {
       ref: h.ref, name: h.name, edBeds: h.ed_beds, edOccupied: h.ed_occupied, onDiversion: h.on_diversion,
       occupancyPct: h.ed_beds ? Math.round((100 * h.ed_occupied) / h.ed_beds) : null, inbound: h.inbound,
     })),
-    trend: trend.rows.map((r) => ({ hour: r.hour, p50Sec: r.p50 == null ? null : Math.round(r.p50), n: r.n })),
+    trend: trend.value,
+    trendProvenance: trend.provenance,
     sim: sim.publicState(),
   });
 }));
@@ -271,7 +268,9 @@ router.get('/live/decisions/:ref', LIVE_VIEW, wrap(async (req, res) => {
 const ADVISORY_VIEW = requireAnyCap('operations.view', 'executive.view', 'advisories.view', 'analytics.view');
 
 router.get('/live/incidents/:ref/foresight', ADVISORY_VIEW, wrap(async (req, res) => {
-  res.json(await foresight.forecastFor(req.params.ref, actorFrom(req.user)));
+  const [out, ml] = await Promise.all([foresight.forecastFor(req.params.ref, actorFrom(req.user)), mlFor(req.params.ref)]);
+  // Studio's ML prediction for this incident (response time, target), beside the AI's forecast.
+  res.json({ ...out, value: { ...out.value, ml } });
 }));
 
 /** The AI advisory page: every incident the AI has forecast for, and how each forecast changed. */
@@ -282,14 +281,17 @@ router.get('/live/advisory/incidents', ADVISORY_VIEW, wrap(async (_req, res) => 
 /** Past incidents from the record, for the AI advisory page — like Replay's list. */
 router.get('/live/advisory/past', ADVISORY_VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(100).default(40), priority: z.enum(['P1', 'P2']).optional() }), req.query);
-  res.json({ incidents: await foresightRetro.pastAdvisories({ limit: q.limit, priority: q.priority ?? null }) });
+  const knobs = { limit: q.limit, priority: q.priority ?? null };
+  // Computed by Astrikos Studio's "ERSS · AI advisory" flow.
+  res.json(await serve('advisory-past', knobs, {}, async () => ({ incidents: await foresightRetro.pastAdvisories(knobs) })));
 }));
 
 /** One past incident: the forecast the AI would have issued at dispatch, checked against what happened. */
 router.get('/live/incidents/:ref/foresight/retro', ADVISORY_VIEW, wrap(async (req, res) => {
-  const out = await foresightRetro.retroForecast(req.params.ref);
+  const out = await serve('advisory-retro', { ref: req.params.ref }, {}, () => foresightRetro.retroForecast(req.params.ref));
   if (!out) throw notFound('A dispatched, attended incident with that reference');
-  res.json(out);
+  // What Studio's ML models say for it, from what was known at dispatch, beside what happened.
+  res.json({ ...out, value: { ...out.value, ml: await mlFor(req.params.ref) } });
 }));
 
 router.get('/live/incidents/:ref/foresight/history', ADVISORY_VIEW, (req, res) => {

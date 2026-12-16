@@ -12,6 +12,7 @@ import { count, decimal1, duration, pct, timeGst, UNIT_KIND_LABEL, durationUnit 
 import { useFleet } from '../../../lib/stores/fleet';
 import { useKpis } from '../../../lib/stores/kpis';
 import { Card, Dot, ErrorState, Meter, Predicted, Skeleton } from '../../../shared/ui';
+import { SourceTag } from '../../../shared/source/SourceTag';
 
 const COMMITTED: ReadonlySet<UnitStatus> = new Set(['assigned', 'responding', 'on_scene', 'transporting', 'at_hospital']);
 
@@ -166,7 +167,7 @@ export function KpiStrip() {
             </div>
           ))}
       </div>
-      {data && <div className="kpis__asof">{t('kpi.asOf', { time: timeGst(data.window.to).replace(' GST', '') })}</div>}
+      {data && <div className="kpis__asof">{t('kpi.asOf', { time: timeGst(data.window.to).replace(' GST', '') })} <SourceTag p={data.provenance} /></div>}
     </footer>
   );
 }

@@ -1,0 +1,71 @@
+// Data sources — every API, and where its data comes from now (DataSourcesPage.tsx).
+.datasources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16, 16px);
+
+  &__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-12, 12px); }
+
+  &__bridge {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+    padding: 8px 12px; border-radius: 8px; font-size: 12px;
+    border: 1px solid var(--app-info-border, var(--app-border));
+    background: var(--app-info-bg, transparent);
+    color: var(--app-text-muted);
+    svg { width: 15px; height: 15px; color: var(--app-info-strong, var(--app-info)); }
+    b { color: var(--app-text); }
+    code { font-size: 11px; }
+    .is-bad { color: var(--app-danger-strong, var(--app-danger)); }
+    &.is-bad { border-color: var(--app-warning-border, var(--app-border)); background: var(--app-warning-bg, transparent); }
+  }
+
+  &__scroll { overflow-x: auto; }
+  &__table {
+    td { vertical-align: top; }
+    code { font-size: 11px; white-space: nowrap; }
+    tr[data-kind='live'] td { color: var(--app-text-muted); }
+  }
+  &__sub { font-weight: 600; white-space: nowrap; color: var(--app-text) !important; }
+
+  &__bt {
+    margin: 0 0 8px; font-size: 13px; color: var(--app-text);
+    p { margin: 0 0 2px; }
+    .is-ok { color: var(--app-success-strong, var(--app-success)); }
+    .is-bad, &.is-bad { color: var(--app-warning-strong, var(--app-warning)); }
+  }
+  &__models { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-12, 12px); margin-top: 8px; }
+  &__model {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 10px 12px; border-radius: 8px; border: 1px solid var(--app-border);
+    font-size: 12px; color: var(--app-text-muted);
+    code { font-size: 10.5px; word-break: break-all; }
+    dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; margin: 4px 0; }
+    dl div { display: flex; justify-content: space-between; gap: 6px; }
+    dt { text-transform: uppercase; font-size: 10px; letter-spacing: .04em; }
+    dd { margin: 0; color: var(--app-text); font-variant-numeric: tabular-nums; }
+  }
+  &__model-top { display: flex; align-items: center; gap: 6px; color: var(--app-text); svg { width: 14px; height: 14px; color: var(--app-info-strong, var(--app-info)); } }
+}
+
+.ds-muted { color: var(--app-text-muted); font-size: 12px; }
+
+.ds-chip {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px;
+  padding: 1px 8px; border-radius: 999px; border: 1px solid var(--app-border);
+  font-size: 11.5px; line-height: 18px; white-space: nowrap; color: var(--app-text-muted);
+  svg { width: 12px; height: 12px; flex: none; }
+  small { flex-basis: 100%; white-space: normal; font-size: 10.5px; line-height: 14px; padding-bottom: 2px; }
+  &.is-studio { color: var(--app-info-strong, var(--app-info)); border-color: var(--app-info-border, var(--app-border)); background: var(--app-info-bg, transparent); }
+  &.is-fallback { color: var(--app-warning-strong, var(--app-warning)); border-color: var(--app-warning-border, var(--app-border)); background: var(--app-warning-bg, transparent); border-radius: 8px; }
+  &.is-live { color: var(--app-success-strong, var(--app-success)); border-color: var(--app-success-border, var(--app-border)); }
+}
+
+.ds-flow {
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px;
+  b { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; svg { width: 13px; height: 13px; } }
+  small { color: var(--app-text-muted); font-size: 11px; }
+  &__path {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+    a { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; text-decoration: none; color: var(--app-info-strong, var(--app-info)); svg { width: 11px; height: 11px; } &:hover { text-decoration: underline; } }
+  }
+}

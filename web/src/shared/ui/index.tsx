@@ -308,4 +308,5 @@ export function Meter({ value, tone = 'accent', label }: { value: number; tone?:
 }
 
 export { CctvFeed } from './CctvFeed';
+export { EdgeFeed } from './EdgeFeed';
 export { AdvisoryStrip, type Finding, type FindingTone } from './AdvisoryStrip';

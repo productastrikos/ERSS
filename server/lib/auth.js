@@ -200,11 +200,47 @@ export function sessionTokenFrom(req) {
   return bearer ?? req.cookies?.[env.auth.cookieName] ?? null;
 }
 
+/**
+ * Astrikos Studio's read-only key (config/env.js `studio`). Studio's backend fetches its
+ * dashboard cards from this API server-to-server and cannot hold a session, so a matching
+ * X-Studio-Key on a GET signs it in as STUDIO_ACTOR_REF. Any other method is refused:
+ * the key reads the platform and never changes it.
+ */
+function studioKeyMatches(req) {
+  const expected = env.studio.apiKey;
+  const given = req.get?.('x-studio-key');
+  if (!expected || typeof given !== 'string') return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+let studioActor = null;
+async function resolveStudioActor() {
+  if (studioActor && studioActor.at > Date.now() - 300_000) return studioActor.user;
+  const user = await one(
+    `SELECT u.id, u.ref, u.name, u.role, u.agency_id, u.zone_scope, u.unit_id, u.locale,
+            u.hospital_id, h.ref AS hospital_ref, h.name AS hospital_name, 'studio_key' AS auth_method,
+            a.code AS agency_code
+       FROM users u
+       LEFT JOIN agencies a ON a.id = u.agency_id
+       LEFT JOIN hospitals h ON h.id = u.hospital_id
+      WHERE u.ref = $1 AND u.archived_at IS NULL`,
+    [env.studio.actorRef],
+  );
+  studioActor = { user, at: Date.now() };
+  return user;
+}
+
 /** Attaches req.user when a valid session token is present. Never rejects. */
 export async function attachUser(req, _res, next) {
   try {
     const raw = sessionTokenFrom(req);
     req.user = raw ? await resolveSession(raw) : null;
+    if (!req.user && studioKeyMatches(req)) {
+      if (!['GET', 'HEAD'].includes(req.method)) return next(forbidden('The Studio key is read-only'));
+      req.user = await resolveStudioActor();
+    }
     next();
   } catch (err) { next(err); }
 }

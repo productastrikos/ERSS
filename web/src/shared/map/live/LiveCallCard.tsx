@@ -52,10 +52,12 @@ export function LiveCallCard() {
       <header className="livecall__head">
         <PhoneCall aria-hidden />
         <div className="livecall__who">
-          <strong>{t(live ? 'call.live.title' : 'call.live.ended')}</strong>
+          <strong>{call.live ? t(live ? 'call.live.title998' : 'call.live.ended998') : t(live ? 'call.live.title' : 'call.live.ended')}</strong>
           <span>{call.caller.number} · {call.caller.language} · {mmss(sec)}</span>
         </div>
-        <SimulatedChip />
+        {call.live
+          ? <span className="livecall__real" title={call.agent ? t('call.live.agentTitle', { model: call.agent.ready ? call.agent.model : t('call.live.rules') }) : undefined}>{t('call.live.realCaller')}</span>
+          : <SimulatedChip />}
         <button type="button" className="livecall__close" aria-label={t('common.close')} onClick={() => setClosed(call.id)}>
           <X aria-hidden />
         </button>
@@ -76,6 +78,9 @@ export function LiveCallCard() {
 
       <ol className="livecall__lines">
         {lines.map((l) => <Line key={l.id} line={l} typing={live && l.id === newest} />)}
+        {live && call.partial && (
+          <li className="livecall__line is-caller is-partial"><User aria-hidden /><span>{call.partial}…</span></li>
+        )}
       </ol>
 
       {!live && call.handling.length > 0 && (

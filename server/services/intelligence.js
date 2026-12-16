@@ -10,6 +10,7 @@
  * with the same method/interval/backtest envelope every other chart in the product uses.
  */
 
+import { forecastProvenance } from './demandForecast.js';
 import { pool } from '../lib/db.js';
 import { jurisdiction } from '../config/jurisdiction.js';
 import { pocFleet } from '../config/poc.js';
@@ -122,6 +123,48 @@ export async function preemptReport({ filters = {} } = {}) {
   return { ...out, filters: envelope(filters, WINDOW_KEYS) };
 }
 
+/**
+ * What Studio's "ERSS · Advisories" flow runs the equity, coverage-gap and pre-empt detectors on
+ * (ops/studio/flows/erss_advisories.py): the same inputs, windows and target the reports above
+ * use, by ref rather than database id. The engines themselves run in Studio.
+ */
+export async function advisoryInputs() {
+  const equityWindow = windowFrom({}, 90);
+  const coverageWindow = nowWindow(1);
+  const preemptWindow = windowFrom({}, 365);
+  const [equity, units, demandPoints, preempt] = await Promise.all([
+    repo.equityInputs(pool, equityWindow),
+    repo.coverageUnits(pool),
+    repo.coverageDemandPoints(pool),
+    repo.preemptImpactRows(pool, preemptWindow),
+  ]);
+  const num = (v) => (v == null ? null : Number(v));
+  return {
+    equity: {
+      window: equityWindow,
+      emirateP90Sec: num(equity.emirateP90Sec),
+      zones: equity.zones.map((z) => ({
+        zoneRef: z.zoneRef, zoneName: z.zoneName, sampleN: z.sampleN,
+        p90ResponseSec: num(z.p90ResponseSec), distanceToStationM: num(z.distanceToStationM),
+      })),
+    },
+    coverage: {
+      window: coverageWindow,
+      targetSec: jurisdiction.targets.targetResponseSec,
+      units: units.map((u) => ({ unitRef: u.unitRef, lng: num(u.lng), lat: num(u.lat), busyProbability: num(u.busyProbability), relocatable: u.relocatable })),
+      demandPoints: demandPoints.map((d) => ({ zoneRef: d.zoneRef, lng: num(d.lng), lat: num(d.lat), demandWeight: num(d.demandWeight) })),
+    },
+    preempt: {
+      window: preemptWindow,
+      totalAssignments: preempt.totalAssignments,
+      rows: preempt.rows.map((r) => ({
+        signalRef: r.signalRef, corridor: r.corridor, requests: r.requests, granted: r.granted,
+        meanSavedSec: num(r.meanSavedSec), totalSavedSec: num(r.totalSavedSec),
+      })),
+    },
+  };
+}
+
 export async function riskReport({ limit = 25, hourBand = null, filters = {} } = {}) {
   const cells = await repo.riskCellsForNow(pool, {
     limit, hourBand, zones: filters.zone, zoneClasses: filters.zoneClass,
@@ -131,9 +174,10 @@ export async function riskReport({ limit = 25, hourBand = null, filters = {} } =
 
 /** Analytics → Forecast: the trailing accuracy panel, and the next N hours by zone. */
 export async function demandReport({ hours = 24, days = 30, filters = {} } = {}) {
-  const [accuracyRows, rows] = await Promise.all([
+  const [accuracyRows, rows, provenance] = await Promise.all([
     repo.demandAccuracyRows(pool, { days }),
     repo.demandForecastRows(pool, { hours, zones: filters.zone, zoneClasses: filters.zoneClass }),
+    forecastProvenance(),
   ]);
 
   // Roll the zone × bucket grid up two ways, because a bar chart wants one and a trend
@@ -172,6 +216,7 @@ export async function demandReport({ hours = 24, days = 30, filters = {} } = {})
       .map(band),
     horizonHours: hours,
     accuracyWindowDays: days,
+    provenance,
     filters: envelope(filters, ZONE_KEYS),
     method: 'Per zone × hour demand model (server/engines/demand.js), 80% interval as stored by the forecast run',
   };

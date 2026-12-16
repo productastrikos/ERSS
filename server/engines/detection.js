@@ -57,6 +57,19 @@ const recent = [];
 const RECENT_MAX = 40;
 const timers = new Map();
 
+/**
+ * Detections whose `still` stage is held by the DEVICE rather than by a timer
+ * (`hold.external` — an edge device's own AI decides when ten seconds of stillness have
+ * passed, routes/ingest.js). id → { spec, index }. `release` moves one on, `cancel` ends it.
+ */
+const external = new Map();
+/** Released before its `still` stage was reached (the device's confirmation overtook it). */
+const releasedEarly = new Set();
+/** Each live detection's spec, so a device's update can change what stage 5 creates. */
+const specs = new Map();
+/** A held detection the device never confirms or withdraws is withdrawn after this. */
+const EXTERNAL_HOLD_MAX_MS = 3 * 60_000;
+
 export const list = () => recent.slice(0, RECENT_MAX);
 export const get = (id) => recent.find((d) => d.id === id) ?? null;
 /** The detection that raised an incident, if one did — the console links them both ways. */
@@ -124,10 +137,19 @@ export async function run(spec) {
     incidentRef: null,
     alertId: null,
     error: null,
+    /** Pushed by an edge device (routes/ingest.js) rather than scripted: what it reported —
+     *  device, people in view and down, snapshot, the evidence clip once uploaded. */
+    edge: spec.edge ?? null,
+    /** Ended before an incident: the person got up, or the device withdrew it. */
+    cancelled: null,
   };
 
   recent.unshift(detection);
-  if (recent.length > RECENT_MAX) recent.length = RECENT_MAX;
+  if (recent.length > RECENT_MAX) {
+    for (const old of recent.slice(RECENT_MAX)) specs.delete(old.id);
+    recent.length = RECENT_MAX;
+  }
+  specs.set(detection.id, spec);
 
   await advance(detection, 0, spec);
   return detection;
@@ -139,7 +161,9 @@ async function advance(detection, index, spec) {
   const stage = stages[index];
   detection.stage = stage;
   detection.stageIndex = index;
-  detection.stageAt = nowIso();
+  // The stillness is counted from when the device saw the person land, not from when its
+  // message arrived — the console's counter and the device's own counter then agree.
+  detection.stageAt = stage === 'still' && spec.stillSince ? spec.stillSince : nowIso();
 
   try {
     if (stage === 'alert') detection.alertId = raiseAlert(detection)?.id ?? null;
@@ -152,6 +176,20 @@ async function advance(detection, index, spec) {
   publish(detection);
 
   if (index + 1 >= stages.length) return;
+  if (stage === 'still' && spec.hold?.external) {
+    // The device holds this stage: it says when the person has been still long enough
+    // (release) or that they got up (cancel). Already confirmed → a beat, then on.
+    external.set(detection.id, { spec, index });
+    const early = releasedEarly.delete(detection.id);
+    const timer = setTimeout(() => {
+      timers.delete(detection.id);
+      if (early) void step(detection.id);
+      else cancel(detection.id, 'No confirmation from the device');
+    }, early ? 1200 : EXTERNAL_HOLD_MAX_MS);
+    timer.unref?.();
+    timers.set(detection.id, timer);
+    return;
+  }
   const wait = spec.stageMs?.[stage] ?? (stage === 'still' ? spec.hold.stillSec * 1000 : STAGE_MS[stage] ?? 2000);
   const timer = setTimeout(() => {
     timers.delete(detection.id);
@@ -190,13 +228,72 @@ async function createIncident(d, spec) {
   bus.publish('detection:incident', { detectionId: d.id, incidentRef: incident.ref, runId: spec.runId ?? null });
 }
 
+// ── Held by the device (`hold.external`) ─────────────────────────────────────
+
+async function step(id) {
+  const held = external.get(id);
+  const detection = get(id);
+  if (!held || !detection || detection.cancelled) return;
+  external.delete(id);
+  await advance(detection, held.index + 1, held.spec);
+}
+
+/**
+ * The device says the person has stayed down and still long enough: on to validate,
+ * confirm, alert and the incident. `apply` updates the detection and its spec first (the
+ * stillness row, how many people are down) so the incident is created from the latest.
+ * Called before the `still` stage is even reached, it takes effect the moment it is.
+ */
+export function release(id, apply) {
+  const detection = get(id);
+  if (!detection || detection.cancelled) return false;
+  const held = external.get(id);
+  apply?.(detection, specs.get(id) ?? null);
+  if (!held) {
+    if (detection.stageIndex < detection.stages.indexOf('still')) releasedEarly.add(id);
+    publish(detection);
+    return true;
+  }
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  void step(id);
+  return true;
+}
+
+/** Ended without an incident — the person got up, or the device withdrew it. */
+export function cancel(id, reason) {
+  const detection = get(id);
+  if (!detection || detection.incidentRef || detection.cancelled) return false;
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  external.delete(id);
+  releasedEarly.delete(id);
+  detection.cancelled = { at: nowIso(), reason };
+  publish(detection);
+  logger.info({ detection: id, reason }, '[detection] ended without an incident');
+  return true;
+}
+
+/** Something new about a detection (the clip arrived, a second person went down). `apply`
+ *  also gets the spec, so news that arrives before stage 5 reaches the incident it creates. */
+export function update(id, apply) {
+  const detection = get(id);
+  if (!detection) return null;
+  apply(detection, specs.get(id) ?? null);
+  publish(detection);
+  return detection;
+}
+
 /** Stop everything in flight — the simulation stopping must not leave a stage ticking. */
 export function clear() {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
+  external.clear();
+  releasedEarly.clear();
 }
 
 export function reset() {
   clear();
   recent.length = 0;
+  specs.clear();
 }

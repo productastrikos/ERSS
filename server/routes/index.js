@@ -23,10 +23,20 @@ import liveRoutes from './live.js';
 import insightsRoutes from './insights.js';
 import reportRoutes from './reports.js';
 import eventRoutes from './events.js';
+import ingestRoutes from './ingest.js';
+import callRoutes from './calls.js';
+import demoRoutes from './demo.js';
+import studioRoutes from './studio.js';
+import studioAiRoutes from './studioAi.js';
 
 export function registerRoutes(app) {
   app.use('/api/auth/uaepass', uaepassRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/studio', studioRoutes);   // Astrikos Studio: cards and feeds (read key), results pushed back (push key)
+  app.use('/api', studioAiRoutes);        // /studio-ai — Studio's results as the console reads them
+  // First of the /api routers: edge devices authenticate with an API key, not a session, so
+  // nothing mounted at /api must get to them first (routes/ingest.js).
+  app.use('/api', ingestRoutes);          // /ingest/* (devices), /evidence/* (signed), /edge/devices
   app.use('/api', bootstrapRoutes);
   app.use('/api', referenceRoutes);
   app.use('/api/layers', layerRoutes);
@@ -37,6 +47,8 @@ export function registerRoutes(app) {
   app.use('/api', analyticsRoutes);       // /analytics/response-time, /ranking
   app.use('/api', advisoryRoutes);        // /advisories
   app.use('/api', sosRoutes);             // /sos — citizen app
+  app.use('/api', demoRoutes);            // /demo/crews, /demo/my-unit/area — the field app's demo sign-in
+  app.use('/api', callRoutes);            // /calls/live — a live 998 call from the app, the AI agent answering
   app.use('/api', meRoutes);              // /me/medical-profile
   app.use('/api', assistantRoutes);       // /assistant/ask
   app.use('/api', patientRoutes);         // /incidents/:ref/patients, /patients/:id/*
