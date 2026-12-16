@@ -19,6 +19,8 @@ import { count, duration, pct, UNIT_KIND_LABEL, durationUnit } from '../../../li
 import { navigate } from '../../../lib/router';
 import type { CompareNext, CompareResult, CompareRow } from '../../../lib/types';
 import { useInsight } from './useInsight';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
 
 const kindLabel = (k: string) => { const s = t(`kind.${k}`); return s === `kind.${k}` ? k.replace(/_/g, ' ') : s; };
 
@@ -112,6 +114,7 @@ export function ComparisonTab() {
     <div className={`insights__compare${result.stale ? ' is-stale' : ''}`}>
       <p className="pillar__sub">{t('insights.compare.sub')}</p>
       <FilterBar note={t('insights.compare.windowNote', { days })} />
+      {r && <SourceLine items={[r.provenance]} />}
 
       {result.loading && <Skeleton height={300} />}
       {result.error && <ErrorState body={result.error} />}
@@ -152,7 +155,7 @@ export function ComparisonTab() {
                          forecastFromX={f.predict && r.next.calls ? 3 : null} />
               <ForecastNote meta={{ method: r.next.method, caveats: [] }}  show={f.predict} />
             </Card>
-            <Card title={t('insights.compare.responseTrend')} subtitle={t('insights.compare.threeWindows', { days })}>
+            <Card title={t('insights.compare.responseTrend')} subtitle={t('insights.compare.threeWindows', { days })} actions={<SourceTag p={r.provenance} compact />}>
               <LineChart series={trendOf((w) => w.p50Sec, r.next.p50Sec, t('kpi.responseP50'), 'var(--series-3)')} height={140}
                          yFormat={(v) => duration(Math.round(v))}
                          xLabels={(x) => WINDOW_LABELS[x] ?? ''} xTickEvery={1}
@@ -161,13 +164,13 @@ export function ComparisonTab() {
           </div>
 
           <div className="pillar__grid">
-            <Card title={t('insights.compare.byKind')} subtitle={t('insights.compare.byKindSub')} flush>
+            <Card title={t('insights.compare.byKind')} subtitle={t('insights.compare.byKindSub')} actions={<SourceTag p={r.provenance} compact />} flush>
               <CompareTable rows={r.byKind} label={kindLabel} predict={f.predict} />
             </Card>
-            <Card title={t('insights.compare.byZone')} subtitle={t('insights.compare.byZoneSub')} flush>
+            <Card title={t('insights.compare.byZone')} subtitle={t('insights.compare.byZoneSub')} actions={<SourceTag p={r.provenance} compact />} flush>
               <CompareTable rows={r.byZone} label={(k) => k} predict={f.predict} />
             </Card>
-            <Card title={t('insights.compare.byUnitKind')} subtitle={t('chart.clickToFilter')}>
+            <Card title={t('insights.compare.byUnitKind')} subtitle={t('chart.clickToFilter')} actions={<SourceTag p={r.provenance} compact />}>
               <BarList items={r.byUnitKind.filter((x) => x.key).map((u) => ({
                 key: u.key, label: UNIT_KIND_LABEL[u.key] ?? u.key, value: u.calls,
                 predicted: f.predict ? u.predictedCalls : null,
@@ -176,7 +179,7 @@ export function ComparisonTab() {
               }))} format={count} showPredicted={f.predict}
                 selected={f.unitKind} onSelect={(v) => toggleValue(f, 'unitKind', v)} />
             </Card>
-            <Card title={t('insights.compare.byHour')} subtitle={t('insights.compare.byHourSub')}>
+            <Card title={t('insights.compare.byHour')} subtitle={t('insights.compare.byHourSub')} actions={<SourceTag p={r.provenance} compact />}>
               <LineChart
                 series={[
                   { name: t('insights.compare.now'), points: r.byHour.map((h) => ({ x: Number(h.key), y: h.calls })) },

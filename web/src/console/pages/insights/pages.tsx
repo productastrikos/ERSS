@@ -7,7 +7,7 @@
  * inside the shared InsightsShell.
  */
 
-import { LayoutGrid, Crosshair, GitCompare, Headset, Gauge, History, TrendingUp, BrainCircuit } from 'lucide-react';
+import { LayoutGrid, Crosshair, GitCompare, Headset, Gauge, History, TrendingUp } from 'lucide-react';
 import { InsightsShell } from './InsightsShell';
 import { OverviewTab } from './OverviewTab';
 import { RadialSearchTab } from './RadialSearchTab';
@@ -16,7 +16,6 @@ import { CallCentreTab } from './CallCentreTab';
 import { PerformanceTab } from './PerformanceTab';
 import { ReplayTab } from './ReplayTab';
 import { AdvisoryTab } from './AdvisoryTab';
-import { StudioTab } from './StudioTab';
 
 export const OverviewPage = () => <InsightsShell icon={LayoutGrid} title="insights.tab.overview"><OverviewTab /></InsightsShell>;
 export const RadialSearchPage = () => <InsightsShell icon={Crosshair} title="insights.tab.radial"><RadialSearchTab /></InsightsShell>;
@@ -26,5 +25,3 @@ export const PerformancePage = () => <InsightsShell icon={Gauge} title="insights
 export const ReplayPage = () => <InsightsShell icon={History} title="insights.tab.replay"><ReplayTab /></InsightsShell>;
 /** What the AI foresaw for each incident, and how the forecast changed — beside Replay. */
 export const AdvisoryPage = () => <InsightsShell icon={TrendingUp} title="insights.tab.advisory"><AdvisoryTab /></InsightsShell>;
-/** What Astrikos Studio's analytics and models produced — results only; nothing is computed here. */
-export const StudioPage = () => <InsightsShell icon={BrainCircuit} title="insights.tab.studio"><StudioTab /></InsightsShell>;

@@ -996,3 +996,20 @@ CREATE TABLE IF NOT EXISTS studio_results (
   received_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (type, key, computed_at)
 );
+
+-- The console's page requests Studio's page flows answer (services/studioInsights.js): each one
+-- is an endpoint plus its knobs and filters; the answers land in studio_results as 'insight'.
+CREATE TABLE IF NOT EXISTS studio_requests (
+  key           text PRIMARY KEY,
+  flow          text NOT NULL,
+  endpoint      text NOT NULL,
+  params        jsonb NOT NULL,
+  first_at      timestamptz NOT NULL DEFAULT now(),
+  last_at       timestamptz NOT NULL DEFAULT now(),
+  hits          integer NOT NULL DEFAULT 1,
+  waiting_since timestamptz);
+CREATE INDEX IF NOT EXISTS studio_requests_flow_idx ON studio_requests (flow, last_at DESC);
+
+-- Who computed each forecast row: 'erss' (services/demandForecast.js) or 'studio' (Astrikos Studio's
+-- "ERSS · Demand forecast" flow, received through services/studioBridge.js).
+ALTER TABLE demand_forecast ADD COLUMN IF NOT EXISTS computed_by text NOT NULL DEFAULT 'erss';

@@ -10,6 +10,7 @@
 
 import type { GeoSurface } from '../shared/map/geo/hexbin';
 import type {
+  Provenance, DataCatalogue,
   CallVoice,
   Bootstrap, SessionUser, Zone, Agency, Station, Hospital, MakaniPoint, Aed,
   Incident, Unit, Assignment, Advisory, Paged, ApiErrorShape, GeoJSONFeatureCollection,
@@ -24,7 +25,7 @@ import type {
   CrewAssist, NearestAmbulance,
   UaePassConfig, HospitalBoard, AgencyBoard, PartnerAlert, PartnerStep, PartnerVehicle, MajorIncident,
   CallRecord, Forecast, EventSummary, EventPlan, AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast,
-  StudioAiResponse, StudioBridgeStatus,
+  StudioAiResponse, StudioBridgeStatus, AnalyticsSources,
 } from './types';
 import { getToken } from './authToken';
 import { t } from './i18n';
@@ -373,6 +374,10 @@ export const api = {
   // ── Astrikos Studio — what Studio computed, as the bridge holds it ────────
   studioAi: () => get<StudioAiResponse>('/api/studio-ai'),
   studioAiPull: () => post<StudioBridgeStatus>('/api/studio-ai/pull'),
+  /** Which source each analytic value is on now: Astrikos Studio or ERSS's fallback. */
+  analyticsSources: () => get<AnalyticsSources>('/api/studio-ai/sources'),
+  /** The Data sources page: every API, and whether its data comes from Studio right now. */
+  studioCatalogue: (backtest = false) => get<DataCatalogue>('/api/studio-ai/catalogue', backtest ? { backtest: '1' } : undefined),
 
   // ── Scenarios ─────────────────────────────────────────────────────────────
   scenarios: {
@@ -432,7 +437,7 @@ export const api = {
     /** The AI advisory page: every incident the AI has forecast for. */
     advisedIncidents: () => get<{ incidents: AdvisedIncident[] }>('/api/live/advisory/incidents'),
     /** Past incidents from the record — like Replay's list. */
-    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[] }>('/api/live/advisory/past', priority ? { priority } : undefined),
+    advisoryPast: (priority?: 'P1' | 'P2') => get<{ incidents: PastAdvisory[]; provenance?: Provenance }>('/api/live/advisory/past', priority ? { priority } : undefined),
     /** One past incident: the forecast at dispatch, checked against what happened. */
     advisoryRetro: (ref: string) => get<RetroForecast>(`/api/live/incidents/${encodeURIComponent(ref)}/foresight/retro`),
     /** How one incident's forecast changed, version by version. */

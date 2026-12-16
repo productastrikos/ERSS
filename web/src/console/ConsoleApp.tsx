@@ -20,7 +20,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, CalendarRange, Command, Crosshair, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, TrendingUp, UserRound,
+  AlertTriangle, Ambulance, ArrowRight, BrainCircuit, CalendarRange, Command, Crosshair, Database, Eye, EyeOff, FileText, Gauge, GitCompare, Headset, History, LayoutDashboard, LayoutGrid, Loader2, LockKeyhole, LogOut, Moon, PanelRightClose, PanelRightOpen, Radar, RotateCcw, Sparkles, Sun, TrendingUp, UserRound,
 } from 'lucide-react';
 
 import { useSession, usePoc, useCan, loadBootstrap, signIn, signOut, setClock } from '../lib/stores/session';
@@ -51,9 +51,11 @@ import { LiveOpsPage } from './pages/liveops/LiveOpsPage';
 import { IntelligencePage } from './pages/intelligence/IntelligencePage';
 import { CommandCentrePage } from './pages/command/CommandCentrePage';
 import { ReportsPage } from './pages/reports/ReportsPage';
+import { DataSourcesPage } from './pages/datasources/DataSourcesPage';
+import { AnalyticsStatus } from './shell/AnalyticsStatus';
 import { EventsPage } from './pages/events/EventsPage';
 import {
-  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage, StudioPage,
+  OverviewPage, RadialSearchPage, ComparisonPage, CallCentrePage, PerformancePage, ReplayPage, AdvisoryPage,
 } from './pages/insights/pages';
 
 /** The one grouped nav section left; Dashboard and Command Centre are standalone (see
@@ -89,7 +91,6 @@ const ROUTES: Route[] = [
   { path: '/insights/performance', label: 'insights.tab.performance',icon: Gauge,           capabilities: ['analytics.view'], section: 'insights', key: 'p', render: () => <PerformancePage /> },
   { path: '/insights/replay',      label: 'insights.tab.replay',     icon: History,         capabilities: ['analytics.view'], section: 'insights', key: 'y', render: () => <ReplayPage /> },
   { path: '/insights/advisory',   label: 'insights.tab.advisory',   icon: TrendingUp,      capabilities: ['analytics.view', 'operations.view', 'advisories.view'], section: 'insights', key: 'a', render: () => <AdvisoryPage /> },
-  { path: '/insights/studio',     label: 'insights.tab.studio',     icon: BrainCircuit,    capabilities: ['analytics.view', 'operations.view', 'advisories.view', 'executive.view'], section: 'insights', key: 's', render: () => <StudioPage /> },
   {
     path: '/command', label: 'nav.commandCentre', icon: Command, section: null, key: 'k',
     // Any-of: whichever of Command Centre's six internal tabs a role can see, they can
@@ -99,13 +100,15 @@ const ROUTES: Route[] = [
   },
   // Every incident, kept — preview, edit and download its report (PDF / Excel).
   { path: '/reports', label: 'nav.reports', icon: FileText, capabilities: ['operations.view', 'analytics.view', 'executive.view'], section: null, key: 'e', render: () => <ReportsPage /> },
+  // Where every API's data comes from now: Astrikos Studio, ERSS's fallback, or live operations.
+  { path: '/data-sources', label: 'nav.dataSources', icon: Database, capabilities: ['operations.view', 'analytics.view', 'executive.view', 'advisories.view'], section: null, key: 's', render: () => <DataSourcesPage /> },
   // Kept, reachable by URL, but not part of the ambulance service's everyday nav.
   { path: '/intelligence', label: 'nav.intelligence', icon: Gauge, capabilities: ['intelligence.view'], section: null, render: () => <IntelligencePage /> },
 ];
 
 /** Rendered with no group eyebrow, in this exact order, around the "Insights" group. */
 const STANDALONE_BEFORE = ['/dashboard', '/live', '/events'];
-const STANDALONE_AFTER = ['/command', '/reports'];
+const STANDALONE_AFTER = ['/command', '/reports', '/data-sources'];
 
 const SECTIONS: Array<{ key: Section; label: string }> = [
   { key: 'insights', label: 'nav.section.insights' },
@@ -422,6 +425,8 @@ function StatusBar() {
         <Dot tone={live === 'live' ? 'success' : live === 'offline' ? 'danger' : 'warning'} />
         {' '}{live === 'live' ? t('live.live') : t(`live.${live}`)}
       </span>
+
+      <AnalyticsStatus />
 
       {boot?.integrations && (
         <>

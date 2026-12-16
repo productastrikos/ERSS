@@ -42,7 +42,9 @@ export class Studio {
       const d = await this.get(url);
       if (Array.isArray(d)) return d;
       rows.push(...(d.results || []));
-      url = d.next ? d.next.replace(/^https?:\/\/[^/]+/, '') : null;
+      // Studio's "next" links drop one /api from the path (/api/x/?page=2 for /api/api/x/):
+      // keep our own path and take only the page query from them.
+      url = d.next ? p.split('?')[0] + new URL(d.next).search : null;
     }
     return rows;
   }

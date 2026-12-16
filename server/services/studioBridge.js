@@ -24,6 +24,11 @@ import { studioScope } from '../config/studio.js';
 import { logger } from '../lib/logger.js';
 import { nowMs } from '../lib/clock.js';
 import { emitTo, room } from '../realtime/index.js';
+import { EventEmitter } from 'node:events';
+
+/** 'result' ({ type, key, computedAt }) for every new or changed result — services/analyticsSource.js listens. */
+export const studioEvents = new EventEmitter();
+studioEvents.setMaxListeners(50);
 
 // ── The contract ─────────────────────────────────────────────────────────────
 
@@ -31,8 +36,14 @@ import { emitTo, room } from '../realtime/index.js';
 export const RESULT_TYPES = new Set([
   'kpi.value', 'forecast', 'anomaly', 'advisory', 'alert', 'cluster', 'foresight',
   'coverage', 'report', 'parameters', 'model', 'prediction',
+  // A console page's answer to one request (services/studioInsights.js): the whole response body.
+  'insight',
 ]);
 const MAX_BYTES = 256 * 1024;
+// A page answer is a whole response body: the radial search's demand surface (every call of a
+// year on a fine grid, with its 24 hours) runs to around a megabyte. The flow sends a large one
+// on its own and leaves anything over ~1.8 MB to ERSS (express takes 2 MB a request).
+const MAX_BYTES_BY_TYPE = { insight: 1900 * 1024 };
 
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
@@ -45,7 +56,8 @@ export function validateEnvelope(e) {
   if (e.valid_until != null && !isTime(e.valid_until)) return 'valid_until must be an ISO time when given';
   if (e.source != null && (typeof e.source !== 'object' || Array.isArray(e.source))) return 'source must be an object when given';
   if (e.payload == null || typeof e.payload !== 'object') return 'payload must be an object or an array';
-  if (Buffer.byteLength(JSON.stringify(e)) > MAX_BYTES) return `the result is larger than ${MAX_BYTES / 1024} KB`;
+  const max = MAX_BYTES_BY_TYPE[e.type] ?? MAX_BYTES;
+  if (Buffer.byteLength(JSON.stringify(e)) > max) return `the result is larger than ${max / 1024} KB`;
   return null;
 }
 
@@ -71,6 +83,22 @@ function ensureTable() {
   return table;
 }
 
+// ── Sinks: results that belong in an ERSS table rather than in studio_results ──
+
+/**
+ * Some results are rows of an existing ERSS table — Studio's demand forecast is the
+ * `demand_forecast` rows every demand panel already reads, Studio's advisories are rows
+ * of `advisories`. A sink claims such a result and writes it where it belongs; it returns
+ * { store: false } to keep it out of studio_results (each forecast batch is ~100 results
+ * an hour), or { store: true } to keep it as well (a batch's completion marker).
+ */
+const sinks = [];
+export function registerSink(match, handler) { sinks.push({ match, handler }); }
+
+/** The newest result per (type, key), held in memory: the console asks on every refresh. */
+const latestCache = new Map();
+const cacheKey = (type, key) => `${type}\u0000${key}`;
+
 /**
  * Stores one result. `via` = push | pull. A result with the same (type, key, computed_at) as
  * one already held replaces it — a correction, or an hourly result refreshed within its hour —
@@ -78,6 +106,14 @@ function ensureTable() {
  */
 export async function accept(e, via) {
   await ensureTable();
+  const sink = sinks.find((k) => k.match(e));
+  if (sink) {
+    const { store } = await sink.handler(e, via);
+    if (!store) {
+      studioEvents.emit('result', { type: e.type, key: e.key, computedAt: e.computed_at, via });
+      return { stored: true };
+    }
+  }
   const { rows } = await pool.query(
     `INSERT INTO studio_results (type, key, computed_at, valid_until, source, payload, via)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -86,12 +122,32 @@ export async function accept(e, via) {
             via = EXCLUDED.via, received_at = now()
       WHERE studio_results.payload IS DISTINCT FROM EXCLUDED.payload
          OR studio_results.valid_until IS DISTINCT FROM EXCLUDED.valid_until
-     RETURNING id`,
+     RETURNING *`,
     [e.type, e.key.trim(), e.computed_at, e.valid_until ?? null, JSON.stringify(e.source ?? {}), JSON.stringify(e.payload), via],
   );
   const stored = rows.length > 0;
-  if (stored) emitTo(room.consoleFleet, 'studio:result', { type: e.type, key: e.key, computedAt: e.computed_at });
+  if (stored) {
+    const row = shape(rows[0]);
+    const held = latestCache.get(cacheKey(row.type, row.key));
+    if (!held || held.computedAt <= row.computedAt) latestCache.set(cacheKey(row.type, row.key), row);
+    emitTo(room.consoleFleet, 'studio:result', { type: e.type, key: e.key, computedAt: e.computed_at });
+    studioEvents.emit('result', { type: e.type, key: e.key, computedAt: e.computed_at, via });
+  }
   return { stored };
+}
+
+/** The newest result for one (type, key), or null. Read from memory after the first ask. */
+export async function latestOne(type, key) {
+  const k = cacheKey(type, key);
+  if (latestCache.has(k)) {
+    const r = latestCache.get(k);
+    return r && { ...r, stale: r.validUntil ? new Date(r.validUntil).getTime() < nowMs() : false };
+  }
+  await ensureTable();
+  const rows = await many('SELECT * FROM studio_results WHERE type = $1 AND key = $2 ORDER BY computed_at DESC LIMIT 1', [type, key]);
+  const r = rows[0] ? shape(rows[0]) : null;
+  latestCache.set(k, r);
+  return r;
 }
 
 const shape = (r) => ({
@@ -106,9 +162,11 @@ const shape = (r) => ({
 /** The newest result per (type, key), optionally of the given types only. */
 export async function latest(types = null) {
   await ensureTable();
+  // Page answers ('insight', one per filter) and per-incident predictions ('prediction') are
+  // many and large: read them by key, not in the default listing.
   const rows = await many(
     `SELECT DISTINCT ON (type, key) * FROM studio_results
-      WHERE ($1::text[] IS NULL OR type = ANY($1))
+      WHERE ($1::text[] IS NULL OR type = ANY($1)) AND ($1::text[] IS NOT NULL OR type NOT IN ('insight', 'prediction'))
       ORDER BY type, key, computed_at DESC`,
     [types],
   );
@@ -179,7 +237,8 @@ class StudioClient {
       const d = await this.call('GET', url);
       if (Array.isArray(d)) return d;
       rows.push(...(d?.results ?? []));
-      url = d?.next ? d.next.replace(/^https?:\/\/[^/]+/, '') : null;
+      // Studio's "next" links drop one /api from the path: keep ours, take only the page query.
+      url = d?.next ? path.split('?')[0] + new URL(d.next).search : null;
     }
     return rows;
   }
@@ -229,6 +288,9 @@ async function pullModels(s) {
           target: md.target_column ?? null,
           metrics: Object.fromEntries(Object.entries(r.metrics ?? {}).map(([k, v]) => [k, round(v)])),
           features: md.feature_columns?.length ?? null,
+          // The columns a prediction must send, in order (services/studioPredict.js).
+          featureColumns: Array.isArray(md.feature_columns) ? md.feature_columns
+            : typeof md.feature_columns === 'string' ? md.feature_columns.split(',').map((c) => c.trim()) : null,
           trainSamples: md.train_samples ?? null, testSamples: md.test_samples ?? null,
           rows: ex.analysis_results?.row_count ?? null,
         },
@@ -355,6 +417,124 @@ async function pullSurge(s, files, now) {
   };
 }
 
+// ── ERSS's rules in Studio's rules engine (Measurement Monitor) ─────────────
+
+const MM = '/api/measurement-monitor';
+const RULES_PREFIX = 'ERSS · ';
+const refOf = (name) => /\(([^()]+)\)\s*$/.exec(name ?? '')?.[1] ?? null;
+
+/**
+ * The ERSS use cases' open findings (ops/studio/build-erss-rules.mjs), as one result:
+ * type 'advisory', key 'erss:rules', computed when Studio last evaluated them. Each finding
+ * pairs Studio's event (open since, last seen, occurrences, peak) with the rule's latest
+ * insight for that asset (the text, the evidence, the advisory's title and recommendation).
+ * services/advisories.js files them; the result's age is how ERSS knows Studio is still
+ * evaluating, and so whether to run those detectors itself.
+ */
+async function pullRules(s) {
+  const usecases = (await s.all(`${MM}/usecases/`)).filter((u) => u.usecase_name?.startsWith(RULES_PREFIX));
+  if (!usecases.length) return null;
+  const findings = [];
+  const evaluated = [];
+  for (const u of usecases) {
+    if (u.last_evaluated_at) evaluated.push(Date.parse(u.last_evaluated_at));
+    const [events, insights] = await Promise.all([
+      s.all(`${MM}/events/?usecase=${u.usecase_id}`),
+      s.call('GET', `${MM}/usecases/${u.usecase_id}/insights/?page_size=200`),
+    ]);
+    const latest = new Map();
+    for (const i of insights?.results ?? insights ?? []) {
+      const k = `${i.insight_id}\u0000${i.entity_name}`;
+      if (!latest.has(k)) latest.set(k, i); // newest first
+    }
+    for (const e of events.filter((x) => x.status === 'open' && x.usecase === u.usecase_id)) {
+      const i = latest.get(`${e.rule_id}\u0000${e.asset?.name}`);
+      findings.push({
+        ruleId: e.rule_id, ruleName: e.parameter_name, usecase: u.usecase_name,
+        asset: { id: e.asset?.id ?? null, name: e.asset?.name ?? null, ref: refOf(e.asset?.name) },
+        severity: e.severity, firstSeenAt: e.first_seen_at, lastSeenAt: e.last_seen_at,
+        occurrences: e.occurrence_count, peak: e.peak_value, last: e.last_value, breachPct: e.last_breach_pct,
+        insightAt: i?.timestamp ?? null, insightText: i?.insight_text ?? null,
+        evidence: i?.metadata?.evidence_metrics ?? null,
+        advisory: i?.advisory ? { title: i.advisory.name, recommendation: i.advisory.recommendation, status: i.advisory.status } : null,
+      });
+    }
+  }
+  const at = evaluated.length ? Math.max(...evaluated) : nowMs();
+  return {
+    type: 'advisory', key: 'erss:rules',
+    computed_at: new Date(at).toISOString(),
+    valid_until: new Date(at + 2 * HOUR).toISOString(),
+    source: { kind: 'rules', name: 'ERSS · Studio rules', usecases: usecases.map((u) => u.usecase_name) },
+    payload: {
+      usecases: usecases.map((u) => ({ id: u.usecase_id, name: u.usecase_name, active: u.is_active, lastEvaluatedAt: u.last_evaluated_at })),
+      findings,
+    },
+  };
+}
+
+// ── Starting a flow on request ───────────────────────────────────────────────
+
+const flowIds = { at: 0, byName: new Map(), loading: null };
+/** Studio's flow ids by full name; listed again at most every ten minutes. */
+function loadFlowIds(fullName) {
+  if (!pullConfigured() || flowIds.byName.has(fullName) || nowMs() - flowIds.at < 10 * 60_000) return Promise.resolve();
+  client ??= new StudioClient();
+  flowIds.loading ??= client.all('/api/api/flows/')
+    .then((flows) => { flowIds.byName = new Map(flows.map((f) => [f.full_name, f.id])); })
+    .finally(() => { flowIds.at = nowMs(); flowIds.loading = null; });
+  return flowIds.loading;
+}
+
+/**
+ * The flow's page in Studio (its design and its runs), for the console's "Open in Studio"
+ * link; null until the flow's id is known (it is looked up in the background).
+ */
+export function flowLink(fullName) {
+  const id = flowIds.byName.get(fullName);
+  if (!id) { loadFlowIds(fullName).catch(() => {}); return null; }
+  return env.studio.url ? `${env.studio.url.replace(/\/+$/, '')}/flows/library/${id}` : null;
+}
+
+/**
+ * Starts one of the ERSS flows in Studio now (its Airflow schedule's "trigger"), by full name,
+ * e.g. flows/erss/erss_overview. Used when the console asks for a figure Studio has not
+ * computed yet. Returns false when the bridge is not configured or Studio refuses.
+ */
+export async function triggerFlow(fullName) {
+  if (!pullConfigured()) return false;
+  client ??= new StudioClient();
+  await loadFlowIds(fullName);
+  const id = flowIds.byName.get(fullName);
+  if (!id) return false;
+  await client.call('POST', `/api/api/flows/${id}/airflow/dag/current/trigger/`, {});
+  return true;
+}
+
+let nudgeTimer = null;
+/** Studio's "Send to ERSS" action: read the rules' findings now, once per burst of calls. */
+/**
+ * Runs one of Studio's saved models on a CSV (header + rows) and returns Studio's answer:
+ * { predictions, probabilities, … }. Used for the per-incident predictions.
+ */
+export async function predictCsv(modelFile, csv) {
+  if (!pullConfigured()) throw new Error('The Studio bridge is not configured');
+  client ??= new StudioClient();
+  return client.predict(modelFile, {}, csv);
+}
+
+export function nudgeRules() {
+  if (!pullConfigured()) return false;
+  if (nudgeTimer) return true;
+  nudgeTimer = setTimeout(() => {
+    nudgeTimer = null;
+    client ??= new StudioClient();
+    void step('rules', () => pullRules(client));
+  }, 5_000);
+  nudgeTimer.unref?.();
+  return true;
+}
+
 // ── The pull loop ────────────────────────────────────────────────────────────
 
 const state = {
@@ -414,10 +594,13 @@ export async function pullNow() {
     await step('kpis', () => pullKpis(client));
     await step('forecast', () => pullForecast(client, files, now));
     await step('surge', () => pullSurge(client, files, now));
+    await step('rules', () => pullRules(client));
     const failed = Object.entries(state.steps).filter(([, v]) => !v.ok).map(([k]) => k);
     state.lastError = failed.length ? `failed: ${failed.join(', ')}` : null;
     if (!failed.length) state.lastOkAt = state.lastPullAt;
     await pool.query(`DELETE FROM studio_results WHERE type <> 'model' AND computed_at < now() - interval '90 days'`).catch(() => {});
+    // The live KPIs arrive every minute: two days of them is plenty of history.
+    await pool.query(`DELETE FROM studio_results WHERE key LIKE 'live:%' AND computed_at < now() - interval '2 days'`).catch(() => {});
   } catch (err) {
     state.lastError = err.message;
     logger.warn({ err: err.message }, '[studio-bridge] pull failed');

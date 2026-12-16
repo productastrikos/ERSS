@@ -34,6 +34,7 @@ import { geoDensityLayer, GEO_RAMP, type GeoMode } from '../../../shared/map/lay
 import { bandOf, formatMeasure, hexbin, type GeoMeasure, type HexCell, type HexSurface } from '../../../shared/map/geo/hexbin';
 import { useFilters, filterKey, toQuery, windowMonths } from '../../../lib/filters';
 import { useInsight } from './useInsight';
+import { SourceTag } from '../../../shared/source/SourceTag';
 
 const surfaceMap = createMapView('insights-geo', [geoDensityLayer, radialLayer, buildingsLayer], {
   persist: false,
@@ -167,6 +168,7 @@ export function DemandSurface({ centre, radiusM, points, stations = [], onPickPl
   return (
     <div className={`geo${geo.stale ? ' is-stale' : ''}`}>
       <div className="geo__controls">
+        <SourceTag p={geo.data?.provenance} compact />
         <div className="geo__group" role="group" aria-label={t('insights.geo.mode')}>
           {MODES.map((m) => (
             <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => setMode(m.key)}>

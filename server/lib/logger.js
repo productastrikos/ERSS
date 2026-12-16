@@ -13,6 +13,9 @@ export const logger = pino({
     // A password or token must never reach a log line, including inside an error.
     paths: [
       'password', '*.password', 'req.body.password', 'req.headers.cookie',
+      // Request logs carry the headers: the bearer token and the Studio and edge-device keys.
+      'req.headers.authorization', 'req.headers["x-studio-key"]', 'req.headers["x-studio-push-key"]',
+      'req.headers["x-api-key"]', 'res.headers["set-cookie"]',
       'emiratesId', '*.emiratesId', 'apiKey', '*.apiKey', 'sessionSecret',
     ],
     censor: '[redacted]',

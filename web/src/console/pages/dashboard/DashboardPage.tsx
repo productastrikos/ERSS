@@ -47,6 +47,7 @@ import { AssignedCrewCard } from '../../detail/AssignedCrewCard';
 import { Chip, Dot, EmptyState } from '../../../shared/ui';
 import { ExportButton, ReportButton } from '../../../shared/report/ExportButton';
 import { feedDoc, hospitalsDoc, liveDoc, todayDoc } from './exports';
+import { SourceTag } from '../../../shared/source/SourceTag';
 import './dashboard.scss';
 
 const RANK: Record<Priority, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
@@ -148,7 +149,7 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
         <ExportButton label={t('dash.exp.todayBtn')} build={() => todayDoc(summary, by)} title={t('dash.exp.todayTitle')} />
       </div>
       <div className="hero-tile hero-tile--primary is-openable" {...opener({ kind: 'kpi', key: 'response' })}>
-        <div className="hero-tile__label"><Timer aria-hidden /> {t('dash.responseToday')}</div>
+        <div className="hero-tile__label"><Timer aria-hidden /> {t('dash.responseToday')} <SourceTag p={kpi?.provenance} compact /></div>
         <div className="hero-tile__split">
           <div className="hero-tile__main">
             <div className="hero-tile__row">
@@ -164,7 +165,7 @@ function HeroBand({ summary }: { summary: LiveSummary | null }) {
       </div>
 
       <div className="hero-tile is-openable" {...opener({ kind: 'kpi', key: 'within' })}>
-        <div className="hero-tile__label"><CircleCheck aria-hidden /> {t('dash.withinTarget')}</div>
+        <div className="hero-tile__label"><CircleCheck aria-hidden /> {t('dash.withinTarget')} <SourceTag p={kpi?.provenance} compact /></div>
         <div className="hero-tile__body">
           <div className="hero-tile__row">
             <span className={`hero-tile__value ${within == null ? '' : within >= 90 ? 'is-good' : within >= 75 ? 'is-warn' : 'is-bad'}`}>

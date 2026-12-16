@@ -20,6 +20,8 @@ import { useFilters, filterKey, toQuery, windowDays, horizonHours } from '../../
 import { count, decimal1, duration, pct, SOURCE_LABEL, durationUnit } from '../../../lib/format';
 import type { CallCentreResult } from '../../../lib/types';
 import { useInsight } from './useInsight';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
 import { CallLogCard } from './CallLogCard';
 
 const CLASS_LABEL: Record<string, string> = {
@@ -108,6 +110,7 @@ export function CallCentreTab() {
       {/* Every call the AI call-taker answered — live, and kept after Restart PoC. */}
       <CallLogCard />
       <FilterBar />
+      {r && <SourceLine items={[r.provenance]} />}
 
       {result.loading && <Skeleton height={300} />}
       {result.error && <ErrorState body={result.error} />}
@@ -182,15 +185,15 @@ export function CallCentreTab() {
             </Card>
 
             <div className="pillar__grid">
-              <Card title={t('insights.callcentre.sources')} subtitle={t('chart.clickToFilter')}>
+              <Card title={t('insights.callcentre.sources')} subtitle={t('chart.clickToFilter')} actions={<SourceTag p={r.provenance} compact />}>
                 <BarList items={r.sources.map((s) => ({ key: s.source, label: SOURCE_LABEL[s.source] ?? s.source, value: s.calls }))}
                          format={count} selected={f.source} onSelect={(v) => toggleValue(f, 'source', v)} />
               </Card>
-              <Card title={t('insights.callcentre.classes')} subtitle={t('insights.callcentre.classesSub')}>
+              <Card title={t('insights.callcentre.classes')} subtitle={t('insights.callcentre.classesSub')} actions={<SourceTag p={r.provenance} compact />}>
                 <BarList items={r.classes.map((c) => ({ label: CLASS_LABEL[c.bucket] ? t(CLASS_LABEL[c.bucket]) : c.bucket, value: c.calls }))}
                          format={count} tone="var(--series-3)" />
               </Card>
-              <Card title={t('insights.callcentre.complaints')} subtitle={t('chart.clickToFilter')} className="pillar__span2">
+              <Card title={t('insights.callcentre.complaints')} subtitle={t('chart.clickToFilter')} className="pillar__span2" actions={<SourceTag p={r.provenance} compact />}>
                 {r.complaints.length ? (
                   <BarList items={r.complaints.map((c) => ({
                     key: c.complaint, label: complaintLabel(c.complaint), value: c.calls,

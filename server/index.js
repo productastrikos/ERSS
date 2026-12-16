@@ -38,6 +38,9 @@ import { extendHistory } from './db/seed/history.js';
 import { startDemandForecastLoop } from './services/demandForecast.js';
 import { startAdvisoryLoop } from './services/advisories.js';
 import { startStudioBridge } from './services/studioBridge.js';
+import { startAnalyticsSource } from './services/analyticsSource.js';
+import { startStudioInsights } from './services/studioInsights.js';
+import { startStudioPredict } from './services/studioPredict.js';
 
 const { warnings } = validateEnv(logger);
 const startedAt = new Date();
@@ -157,6 +160,9 @@ startLiveSimulation();      // road watch, AI dispatch and crews — starts itse
 startPartnerSim();          // fire engines and patrols driving to the scene
 startEdgeWatch();           // edge analytics devices: marked offline when their heartbeat stops
 startStudioBridge();        // Astrikos Studio's results: received when pushed, pulled every few minutes
+startAnalyticsSource();     // Studio first, ERSS as the fallback, for every analytic value — and the alert when it falls back
+startStudioInsights();      // the Insights pages and the Dashboard card: Studio's answers, ERSS's when it cannot
+startStudioPredict();       // each dispatched incident: Studio's ML prediction of its response time and target
 
 // Seeded history ends when the seed last ran. Carry it forward so "today" is never empty —
 // in the background, so a slow catch-up never delays the API coming up.

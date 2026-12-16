@@ -26,6 +26,10 @@ import { onSocket } from '../../../lib/socket';
 import type { AdvisedIncident, AdvisoryHistory, PastAdvisory, RetroForecast } from '../../../lib/types';
 import { Card, EmptyState, ErrorState, Skeleton } from '../../../shared/ui';
 import { Foresight } from '../../detail/Foresight';
+import { SourceLine } from '../../../shared/source/SourceLine';
+import { SourceTag } from '../../../shared/source/SourceTag';
+import { MlPrediction } from '../../../shared/source/MlPrediction';
+import type { Provenance } from '../../../lib/types';
 import './advisory.scss';
 
 const GST = 'Asia/Dubai';
@@ -57,14 +61,14 @@ function useAdvised() {
 }
 
 function usePast(priority: 'P1' | 'P2' | null) {
-  const [state, setState] = useState<{ key: string; list: PastAdvisory[] } | null>(null);
+  const [state, setState] = useState<{ key: string; list: PastAdvisory[]; provenance?: Provenance } | null>(null);
   const key = priority ?? 'all';
   useEffect(() => {
     let alive = true;
-    api.live.advisoryPast(priority ?? undefined).then((r) => alive && setState({ key, list: r.incidents })).catch(() => alive && setState({ key, list: [] }));
+    api.live.advisoryPast(priority ?? undefined).then((r) => alive && setState({ key, list: r.incidents, provenance: r.provenance })).catch(() => alive && setState({ key, list: [] }));
     return () => { alive = false; };
   }, [key, priority]);
-  return state?.key === key ? state.list : null;
+  return state?.key === key ? state : null;
 }
 
 function useHistory(ref: string | null) {
@@ -98,7 +102,8 @@ export function AdvisoryTab() {
   const askedPast = params.get('past') === '1';
   const [prio, setPrio] = useState<'P1' | 'P2' | null>(null);
   const { list, error } = useAdvised();
-  const past = usePast(prio);
+  const pastState = usePast(prio);
+  const past = pastState?.list ?? null;
 
   // The selection: what the URL asks for, else the newest live/session one, else the newest past one.
   const selected = useMemo(() => {
@@ -145,11 +150,14 @@ export function AdvisoryTab() {
 
           <Card title={t('insights.advisory.pastTitle')} subtitle={t('insights.advisory.pastSub')}
                 actions={(
+                  <>
+                  <SourceTag p={pastState?.provenance} compact />
                   <div className="advisory__filter" role="group" aria-label={t('filter.priority')}>
                     {([null, 'P1', 'P2'] as const).map((p) => (
                       <button key={p ?? 'all'} type="button" aria-pressed={prio === p} onClick={() => setPrio(p)}>{p ?? t('incident.all')}</button>
                     ))}
                   </div>
+                  </>
                 )} flush>
             {!past ? <Skeleton height={160} /> : past.length === 0 ? <p className="advisory__none">{t('insights.advisory.pastNone')}</p> : (
               <ul className="advisory__list advisory__list--past">
@@ -251,11 +259,14 @@ function PastAdvisoryView({ refName }: { refName: string }) {
         </div>
       </header>
 
+      <SourceLine items={[r.data.provenance]} />
       <div className="advisory__score">
         <div><span>{t('insights.advisory.issued')}</span><strong>{clock(v.at)}</strong><small>{t('insights.advisory.atDispatch')}</small></div>
         <div><span>{t('insights.advisory.itemsForeseen')}</span><strong>{v.items.length}</strong><small>{v.headline}</small></div>
         <div data-good={s.checked > 0 && s.right === s.checked}><span>{t('insights.advisory.checked')}</span><strong>{s.right}/{s.checked}</strong><small>{t('insights.advisory.happenedAsForecast')}{s.partly ? ` · ${t('insights.advisory.nPartly', { n: s.partly })}` : ''}</small></div>
       </div>
+
+      <MlPrediction ml={v.ml} actualSec={v.ml?.actual?.responseSec} withinTarget={v.ml?.actual?.withinTarget} />
 
       <Card title={t('insights.advisory.retroTitle')} subtitle={t('insights.advisory.retroSub')} flush>
         <ul className="advisory__retro">

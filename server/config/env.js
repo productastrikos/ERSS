@@ -76,6 +76,17 @@ export const env = {
     bridgePass: str('STUDIO_BRIDGE_PASS', ''),
     pullSec: int('STUDIO_PULL_SEC', 300),
     timeoutMs: int('STUDIO_TIMEOUT_MS', 15000),
+    /**
+     * Where each analytic value on the console comes from (services/analyticsSource.js).
+     * auto = Studio's result while it is fresh, ERSS's own calculation when it is not (the
+     * default); studio = Studio's result only, even when out of date; local = ERSS only.
+     * ANALYTICS_SOURCE_OVERRIDES sets single values: "kpi.today=local,advisories=studio".
+     */
+    sourceMode: str('ANALYTICS_SOURCE', 'auto'),
+    /** How long a console page waits for Studio to compute a figure it was just asked for
+     *  before ERSS computes it instead (services/studioInsights.js). */
+    insightWaitMs: int('STUDIO_INSIGHT_WAIT_MS', 8000),
+    sourceOverrides: list('ANALYTICS_SOURCE_OVERRIDES'),
   },
 
   auth: {

@@ -19,7 +19,11 @@ import { pocFleet } from '../config/poc.js';
 import { pool } from '../lib/db.js';
 import { nowMs } from '../lib/clock.js';
 import { timingSafeEqual } from 'node:crypto';
-import { validateEnvelope, accept } from '../services/studioBridge.js';
+import { validateEnvelope, accept, nudgeRules } from '../services/studioBridge.js';
+import { demandHistory } from '../services/demandForecast.js';
+import { advisoryInputs } from '../services/intelligence.js';
+import { pendingFor, INSIGHT_FLOWS } from '../services/studioInsights.js';
+import { eventInputs } from '../services/events.js';
 
 const router = Router();
 
@@ -61,6 +65,18 @@ router.post('/results', wrap(async (req, res) => {
   let stored = 0;
   for (const e of list) if ((await accept(e, 'push')).stored) stored += 1;
   res.status(stored ? 201 : 200).json({ received: list.length, stored, duplicates: list.length - stored });
+}));
+
+/**
+ * POST /api/studio/advisories/nudge — the "Send to ERSS" action on the ERSS rules in Studio's
+ * Measurement Monitor (ops/studio/build-erss-rules.mjs --nudge). Studio calls it when a rule
+ * raises an advisory; ERSS then reads the rules' open findings at once instead of at its next
+ * pull. The body is ignored: what ERSS files is what it reads back from Studio. Push key.
+ */
+router.post('/advisories/nudge', wrap(async (req, res) => {
+  if (!env.studio.pushKey) return res.status(503).json({ error: { code: 'push_off', message: 'STUDIO_PUSH_KEY is not set on this ERSS server' } });
+  if (!pushKeyMatches(req)) throw unauthorised('Missing or wrong X-Studio-Push-Key');
+  res.status(202).json({ queued: nudgeRules(), rule: typeof req.body?.rule_id === 'string' ? req.body.rule_id.slice(0, 40) : null });
 }));
 
 router.use((req, _res, next) => (req.user ? next() : next(unauthorised('Studio adapter: missing or wrong X-Studio-Key'))));
@@ -318,7 +334,7 @@ SELECT v.ref, v.priority, v.kind, v.state, v.outcome, v.source,
        v.zone_ref, v.zone_class, v.unit_ref, v.unit_kind, h.ref AS hospital_ref,
        v.reported_at, i.dispatched_at, i.first_onscene_at, i.closed_at,
        v.gst_hour AS hour, v.gst_dow AS weekday,
-       v.call_handling_sec, v.dispatch_sec, v.acknowledge_sec, v.turnout_sec, v.travel_sec, v.response_sec,
+       v.call_handling_sec, v.dispatch_sec, v.acknowledge_sec, v.turnout_sec, v.travel_sec, v.response_sec, v.vrt_sec,
        v.route_proposed_sec AS route_eta_sec, v.within_target,
        GREATEST(v.reported_at, i.dispatched_at, i.first_onscene_at, i.closed_at) AS changed_at
   FROM v_incident_response v
@@ -348,6 +364,43 @@ router.get('/incidents', wrap(async (req, res) => {
   });
 }));
 
+/**
+ * What Studio's "ERSS · Demand forecast" flow runs ERSS's demand model on: seeded calls per
+ * community per hour over the lookback, with the model's settings and the run's bounds.
+ * counts = [communityIndex, epochHour, calls] for every non-empty hour.
+ */
+router.get('/demand-history', wrap(async (_req, res) => {
+  res.json(await demandHistory());
+}));
+
+/**
+ * What a Studio page flow should compute now (flows/erss/erss_<flow>): the requests a console
+ * is waiting on, then the views opened in the last hours. Each item is { key, endpoint,
+ * params: { knobs, filters }, waiting }; the flow posts each answer to /results as type
+ * 'insight' under the same key.
+ */
+router.get('/insight-requests', wrap(async (req, res) => {
+  const flows = new Set(Object.values(INSIGHT_FLOWS));
+  const flow = String(req.query.flow ?? '');
+  if (!flows.has(flow)) return res.status(422).json({ error: { code: 'validation_failed', message: `flow must be one of: ${[...flows].join(', ')}` } });
+  res.json({ flow, requests: await pendingFor(flow, req.query.limit) });
+}));
+
+/**
+ * What Studio's "ERSS · Events" flow plans an event with that is not in the database: the
+ * event's permit facts and the hospitals (services/events.js → eventInputs).
+ */
+router.get('/event-inputs', wrap(async (req, res) => {
+  const out = eventInputs(String(req.query.ref ?? ''));
+  if (!out) return res.status(404).json({ error: { code: 'not_found', message: 'No event with that reference' } });
+  res.json(out);
+}));
+
+/** What Studio's "ERSS · Advisories" flow runs the equity, coverage and pre-empt detectors on. */
+router.get('/advisory-inputs', wrap(async (_req, res) => {
+  res.json(await advisoryInputs());
+}));
+
 /** The entities and measurement keys the time series uses (the Studio builder reads this too). */
 router.get('/scope', wrap(async (_req, res) => {
   const { rows: hospitals } = await pool.query('SELECT ref, name, ed_beds, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng FROM hospitals ORDER BY ref');
@@ -358,8 +411,8 @@ router.get('/scope', wrap(async (_req, res) => {
 router.get('/', (_req, res) => {
   res.json({
     adapter: 'erss-studio', version: 1,
-    endpoints: ['/kpis', '/kpi/:key', '/fleet', '/active', '/response-trend', '/daily', '/call-types', '/hospitals', '/feed', '/map/units', '/map/stations', '/map/hospitals', '/timeseries', '/incidents', '/scope'],
-    push: 'POST /results (X-Studio-Push-Key)',
+    endpoints: ['/kpis', '/kpi/:key', '/fleet', '/active', '/response-trend', '/daily', '/call-types', '/hospitals', '/feed', '/map/units', '/map/stations', '/map/hospitals', '/timeseries', '/incidents', '/demand-history', '/advisory-inputs', '/insight-requests', '/event-inputs', '/scope'],
+    push: 'POST /results, POST /advisories/nudge (X-Studio-Push-Key)',
   });
 });
 

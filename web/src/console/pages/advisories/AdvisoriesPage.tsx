@@ -18,11 +18,14 @@ import '../pillar.scss';
 interface AdvisoryRow {
   id: string; ref: string; severity: 'info' | 'warning' | 'alert' | 'emergency'; category: string;
   title: string; body: string; state: string; recommendedAction: string | null;
-  assignedAgencyCode: string | null; createdAt: string; detector: string;
+  assignedAgencyCode: string | null; createdAt: string; detector: string; engineVersion?: string | null;
   evidence: { factors?: Array<{ name: string; contribution: number; direction?: 'up' | 'down'; detail?: string }>; confidence?: number | null; window?: { from: string; to: string } };
 }
 
 type SeverityFilter = 'all' | 'emergency' | 'alert' | 'warning' | 'info';
+/** Who last computed it: Astrikos Studio (its flows and rules engine) or ERSS's own detectors. */
+const sourceLabel = (r: AdvisoryRow) => (r.engineVersion?.startsWith('studio') ? t('source.studioShort') : t('source.erss'));
+
 const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
   emergency: 'danger', alert: 'warning', warning: 'warning', info: 'neutral',
 };
@@ -101,6 +104,7 @@ export function AdvisoriesPage() {
                     <Chip tone={SEVERITY_TONE[r.severity]}>{t(`severity.${r.severity}`)}</Chip>
                     <Chip tone="neutral">{r.category}</Chip>
                     <Chip tone="neutral">{r.state}</Chip>
+                    <Chip tone={r.engineVersion?.startsWith('studio') ? 'info' : 'neutral'}>{sourceLabel(r)}</Chip>
                   </div>
                   <strong style={{ color: 'var(--app-text)' }}>{r.title}</strong>
                   <span style={{ fontSize: 12, color: 'var(--app-text-muted)' }}>{r.body}</span>
@@ -112,7 +116,7 @@ export function AdvisoriesPage() {
         </div>
       )}
 
-      <Modal title={open?.title ?? ''} subtitle={open ? `${open.ref} · ${open.detector}` : undefined} open={!!open} onClose={() => setOpen(null)} width={640}
+      <Modal title={open?.title ?? ''} subtitle={open ? `${open.ref} · ${open.detector} · ${sourceLabel(open)}` : undefined} open={!!open} onClose={() => setOpen(null)} width={640}
         footer={open && canAct ? (
           <div style={{ display: 'flex', gap: 'var(--sp-8)' }}>
             <Button variant="secondary" onClick={() => void runAction(open.ref, 'dismiss')}>{t('advisory.dismiss')}</Button>

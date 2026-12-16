@@ -16,6 +16,7 @@ import { wrap, validation, notFound } from '../lib/errors.js';
 import { requireAnyCap } from '../lib/auth.js';
 import { parseFilters } from '../lib/filters.js';
 import * as insights from '../services/insights.js';
+import { serve } from '../services/studioInsights.js';
 
 const router = Router();
 
@@ -55,7 +56,9 @@ router.get('/insights/almanac', VIEW, wrap(async (req, res) => {
     weeks: z.coerce.number().int().min(1).max(104).default(12),
     ahead: ahead(1, 8),
   }), req.query);
-  res.json(await insights.almanac({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  // Computed by Astrikos Studio's "ERSS · Overview" flow; ERSS's own when Studio cannot answer.
+  res.json(await serve('almanac', q, filters, () => insights.almanac({ ...q, filters })));
 }));
 
 router.get('/insights/monthly', VIEW, wrap(async (req, res) => {
@@ -63,7 +66,8 @@ router.get('/insights/monthly', VIEW, wrap(async (req, res) => {
     months: z.coerce.number().int().min(6).max(60).default(18),
     ahead: ahead(3, 12),
   }), req.query);
-  res.json(await insights.monthly({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  res.json(await serve('monthly', q, filters, () => insights.monthly({ ...q, filters })));
 }));
 
 router.get('/insights/daily', VIEW, wrap(async (req, res) => {
@@ -71,12 +75,14 @@ router.get('/insights/daily', VIEW, wrap(async (req, res) => {
   // (lib/filters.ts WINDOW_PRESETS) — a lower cap here just for this endpoint meant
   // picking 2y anywhere that read from `daily` threw a 422 the operator never asked for.
   const q = parse(z.object({ days: days(30), ahead: ahead(7, 60) }), req.query);
-  res.json(await insights.daily({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  res.json(await serve('daily', q, filters, () => insights.daily({ ...q, filters })));
 }));
 
 router.get('/insights/call-types', VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ days: days(90), limit: z.coerce.number().int().min(3).max(40).default(10) }), req.query);
-  res.json(await insights.callTypes({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  res.json(await serve('call-types', q, filters, () => insights.callTypes({ ...q, filters })));
 }));
 
 /** The radial search (Concept Note §07): a circle anywhere, and everything inside it. */
@@ -88,9 +94,11 @@ router.get('/insights/radial', VIEW, wrap(async (req, res) => {
     months: z.coerce.number().int().min(1).max(36).default(12),
     ahead: ahead(3, 12),
   }), req.query);
-  res.json(await insights.radial({
-    lng: q.lng, lat: q.lat, radiusM: q.radius, months: q.months, ahead: q.ahead, filters: filtersOf(req),
-  }));
+  const filters = filtersOf(req);
+  // Computed by Astrikos Studio's "ERSS · Radial search" flow.
+  res.json(await serve('radial', q, filters, () => insights.radial({
+    lng: q.lng, lat: q.lat, radiusM: q.radius, months: q.months, ahead: q.ahead, filters,
+  })));
 }));
 
 /**
@@ -103,27 +111,35 @@ router.get('/insights/geo', VIEW, wrap(async (req, res) => {
     cell: z.coerce.number().min(0.0005).max(0.01).default(0.001),
     hours: z.coerce.boolean().default(false),
   }), req.query);
-  res.json(await insights.geo({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  res.json(await serve('geo', q, filters, () => insights.geo({ ...q, filters })));
 }));
 
 router.get('/insights/compare', VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ days: days(30) }), req.query);
-  res.json(await insights.compare({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  // Computed by Astrikos Studio's "ERSS · Comparison" flow.
+  res.json(await serve('compare', q, filters, () => insights.compare({ ...q, filters })));
 }));
 
 router.get('/insights/call-centre', VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ days: days(30), ahead: ahead(24, 48) }), req.query);
-  res.json(await insights.callCentre({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  // Computed by Astrikos Studio's "ERSS · Call centre" flow.
+  res.json(await serve('call-centre', q, filters, () => insights.callCentre({ ...q, filters })));
 }));
 
 router.get('/insights/performance', VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ days: days(30), ahead: ahead(7, 60) }), req.query);
-  res.json(await insights.performance({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  // Computed by Astrikos Studio's "ERSS · Performance" flow (the Dashboard's card too).
+  res.json(await serve('performance', q, filters, () => insights.performance({ ...q, filters })));
 }));
 
 router.get('/insights/eta-accuracy', VIEW, wrap(async (req, res) => {
   const q = parse(z.object({ days: days(90), ahead: ahead(7, 30) }), req.query);
-  res.json(await insights.etaAccuracy({ ...q, filters: filtersOf(req) }));
+  const filters = filtersOf(req);
+  res.json(await serve('eta-accuracy', q, filters, () => insights.etaAccuracy({ ...q, filters })));
 }));
 
 /**

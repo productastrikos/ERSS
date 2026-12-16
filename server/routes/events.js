@@ -8,6 +8,7 @@ import { wrap, notFound } from '../lib/errors.js';
 import { requireAnyCap } from '../lib/auth.js';
 import { actorFrom } from '../services/actor.js';
 import * as events from '../services/events.js';
+import { serve } from '../services/studioInsights.js';
 
 const router = Router();
 const VIEW = requireAnyCap('operations.view', 'analytics.view', 'executive.view', 'advisories.view');
@@ -18,9 +19,13 @@ router.get('/events', VIEW, wrap(async (_req, res) => {
 }));
 
 router.get('/events/:ref/plan', VIEW, wrap(async (req, res) => {
-  const plan = await events.planFor(req.params.ref);
+  const summary = events.summaryFor(req.params.ref);
+  if (!summary) throw notFound('Event');
+  // The plan is computed by Astrikos Studio's "ERSS · Events" flow; the summary (status,
+  // approval) is ERSS's own live state.
+  const plan = await serve('event-plan', { ref: req.params.ref }, {}, () => events.planCore(req.params.ref));
   if (!plan) throw notFound('Event');
-  res.json(plan);
+  res.json({ ...plan, value: { ...plan.value, summary } });
 }));
 
 router.post('/events/:ref/approve', PLAN, wrap(async (req, res) => {

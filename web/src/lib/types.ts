@@ -510,9 +510,41 @@ export type HospitalRanking = EngineResult<{
   requirement: { capability: string; why: string } | null;
 }>;
 
+/** Who computed a figure (server/services/analyticsSource.js). */
+export interface Provenance {
+  source: 'studio' | 'erss';
+  /** Studio: the flow or model that computed it. */
+  name?: string;
+  computedAt?: string | null;
+  via?: string;
+  /** ERSS: why not Studio — no-studio-result | studio-stale | studio-other-period | local-mode | scoped-view */
+  reason?: string | null;
+  /** ERSS: when Studio's last result was computed, if there was one. */
+  studioAt?: string | null;
+  /** The Studio flow that computes it (flows/erss/…) and its page in Studio, when known. */
+  flow?: string;
+  link?: string | null;
+  /** Studio: how long the flow took to compute it. */
+  ms?: number | null;
+}
+
+export interface AnalyticsSourceFeature {
+  label: string; studio: string; mode: 'auto' | 'studio' | 'local'; freshSec: number;
+  source: 'studio' | 'erss' | null; reason: string | null; since: string | null; servedAt: string | null; lastStudioAt: string | null;
+  shadow: { at: string; agree?: boolean; error?: string; pending?: boolean; diffs?: Record<string, { studio: number | null; erss: number | null; diff: number | null; ok: boolean }> } | null;
+}
+export interface AnalyticsSources {
+  overall: 'studio' | 'erss' | 'mixed' | 'unknown';
+  onStudio: number;
+  fellBack: number;
+  features: Record<string, AnalyticsSourceFeature>;
+}
+
 export interface KpiToday {
   window: { from: string; to: string };
   source: string;
+  /** Astrikos Studio's figures, or ERSS's own (with why). */
+  provenance?: Provenance;
   calls: number;
   responded: number;
   responseP50Sec: number | null;
@@ -868,6 +900,7 @@ export interface LiveAssignments {
 export interface LiveSummary {
   at: string;
   kpi: KpiToday;
+  trendProvenance?: Provenance;
   targets: Record<Priority, number>;
   fleet: {
     available: number; standby: number; relocating: number; assigned: number; responding: number;
@@ -980,6 +1013,8 @@ export interface AlmanacCell {
   withinTargetPct: number | null;
 }
 export interface AlmanacResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { weeks: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -995,6 +1030,8 @@ export interface AlmanacResult {
 }
 
 export interface MonthlyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { months: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1014,6 +1051,8 @@ export interface MonthlyResult {
 }
 
 export interface DailyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1033,6 +1072,8 @@ export interface CallTypeRow {
   predictedCalls: number; predictedChangePct: number | null;
 }
 export interface CallTypesResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1065,6 +1106,7 @@ export interface RadialPriority {
 }
 
 export interface RadialResult {
+  provenance?: Provenance;
   at: string;
   centre: { lng: number; lat: number };
   radiusM: number;
@@ -1104,6 +1146,7 @@ export interface CompareRow {
 /** One extrapolated metric for the window after this one. */
 export interface CompareNext { predicted: number; lower80: number; upper80: number; method: string }
 export interface CompareResult {
+  provenance?: Provenance;
   at: string;
   window: { days: number };
   source: string;
@@ -1125,6 +1168,7 @@ export interface CompareResult {
 }
 
 export interface CallCentreResult {
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1154,6 +1198,8 @@ export interface CallCentreResult {
 }
 
 export interface EtaAccuracyResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1170,6 +1216,8 @@ export interface EtaAccuracyResult {
 }
 
 export interface PerformanceResult {
+  /** Who computed it: Astrikos Studio's page flow, or ERSS (server/services/studioInsights.js). */
+  provenance?: Provenance;
   window: { days: number; to: string };
   source: string;
   filters: FilterEnvelope;
@@ -1441,6 +1489,8 @@ export interface ServerEvents {
   'sim:reset': { at: string; removed: number };
   /** Astrikos Studio produced a new result (pushed, or pulled by the bridge). Refetch /api/studio-ai. */
   'studio:result': { type: string; key: string; computedAt: string };
+  /** An analytic value switched between Astrikos Studio and ERSS's own calculation. */
+  'analytics:source': { feature: string; source: 'studio' | 'erss'; reason: string | null; at: string };
   /** The caller's own SOS changed; refetch /api/sos/:ref/status. A ping, never the detail. */
   'sos:update': { ref: string; at: string };
   /** The ambulance answering the caller's SOS moved. */
@@ -2019,8 +2069,29 @@ export interface ForecastItem {
 export interface Forecast {
   method: string;
   caveats: string[];
-  value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[] };
+  value: { incidentRef: string; at: string; closed: boolean; headline: string; comingCount: number; items: ForecastItem[]; ml?: MlPrediction };
 }
+
+/**
+ * Astrikos Studio's ML prediction for one incident (server/services/studioPredict.js): its
+ * response time and whether it meets its target, from what was known once the ambulance was
+ * chosen. `provenance.source` is 'none' when there is nothing (yet): not dispatched, or Studio
+ * could not answer — ERSS has no ML model of its own to fall back on.
+ */
+export interface MlPrediction {
+  responseSec?: number | null;
+  withinTargetPct?: number | null;
+  targetSec?: number | null;
+  algorithm?: string;
+  execution?: string;
+  inputs?: { priority: string; kind: string; zoneClass: string | null; unitKind: string; hour: number; weekday: number; routeEtaSec: number };
+  /** Once the ambulance has arrived: what happened, to hold the prediction to account. */
+  actual?: { responseSec: number; withinTarget: boolean | null } | null;
+  provenance: { source: 'studio' | 'none'; reason?: string; name?: string; computedAt?: string; ms?: number | null; model?: string };
+  /** The models' last check against completed responses; a model that failed it is held back (its figure is null). */
+  check?: MlCheck | null;
+}
+export type MlCheck = { at: string; responses: number; responseMaeSec: number | null; baselineMaeSec: number; responsePasses: boolean; withinTargetRightPct: number | null; baseRatePct: number; targetPasses: boolean };
 
 // ── Events — planned mass gatherings and the AI's medical-cover plan ─────────
 
@@ -2062,6 +2133,7 @@ export interface EventMove { at: string | null; phase: EventPhaseKey; from: (At 
 export interface EventFinding { key: string; tone: 'bad' | 'warn' | 'good' | 'info'; at: string | null; title: string; detail: string; suggest: string | null }
 export interface EventPlan {
   method: string; caveats: string[]; computedAt: string;
+  provenance?: Provenance;
   value: {
     summary: EventSummary;
     reachM: number;
@@ -2104,7 +2176,9 @@ export interface PastAdvisory {
 }
 export interface RetroForecast {
   method: string; caveats: string[];
+  provenance?: Provenance;
   value: {
+    ml?: MlPrediction;
     incidentRef: string; at: string; headline: string; retro: true;
     incident: { ref: string; kind: string; priority: Priority; complaint: string | null; source: string; zoneName: string | null; reportedAt: string };
     items: Array<ForecastItem & { outcome: { verdict: 'right' | 'partly' | 'wrong' | 'unknown'; text: string } }>;
@@ -2128,6 +2202,45 @@ export interface StudioResult<P = unknown> {
   receivedAt: string;
 }
 
+/** The Data sources page (server/services/dataCatalogue.js). */
+export interface DataCatalogueApi {
+  subsystem: string; api: string; what: string;
+  kind: 'studio' | 'model' | 'live' | 'erss';
+  feature: string | null;
+  studio?: string | null;
+  flow?: { path: string | null; link: string | null; schedule?: string } | null;
+  mode?: string;
+  freshSec?: number | null;
+  source?: 'studio' | 'erss' | null;
+  reason?: string | null;
+  since?: string | null;
+  servedAt?: string | null;
+  lastStudioAt?: string | null;
+  queue?: { waiting: number; active: number; answers: number; msP50: number | null; lastAsked: string | null } | null;
+  model?: string | null;
+}
+export interface DataCatalogueFlow {
+  flow: string; name: string; title: string; path: string; link: string | null; feature: string; mode: string;
+  endpoints: string[]; requests: number; active: number; waiting: number; hits: number;
+  lastAsked: string | null; answers: number; lastAnswer: string | null; msP50: number | null;
+}
+export interface DataCatalogueModel {
+  key: string; execution: string; task: string; algorithm: string; file: string; trainedAt: string | null;
+  metrics: Record<string, number | string> | null; target: string | null; features: number | null; trainSamples: number | null;
+}
+export interface DataCatalogue {
+  at: string;
+  bridge: StudioBridgeStatus;
+  summary: { apis: number; studio: number; onStudioNow: number; fallback: number; notAskedYet: number; model: number; live: number; erss: number };
+  apis: DataCatalogueApi[];
+  flows: DataCatalogueFlow[];
+  ml: {
+    models: DataCatalogueModel[];
+    predictions: { predictions: number; today: number; lastAt: string | null; msP50: number | null } | null;
+    backtest: null | { error: string } | (MlCheck & { ms: number });
+  };
+}
+
 export interface StudioBridgeStatus {
   pullConfigured: boolean;
   pushConfigured: boolean;
@@ -2147,5 +2260,6 @@ export interface StudioModel { execution: string; model: string; modelFile: stri
 
 export interface StudioAiResponse {
   bridge: StudioBridgeStatus;
+  sources?: AnalyticsSources;
   results: Partial<Record<'kpi.value' | 'forecast' | 'anomaly' | 'model' | string, StudioResult[]>>;
 }
