@@ -78,7 +78,7 @@ mkdir -p gateway/config
 docker run --rm --entrypoint sh thingsboard/tb-gateway:3.8.7 -c 'cd /thingsboard_gateway/config && tar cf - .' | tar -C gateway/config -xf -
 docker compose build
 set -a; . ./.env; set +a
-docker run --rm --entrypoint python -e TOKEN_ERSS_GATEWAY -v "$PWD/gateway:/g" erss-vdev:2.0 /g/patch_config.py
+docker run --rm --user 0 --entrypoint python -e TOKEN_ERSS_GATEWAY -v "$PWD/gateway:/g" erss-vdev:2.0 /g/patch_config.py
 docker compose up -d
 docker compose logs --tail 30 erss-gateway
 ```

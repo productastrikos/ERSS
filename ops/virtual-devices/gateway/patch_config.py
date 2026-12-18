@@ -3,7 +3,7 @@
 Runs on the server inside the lab image (no host Python needed), after the gateway image's default
 config has been copied into gateway/config (see README, "Site gateway"):
 
-  docker run --rm --entrypoint python -e TOKEN_ERSS_GATEWAY -v "$PWD/gateway:/g" erss-vdev:2.0 /g/patch_config.py
+  docker run --rm --user 0 --entrypoint python -e TOKEN_ERSS_GATEWAY -v "$PWD/gateway:/g" erss-vdev:2.0 /g/patch_config.py
 
 Only the keys it names are changed; everything else stays as the gateway version ships it.
 """
