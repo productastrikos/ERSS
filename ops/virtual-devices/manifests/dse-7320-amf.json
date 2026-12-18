@@ -368,7 +368,7 @@
   "mains_failure": "The DEWA utility supply to the command centre is lost: the controller starts the engine and transfers the load.",
   "fail_to_start": "The engine will not fire: three crank attempts, then a Fail to start shutdown alarm; the controller locks out.",
   "low_fuel": "Fuel level drops to 9 %: low fuel warning, shutdown when the tank runs dry.",
-  "high_coolant_temp": "Cooling fault while running: coolant climbs to the 98 °C shutdown.",
+  "high_coolant_temp": "Cooling fault while running (radiator blocked, fan belt slipping): coolant creeps up over about half an hour, through the 92 °C warning, to the 98 °C shutdown.",
   "comms_loss": "The controller stops answering Modbus."
  }
 }

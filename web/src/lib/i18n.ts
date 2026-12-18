@@ -2739,6 +2739,7 @@ const en: Dict = {
   'alerts.cat.call': 'Incoming 999 call',
   'alerts.cat.sos': 'SOS · citizen app',
   'alerts.cat.forecast': 'AI advisory',
+  'alerts.cat.facility': 'Command centre facility',
   'alerts.soundMute': 'Mute alert sound',
   'alerts.soundOn': 'Turn alert sound on',
   'unit.min': 'min',

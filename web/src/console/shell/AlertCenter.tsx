@@ -40,6 +40,10 @@ async function runAction(action: Action): Promise<boolean> {
         navigate(`/insights/advisory?incident=${encodeURIComponent(String(p.incidentRef))}`);
         return true;
 
+      case 'open_advisories':
+        navigate('/command?tab=advisories');
+        return true;
+
       case 'open_call':
         openDetail({ kind: 'call', ref: String(p.callId) });
         return true;
@@ -80,8 +84,9 @@ const CATEGORY_LABEL: Record<string, string> = {
   breach: 'alerts.cat.breach', arrival: 'alerts.cat.arrival', coverage: 'alerts.cat.coverage', hospital: 'alerts.cat.hospital',
   redispatch: 'alerts.cat.redispatch',
   duplicate: 'alerts.cat.duplicate', call: 'alerts.cat.call', forecast: 'alerts.cat.forecast', sos: 'alerts.cat.sos',
+  facility: 'alerts.cat.facility',
 };
-const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall, open_advisory: TrendingUp } as const;
+const ACTION_ICON = { open_incident: MapPin, dispatch_recommended: Send, relocate: MapPin, open_cluster: MapPin, open_call: PhoneCall, open_advisory: TrendingUp, open_advisories: TrendingUp } as const;
 
 // ── Bell + panel ─────────────────────────────────────────────────────────────
 

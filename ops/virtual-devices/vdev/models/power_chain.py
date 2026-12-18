@@ -100,9 +100,16 @@ class AmfGenset(Behaviour):
                 self.go('gen_on_load', now)
             elif in_state >= p['cooldown_s']:
                 self.go('mains_on_load', now)
-        elif s == 'locked_out' and not self.active('fail_to_start'):
-            self.alarm.discard('fail_to_start')     # reset at the controller
-            self.go('mains_on_load' if mains else 'start_delay', now)
+        elif s == 'locked_out':
+            # A shutdown alarm latches until it is reset at the controller (here: the fault cleared).
+            if not self.active('fail_to_start'):
+                self.alarm.discard('fail_to_start')
+            if not self.active('high_coolant_temp'):
+                self.alarm.discard('high_coolant_temp_shutdown')
+            if not self.active('low_fuel'):
+                self.alarm.discard('low_fuel_shutdown')
+            if not self.alarm:
+                self.go('mains_on_load' if mains else 'start_delay', now)
         if self.active('low_fuel') and self.fuel > 9:
             self.fuel = min(self.fuel, 9.5)
         if self.fuel <= 1 and self.state in ('warming', 'gen_on_load', 'mains_return_delay', 'cooling'):
@@ -120,8 +127,15 @@ class AmfGenset(Behaviour):
             self.run_s += dt
             self.fuel = max(0.0, self.fuel - (p['fuel_lph_idle'] + (p['fuel_lph_full'] - p['fuel_lph_idle']) * gen_kw / p['rated_kw'])
                             * dt / 3600 / p['tank_l'] * 100)
-        hot = p['coolant_running_c'] + (25 if self.active('high_coolant_temp') else 0)
-        self.coolant = lag(self.coolant, hot if running else p['ambient_c'] + 15, dt, 240 if running else 1800)
+        # A cooling fault (radiator blocked, fan belt slipping) heats the engine slowly: the coolant
+        # creeps up over half an hour, through the controller's warning, to the shutdown level.
+        # That build-up is what an early warning can catch.
+        fault = self.active('high_coolant_temp')
+        hot = p['coolant_running_c'] + (25 if fault else 0)
+        # Normal warm-up first; the slow creep starts once the engine is at its running temperature.
+        creeping = fault and self.coolant >= p['coolant_running_c']
+        tau = (p.get('coolant_fault_tau_s', 2400) if creeping else 240) if running else 1800
+        self.coolant = lag(self.coolant, hot if running else p['ambient_c'] + 15, dt, tau)
         if self.coolant >= p['coolant_shutdown_c'] and running:
             self.alarm.add('high_coolant_temp_shutdown')
             self.go('locked_out', now)

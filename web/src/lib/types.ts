@@ -925,7 +925,7 @@ export interface FeedItem {
   unitRef: string | null;
 }
 
-export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate' | 'open_cluster' | 'open_call' | 'open_advisory';
+export type AlertActionKind = 'open_incident' | 'dispatch_recommended' | 'relocate' | 'open_cluster' | 'open_call' | 'open_advisory' | 'open_advisories';
 
 export interface AlertItem {
   id: string;

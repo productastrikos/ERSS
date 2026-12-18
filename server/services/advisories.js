@@ -17,6 +17,7 @@ import {
 import { anomalyCandidate, equityCandidates, coverageGapCandidate, preemptShortfallCandidate } from '../engines/advisory.js';
 import { gate } from './analyticsSource.js';
 import { registerSink } from './studioBridge.js';
+import * as alerts from './alerts.js';
 
 /**
  * Detectors whose findings are about something the trial does not cover. The road-only
@@ -108,7 +109,8 @@ export async function generate({ only = null } = {}) {
     coverage && coverageGapCandidate(coverage),
     preempt && preemptShortfallCandidate(preempt),
   ].filter(Boolean);
-  return { ...(await fileCandidates(candidates)), detectors: only ?? ['anomaly', 'equity', 'coverage', 'preempt'] };
+  const { fresh: _fresh, ...filed } = await fileCandidates(candidates);
+  return { ...filed, detectors: only ?? ['anomaly', 'equity', 'coverage', 'preempt'] };
 }
 
 /**
@@ -117,6 +119,7 @@ export async function generate({ only = null } = {}) {
  */
 async function fileCandidates(candidates, { engineVersion } = {}) {
   let created = 0, updated = 0;
+  const fresh = [];
   await transaction(async (client) => {
     for (const c of candidates) {
       // A ref is only spent on a genuinely new finding — reserving one for a candidate
@@ -127,11 +130,32 @@ async function fileCandidates(candidates, { engineVersion } = {}) {
         [c.dedupeKey],
       );
       const ref = open.rows[0] ? null : await repo.nextAdvisoryRef(client, nowMs());
-      const { created: wasCreated } = await repo.upsertAdvisory(client, c, { ref, ...(engineVersion ? { engineVersion } : {}) });
-      if (wasCreated) created++; else updated++;
+      const { created: wasCreated, ref: filedRef } = await repo.upsertAdvisory(client, c, { ref, ...(engineVersion ? { engineVersion } : {}) });
+      if (wasCreated) { created++; fresh.push({ ref: filedRef, candidate: c }); } else updated++;
     }
   });
-  return { created, updated, evaluated: candidates.length };
+  return { created, updated, evaluated: candidates.length, fresh };
+}
+
+/**
+ * A new facility advisory (the command centre's power and comms, a station's UPS) is something
+ * the duty officer must see now, not when they next open the hub: it rings the alert centre.
+ * Only a genuinely new advisory rings; a refresh of an open one stays quiet.
+ */
+const FACILITY_LEVEL = { emergency: 'critical', alert: 'warning', warning: 'warning', info: 'info' };
+function ringFacility(fresh) {
+  for (const { ref, candidate: c } of fresh) {
+    if (c.category !== 'facility') continue;
+    alerts.raise({
+      key: `facility:${c.dedupeKey}`,
+      level: FACILITY_LEVEL[c.severity] ?? 'warning',
+      category: 'facility',
+      title: c.title,
+      body: c.recommendedAction ?? c.body ?? null,
+      actions: [{ kind: 'open_advisories', label: 'Open AI advisories', payload: { advisoryRef: ref } }],
+      speech: c.title.split(' — ')[0],
+    });
+  }
 }
 
 // ── Astrikos Studio's findings ───────────────────────────────────────────────
@@ -155,8 +179,9 @@ async function acceptStudioAdvisories(e) {
       zoneIds: (c.zoneRefs ?? []).map((r) => ids.get(r)).filter(Boolean),
       evidence: { ...(c.evidence ?? {}), computedBy: 'Astrikos Studio', flow: e.source?.name ?? 'ERSS · Advisories', computedAt: e.computed_at },
     }));
-  const r = await fileCandidates(candidates, { engineVersion: `studio-${e.payload?.engineVersion ?? '1.0.0'}` });
+  const { fresh, ...r } = await fileCandidates(candidates, { engineVersion: `studio-${e.payload?.engineVersion ?? '1.0.0'}` });
   logger.info({ ...r, from: 'studio' }, '[advisories] Studio findings filed');
+  ringFacility(fresh);
   return { store: true };
 }
 registerSink((e) => e.type === 'advisory' && e.key === 'erss:advisories', acceptStudioAdvisories);
@@ -178,6 +203,8 @@ export const STUDIO_RULES = {
   // Command centre power and comms circuit (generator → LT panel → comms UPS → 112 gateway, TETRA).
   'R-ERSS-CC-MAINS-001': { detector: 'cc-utility-lost-v1', category: 'facility', agencyCode: 'DCAS' },
   'R-ERSS-CC-GEN-001': { detector: 'cc-generator-shutdown-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-GENTEMP-001': { detector: 'cc-generator-overheat-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-GENFUEL-001': { detector: 'cc-generator-fuel-low-v1', category: 'facility', agencyCode: 'DCAS' },
   'R-ERSS-CC-UPSBATT-001': { detector: 'cc-ups-on-battery-v1', category: 'facility', agencyCode: 'DCAS' },
   'R-ERSS-CC-UPSLOW-001': { detector: 'cc-ups-runtime-low-v1', category: 'facility', agencyCode: 'DCAS' },
   'R-ERSS-CC-UPSOFF-001': { detector: 'cc-ups-output-off-v1', category: 'facility', agencyCode: 'DCAS' },
