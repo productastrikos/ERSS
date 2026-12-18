@@ -1,0 +1,312 @@
+{
+ "catalogue_id": "VD-SRT10KXLI",
+ "kind": "UPS",
+ "identity": {
+  "vendor_name": "APC by Schneider Electric",
+  "product_code": "SRT10KXLI",
+  "model_name": "Smart-UPS SRT 10000",
+  "product_name": "Smart-UPS SRT 10 kVA online UPS with network management card",
+  "revision": "emulated",
+  "vendor_url": "https://www.apc.com",
+  "user_application_name": "ERSS virtual lab emulation",
+  "serial_format": "AS%.0s2412%06d"
+ },
+ "description": "Communications UPS of the ERSS command centre: carries the 112 call gateway, the TETRA base station and the CAD servers. Register map: APC Modbus Register Map 990-9840B (SMT/SMX/SURTD/SRT); register 40001 = address 0; value = raw / scale; strings are 2 ASCII characters per register, space padded.",
+ "sources": [
+  "Schneider Electric / APC \"Modbus Register Map - Smart-UPS, Models with prefix SMT, SMX, SURTD, and SRT\", 990-9840B"
+ ],
+ "protocol": {
+  "modbus_tcp": {
+   "port": 502,
+   "unit_id": "any",
+   "function_codes": [
+    3
+   ],
+   "byte_order": "BIG",
+   "word_order": "BIG",
+   "max_connections": 4,
+   "fill": [
+    {
+     "start": 0,
+     "end": 160,
+     "word": 0
+    },
+    {
+     "start": 516,
+     "end": 600,
+     "word": 0
+    },
+    {
+     "start": 2048,
+     "end": 2060,
+     "word": 0
+    }
+   ]
+  }
+ },
+ "power": {
+  "fed_from": {
+   "host": "10.50.1.42",
+   "port": 8080,
+   "name": "ERSS-CC-MTR-01 LT panel, UPS feeder"
+  },
+  "controller_supply": "own"
+ },
+ "constants": {
+  "fw_version": "UPS 15.5",
+  "model_str": "Smart-UPS SRT 10000",
+  "sku_str": "SRT10KXLI",
+  "va_rating": 10000,
+  "w_rating": 10000,
+  "test_string": "12345678",
+  "test_4b_1": 305419896,
+  "test_2b_1": 4660
+ },
+ "registers": [
+  {
+   "name": "ups_status_bf",
+   "doc_register": 40001,
+   "address": 0,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "bits",
+   "description": "UPSStatus_BF: bit 1 online, 2 on battery, 4 output off, 6 input bad, 21 overload"
+  },
+  {
+   "name": "battery_runtime_s",
+   "doc_register": 40129,
+   "address": 128,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "s",
+   "description": "Runtime remaining",
+   "normal": [
+    600,
+    100000
+   ]
+  },
+  {
+   "name": "battery_charge_pct",
+   "doc_register": 40131,
+   "address": 130,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "%",
+   "description": "State of charge",
+   "scale": 512,
+   "normal": [
+    80,
+    100
+   ]
+  },
+  {
+   "name": "battery_voltage_v",
+   "doc_register": 40132,
+   "address": 131,
+   "fc": 3,
+   "type": "int16",
+   "unit": "V",
+   "description": "Battery voltage DC",
+   "scale": 32
+  },
+  {
+   "name": "battery_temperature_c",
+   "doc_register": 40136,
+   "address": 135,
+   "fc": 3,
+   "type": "int16",
+   "unit": "°C",
+   "description": "Battery temperature",
+   "scale": 128,
+   "normal": [
+    15,
+    40
+   ]
+  },
+  {
+   "name": "output_real_power_pct",
+   "doc_register": 40137,
+   "address": 136,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "%",
+   "description": "Output real power, % of rated W",
+   "scale": 256
+  },
+  {
+   "name": "output_load_pct",
+   "doc_register": 40139,
+   "address": 138,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "%",
+   "description": "Output apparent power, % of rated VA (load)",
+   "scale": 256,
+   "normal": [
+    0,
+    90
+   ]
+  },
+  {
+   "name": "output_current_a",
+   "doc_register": 40141,
+   "address": 140,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "A",
+   "description": "Output current",
+   "scale": 32
+  },
+  {
+   "name": "output_voltage_v",
+   "doc_register": 40143,
+   "address": 142,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "V",
+   "description": "Output voltage",
+   "scale": 64
+  },
+  {
+   "name": "output_frequency_hz",
+   "doc_register": 40145,
+   "address": 144,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "Hz",
+   "description": "Output frequency",
+   "scale": 128
+  },
+  {
+   "name": "input_status_bf",
+   "doc_register": 40151,
+   "address": 150,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "bits",
+   "description": "Input status bitfield"
+  },
+  {
+   "name": "input_voltage_v",
+   "doc_register": 40152,
+   "address": 151,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "V",
+   "description": "Input voltage",
+   "scale": 64,
+   "normal": [
+    207,
+    253
+   ]
+  },
+  {
+   "name": "fw_version",
+   "doc_register": 40517,
+   "address": 516,
+   "fc": 3,
+   "type": "string",
+   "unit": "",
+   "description": "Firmware version",
+   "words": 8
+  },
+  {
+   "name": "model_str",
+   "doc_register": 40533,
+   "address": 532,
+   "fc": 3,
+   "type": "string",
+   "unit": "",
+   "description": "Model",
+   "words": 16
+  },
+  {
+   "name": "sku_str",
+   "doc_register": 40549,
+   "address": 548,
+   "fc": 3,
+   "type": "string",
+   "unit": "",
+   "description": "SKU",
+   "words": 16
+  },
+  {
+   "name": "serial_number",
+   "doc_register": 40565,
+   "address": 564,
+   "fc": 3,
+   "type": "string",
+   "unit": "",
+   "description": "Serial number",
+   "words": 8
+  },
+  {
+   "name": "va_rating",
+   "doc_register": 40589,
+   "address": 588,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "VA",
+   "description": "Apparent power rating"
+  },
+  {
+   "name": "w_rating",
+   "doc_register": 40590,
+   "address": 589,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "W",
+   "description": "Real power rating"
+  },
+  {
+   "name": "test_string",
+   "doc_register": 42051,
+   "address": 2050,
+   "fc": 3,
+   "type": "string",
+   "unit": "",
+   "description": "Byte-order test string, always 12345678",
+   "words": 4
+  },
+  {
+   "name": "test_4b_1",
+   "doc_register": 42055,
+   "address": 2054,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "",
+   "description": "Byte-order test, always 0x12345678"
+  },
+  {
+   "name": "test_2b_1",
+   "doc_register": 42059,
+   "address": 2058,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "",
+   "description": "Byte-order test, always 0x1234"
+  }
+ ],
+ "model": {
+  "behaviour": "ac_ups",
+  "site_utc_offset_h": 4,
+  "load_base_pct": 38,
+  "load_day_swing_pct": 8,
+  "runtime_full_load_min": 8,
+  "peukert": 1.2,
+  "input_low_v": 176,
+  "input_high_v": 280,
+  "nominal_out_v": 230,
+  "nominal_hz": 50,
+  "ambient_c": 24,
+  "rated_va": 10000,
+  "battery_float_v": 218,
+  "battery_nominal_v": 192,
+  "low_battery_pct": 25
+ },
+ "faults": {
+  "battery_degradation": "Battery capacity fades to 40 % over 20 minutes: runtime falls, replace-battery alert.",
+  "overload": "Load climbs past the 10 kVA rating over 3 minutes.",
+  "comms_loss": "The network management card stops answering Modbus."
+ }
+}

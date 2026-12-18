@@ -1,0 +1,153 @@
+# ERSS virtual device lab.
+#
+#   Medic 22 station        ERSS-UPS-01      DC UPS                    Modbus TCP  host :15021
+#   Command centre power    ERSS-CC-GEN-01   generator AMF controller  Modbus TCP  host :15041
+#   (one circuit)           ERSS-CC-MTR-01   LT panel incomer meter    Modbus TCP  host :15042
+#                           ERSS-CC-UPS-01   communications UPS        Modbus TCP  host :15043
+#                           ERSS-CC-SBC-01   112 call gateway          SNMP        host udp :16144
+#                           ERSS-CC-TBS-01   TETRA base station        SNMP        host udp :16145
+#
+#   utility ─▶ GEN-01 (ATS) ─▶ MTR-01 (LT panel) ─▶ UPS-01 ─┬▶ SBC-01
+#                                                           └▶ TBS-01
+#
+# The site gateway (ThingsBoard IoT Gateway, the engine's own gateway software) polls every device
+# over Modbus and SNMP on the lab network and publishes to Studio's Real-Time IoT Engine over MQTT.
+# Lab control (inject / clear faults) on 127.0.0.1:151NN only; the devices reach each other's
+# control port on the lab network for their power feed.
+
+name: erss-vdev
+
+x-device: &device
+  build: .
+  image: erss-vdev:2.0
+  restart: unless-stopped
+  sysctls:
+    net.ipv4.ip_unprivileged_port_start: "0"   # lets the non-root controller listen on 502 / 161
+
+services:
+  erss-ups-01:
+    <<: *device
+    container_name: erss-ups-01
+    hostname: erss-ups-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/dc-ups-48v-10kw.json
+      DEVICE_NAME: ERSS-UPS-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["15021:502", "127.0.0.1:15121:8080"]
+    volumes: [erss-ups-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.21 } }
+
+  erss-cc-gen-01:
+    <<: *device
+    container_name: erss-cc-gen-01
+    hostname: erss-cc-gen-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/dse-7320-amf.json
+      DEVICE_NAME: ERSS-CC-GEN-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["15041:502", "127.0.0.1:15141:8080"]
+    volumes: [erss-cc-gen-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.41 } }
+
+  erss-cc-mtr-01:
+    <<: *device
+    container_name: erss-cc-mtr-01
+    hostname: erss-cc-mtr-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/pm5560-lt-panel.json
+      DEVICE_NAME: ERSS-CC-MTR-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["15042:502", "127.0.0.1:15142:8080"]
+    volumes: [erss-cc-mtr-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.42 } }
+    depends_on: [erss-cc-gen-01]
+
+  erss-cc-ups-01:
+    <<: *device
+    container_name: erss-cc-ups-01
+    hostname: erss-cc-ups-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/apc-srt10k.json
+      DEVICE_NAME: ERSS-CC-UPS-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["15043:502", "127.0.0.1:15143:8080"]
+    volumes: [erss-cc-ups-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.43 } }
+    depends_on: [erss-cc-mtr-01]
+
+  erss-cc-sbc-01:
+    <<: *device
+    container_name: erss-cc-sbc-01
+    hostname: erss-cc-sbc-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/mediant-1000-112.json
+      DEVICE_NAME: ERSS-CC-SBC-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["16144:161/udp", "127.0.0.1:15144:8080"]
+    volumes: [erss-cc-sbc-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.44 } }
+    depends_on: [erss-cc-ups-01]
+
+  erss-cc-tbs-01:
+    <<: *device
+    container_name: erss-cc-tbs-01
+    hostname: erss-cc-tbs-01
+    environment:
+      DEVICE_MANIFEST: /opt/vdev/manifests/tetra-bs.json
+      DEVICE_NAME: ERSS-CC-TBS-01
+      CONTROL_TOKEN: ${VDEV_CONTROL_TOKEN:-}
+    ports: ["16145:161/udp", "127.0.0.1:15145:8080"]
+    volumes: [erss-cc-tbs-01-data:/data]
+    networks: { lab: { ipv4_address: 10.50.1.45 } }
+    depends_on: [erss-cc-ups-01]
+
+  # The site gateway: ThingsBoard IoT Gateway, connected out to Studio's IoT engine (MQTT 1883)
+  # with the access token of the gateway device created in the engine console (./.env).
+  erss-gateway:
+    image: thingsboard/tb-gateway:3.8.7
+    container_name: erss-gateway
+    hostname: erss-gateway
+    restart: unless-stopped
+    environment:
+      host: ${TB_ENGINE_HOST:-studio.demo.holasia.ai}
+      port: ${TB_ENGINE_MQTT_PORT:-1883}
+      accessToken: ${TOKEN_ERSS_GATEWAY:-}
+      TB_GW_HOST: ${TB_ENGINE_HOST:-studio.demo.holasia.ai}
+      TB_GW_PORT: ${TB_ENGINE_MQTT_PORT:-1883}
+      TB_GW_ACCESS_TOKEN: ${TOKEN_ERSS_GATEWAY:-}
+    volumes:
+      - ./gateway/config:/thingsboard_gateway/config
+      - erss-gateway-logs:/thingsboard_gateway/logs
+    networks: { lab: { ipv4_address: 10.50.1.3 } }
+    depends_on: [erss-ups-01, erss-cc-gen-01, erss-cc-mtr-01, erss-cc-ups-01, erss-cc-sbc-01, erss-cc-tbs-01]
+
+  # The first uplink (HTTPS, one device). Kept for fallback only: `docker compose --profile uplink up -d`.
+  erss-uplink:
+    image: erss-vdev:2.0
+    profiles: [uplink]
+    container_name: erss-uplink
+    hostname: erss-uplink
+    entrypoint: ["python", "-m", "vdev.uplink", "--config", "/opt/vdev/uplink.json"]
+    healthcheck: { disable: true }
+    environment:
+      TOKEN_ERSS_UPS_01: ${TOKEN_ERSS_UPS_01:-}
+    volumes: ["./uplink.json:/opt/vdev/uplink.json:ro"]
+    networks: { lab: { ipv4_address: 10.50.1.2 } }
+    depends_on: [erss-ups-01]
+    restart: unless-stopped
+
+volumes:
+  erss-ups-01-data:
+  erss-cc-gen-01-data:
+  erss-cc-mtr-01-data:
+  erss-cc-ups-01-data:
+  erss-cc-sbc-01-data:
+  erss-cc-tbs-01-data:
+  erss-gateway-logs:
+
+networks:
+  lab:
+    name: erss-vdev-lab
+    ipam:
+      config:
+        - subnet: 10.50.1.0/24

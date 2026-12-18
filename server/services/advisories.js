@@ -171,6 +171,18 @@ export const STUDIO_RULES = {
   'R-ERSS-RESP-001': { detector: 'response-breach-v1', category: 'response_time', agencyCode: 'DCAS' },
   'R-ERSS-TGT-001': { detector: 'within-target-drop-v1', category: 'response_time', agencyCode: 'DCAS' },
   'R-ERSS-ED-001': { detector: 'hospital-load-v1', category: 'hospital', agencyCode: 'DHA' },
+  // Station equipment: the virtual device lab's UPS (ops/virtual-devices), polled by Studio.
+  'R-ERSS-UPS-BATT-001': { detector: 'station-ups-on-battery-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-UPS-LOW-001': { detector: 'station-ups-battery-low-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-UPS-TEMP-001': { detector: 'station-ups-overheat-v1', category: 'facility', agencyCode: 'DCAS' },
+  // Command centre power and comms circuit (generator → LT panel → comms UPS → 112 gateway, TETRA).
+  'R-ERSS-CC-MAINS-001': { detector: 'cc-utility-lost-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-GEN-001': { detector: 'cc-generator-shutdown-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-UPSBATT-001': { detector: 'cc-ups-on-battery-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-UPSLOW-001': { detector: 'cc-ups-runtime-low-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-UPSOFF-001': { detector: 'cc-ups-output-off-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-112-001': { detector: 'cc-112-trunk-down-v1', category: 'facility', agencyCode: 'DCAS' },
+  'R-ERSS-CC-RADIO-001': { detector: 'cc-radio-site-fallback-v1', category: 'facility', agencyCode: 'DCAS' },
 };
 const STUDIO_SEVERITY = { critical: 'emergency', high: 'alert', moderate: 'warning', low: 'info', normal: 'info' };
 const placeName = (name) => String(name ?? '').replace(/\s*\([^()]*\)\s*$/, '');

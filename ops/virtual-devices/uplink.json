@@ -1,0 +1,13 @@
+{
+  "engine": "https://studio.demo.holasia.ai:11006",
+  "period_s": 10,
+  "devices": [
+    {
+      "name": "ERSS-UPS-01",
+      "host": "10.50.1.21",
+      "port": 502,
+      "manifest": "/opt/vdev/manifests/dc-ups-48v-10kw.json",
+      "token_env": "TOKEN_ERSS_UPS_01"
+    }
+  ]
+}

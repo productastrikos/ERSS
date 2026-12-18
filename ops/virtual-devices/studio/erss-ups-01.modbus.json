@@ -1,0 +1,32 @@
+{
+  "master": {
+    "slaves": [
+      {
+        "host": "192.168.0.166",
+        "port": 15021,
+        "type": "tcp",
+        "method": "socket",
+        "name": "ERSS-UPS-01",
+        "deviceName": "ERSS-UPS-01",
+        "deviceType": "ERSS_DC_UPS",
+        "unitId": 0,
+        "pollPeriod": 10000,
+        "byteOrder": "BIG",
+        "wordOrder": "BIG",
+        "attributes": [],
+        "timeseries": [
+          { "tag": "input_voltage_v",       "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 0 },
+          { "tag": "output_voltage_v",      "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 2 },
+          { "tag": "input_frequency_hz",    "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 4 },
+          { "tag": "battery_charge_pct",    "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 6 },
+          { "tag": "load_pct",              "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 8 },
+          { "tag": "output_power_kw",       "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 10 },
+          { "tag": "temperature_c",         "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 12 },
+          { "tag": "runtime_remaining_min", "type": "32float", "functionCode": 3, "objectsCount": 2, "address": 14 },
+          { "tag": "ups_status",            "type": "16uint",  "functionCode": 3, "objectsCount": 1, "address": 16 },
+          { "tag": "alarm_code",            "type": "16uint",  "functionCode": 3, "objectsCount": 1, "address": 17 }
+        ]
+      }
+    ]
+  }
+}

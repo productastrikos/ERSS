@@ -1,0 +1,156 @@
+{
+ "catalogue_id": "VD-M1000-112",
+ "kind": "VOICE_GATEWAY",
+ "identity": {
+  "vendor_name": "AudioCodes",
+  "model_name": "Mediant 1000",
+  "product_code": "M1K",
+  "revision": "emulated",
+  "sys_descr": "AudioCodes Mediant 1000 media gateway, 112 E1 PRI trunks to SIP (ERSS virtual lab emulation)",
+  "sys_object_id": "1.3.6.1.4.1.5003.8.1.1"
+ },
+ "description": "112 call gateway of the ERSS command centre: E1 PRI trunks from the operators, SIP to the call-handling (ACD/CAD) platform. SNMP per the AudioCodes Gateway & SBC SNMP Reference Guide 7.6 (MIB-II, IF-MIB) and the Performance Monitoring Reference 7.6 (active-call KPIs). sysObjectID is the acKnownProducts branch, as the Mediant 1000 leaf is not published. Values with no vendor object (offered calls, rejected calls, free channels) are in the NET-SNMP playpen branch and labelled lab.",
+ "sources": [
+  "AudioCodes Gateway & SBC Series SNMP Reference Guide 7.6",
+  "AudioCodes Performance Monitoring Reference Guide 7.6",
+  "IANA enterprise numbers (5003 AudioCodes)"
+ ],
+ "protocol": {
+  "snmp": {
+   "port": 161,
+   "community": "public",
+   "location": "ERSS command centre, comms room rack C2",
+   "contact": "ERSS NOC",
+   "objects": [
+    {
+     "oid": "1.3.6.1.4.1.5003.15.3.1.1.1.2.0",
+     "type": "gauge32",
+     "value": "active_calls",
+     "key": "active_calls_in",
+     "name": "acKpiSbcCallStatsCurrentGlobalActiveCallsIn"
+    },
+    {
+     "oid": "1.3.6.1.4.1.5003.15.4.1.1.2.1.1.32.1",
+     "type": "gauge32",
+     "value": "active_calls",
+     "key": "ipgroup1_active_calls",
+     "name": "acKpiGatewayCallStatsCurrentIpGroupActiveCalls, IP Group 1 (CAD/ACD)"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.112.1.0",
+     "type": "gauge32",
+     "value": "call_demand",
+     "key": "call_demand",
+     "name": "lab: concurrent 112 calls offered"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.112.2.0",
+     "type": "counter32",
+     "value": "calls_rejected_total",
+     "key": "calls_rejected_total",
+     "name": "lab: calls rejected, no free channel"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.112.3.0",
+     "type": "gauge32",
+     "value": "trunks_up",
+     "key": "trunks_up",
+     "name": "lab: E1 trunks in service"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.112.4.0",
+     "type": "gauge32",
+     "value": "channels_free",
+     "key": "channels_free",
+     "name": "lab: free B-channels"
+    }
+   ]
+  }
+ },
+ "power": {
+  "fed_from": {
+   "host": "10.50.1.43",
+   "port": 8080,
+   "name": "ERSS-CC-UPS-01 output, PDU C2-A"
+  },
+  "controller_supply": "feed",
+  "min_v": 180,
+  "boot_s": 75
+ },
+ "interfaces": [
+  {
+   "index": 1,
+   "descr": "GE_1",
+   "name": "GE_1",
+   "role": "lan",
+   "type": 6,
+   "speed": 1000000000,
+   "mac": "00:90:8f:4a:11:01",
+   "alias": "SIP to CAD/ACD (IP Group 1)"
+  },
+  {
+   "index": 2,
+   "descr": "GE_2",
+   "name": "GE_2",
+   "role": "oam",
+   "type": 6,
+   "speed": 1000000000,
+   "mac": "00:90:8f:4a:11:02",
+   "alias": "OAM"
+  },
+  {
+   "index": 3,
+   "descr": "E1 trunk 1",
+   "name": "Trunk-1",
+   "role": "trunk",
+   "type": 18,
+   "speed": 2048000,
+   "alias": "du PRI 1",
+   "mtu": 0
+  },
+  {
+   "index": 4,
+   "descr": "E1 trunk 2",
+   "name": "Trunk-2",
+   "role": "trunk",
+   "type": 18,
+   "speed": 2048000,
+   "alias": "du PRI 2",
+   "mtu": 0
+  },
+  {
+   "index": 5,
+   "descr": "E1 trunk 3",
+   "name": "Trunk-3",
+   "role": "trunk",
+   "type": 18,
+   "speed": 2048000,
+   "alias": "etisalat PRI 1",
+   "mtu": 0
+  },
+  {
+   "index": 6,
+   "descr": "E1 trunk 4",
+   "name": "Trunk-4",
+   "role": "trunk",
+   "type": 18,
+   "speed": 2048000,
+   "alias": "etisalat PRI 2",
+   "mtu": 0
+  }
+ ],
+ "model": {
+  "behaviour": "sip_gateway",
+  "site_utc_offset_h": 4,
+  "channels_per_trunk": 30,
+  "calls_base": 38,
+  "calls_day_swing": 34,
+  "mean_hold_s": 95,
+  "calls_total_start": 2418330
+ },
+ "faults": {
+  "trunk_down": "E1 trunk 1 loses signal: its calls move to the other trunks; at peak, calls overflow.",
+  "lan_down": "The SIP side to the CAD/ACD is lost: no call reaches a call taker.",
+  "comms_loss": "The SNMP agent stops answering."
+ }
+}

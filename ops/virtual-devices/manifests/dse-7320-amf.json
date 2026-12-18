@@ -1,0 +1,374 @@
+{
+ "catalogue_id": "VD-DSE7320-AMF",
+ "kind": "GENSET_AMF",
+ "identity": {
+  "vendor_name": "Deep Sea Electronics",
+  "product_code": "DSE7320",
+  "model_name": "DSE7320 AMF controller",
+  "product_name": "Auto mains failure control module (GenComm over Modbus)",
+  "revision": "emulated",
+  "vendor_url": "https://www.deepseaelectronics.com",
+  "user_application_name": "ERSS virtual lab emulation"
+ },
+ "description": "Standby diesel generator of the ERSS command centre, 250 kW, with its auto mains failure controller and transfer switch. Register map: DSE GenComm pages 3, 4, 6 and 154; 0-based address = page x 256 + offset; FC3 only; integer value x scale; defined but unimplemented registers read 0xFFFF. Manufacturer code and model number values are not published, so they read as unimplemented.",
+ "sources": [
+  "DSE GenComm, document SP-228 Rev A \"DSE7310 GENCOMM\" (73xx family)"
+ ],
+ "protocol": {
+  "modbus_tcp": {
+   "port": 502,
+   "unit_id": "any",
+   "function_codes": [
+    3
+   ],
+   "byte_order": "BIG",
+   "word_order": "BIG",
+   "max_connections": 4,
+   "fill": [
+    {
+     "start": 768,
+     "end": 799,
+     "word": 65535
+    },
+    {
+     "start": 1024,
+     "end": 1087,
+     "word": 65535
+    },
+    {
+     "start": 1536,
+     "end": 1551,
+     "word": 65535
+    },
+    {
+     "start": 39424,
+     "end": 39488,
+     "word": 65535
+    }
+   ]
+  }
+ },
+ "power": {
+  "controller_supply": "own"
+ },
+ "constants": {
+  "manufacturer_code": 65535,
+  "model_number": 65535
+ },
+ "registers": [
+  {
+   "name": "manufacturer_code",
+   "doc_register": "p3/0",
+   "address": 768,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "",
+   "description": "Manufacturer code (value not published: reads unimplemented)"
+  },
+  {
+   "name": "model_number",
+   "doc_register": "p3/1",
+   "address": 769,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "",
+   "description": "Model number (value not published: reads unimplemented)"
+  },
+  {
+   "name": "serial_number",
+   "doc_register": "p3/2",
+   "address": 770,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "",
+   "description": "Serial number"
+  },
+  {
+   "name": "control_mode",
+   "doc_register": "p3/4",
+   "address": 772,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "",
+   "description": "Control mode",
+   "enum": {
+    "0": "stop",
+    "1": "auto",
+    "2": "manual",
+    "3": "test on load"
+   }
+  },
+  {
+   "name": "status_flags",
+   "doc_register": "p3/6",
+   "address": 774,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "bits",
+   "description": "Status flags: bit 12 shutdown alarm active, bit 10 warning alarm active"
+  },
+  {
+   "name": "oil_pressure_kpa",
+   "doc_register": "p4/0",
+   "address": 1024,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "kPa",
+   "description": "Oil pressure"
+  },
+  {
+   "name": "coolant_temp_c",
+   "doc_register": "p4/1",
+   "address": 1025,
+   "fc": 3,
+   "type": "int16",
+   "unit": "°C",
+   "description": "Coolant temperature",
+   "normal": [
+    0,
+    95
+   ]
+  },
+  {
+   "name": "fuel_level_pct",
+   "doc_register": "p4/3",
+   "address": 1027,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "%",
+   "description": "Fuel level",
+   "normal": [
+    25,
+    100
+   ]
+  },
+  {
+   "name": "charge_alt_v",
+   "doc_register": "p4/4",
+   "address": 1028,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "V",
+   "description": "Charge alternator voltage",
+   "scale": 10
+  },
+  {
+   "name": "battery_v",
+   "doc_register": "p4/5",
+   "address": 1029,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "V",
+   "description": "Engine battery voltage",
+   "scale": 10
+  },
+  {
+   "name": "engine_rpm",
+   "doc_register": "p4/6",
+   "address": 1030,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "rpm",
+   "description": "Engine speed"
+  },
+  {
+   "name": "gen_freq_hz",
+   "doc_register": "p4/7",
+   "address": 1031,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "Hz",
+   "description": "Generator frequency",
+   "scale": 10
+  },
+  {
+   "name": "gen_l1n_v",
+   "doc_register": "p4/8",
+   "address": 1032,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "V",
+   "description": "Generator L1-N voltage",
+   "scale": 10
+  },
+  {
+   "name": "gen_l2n_v",
+   "doc_register": "p4/10",
+   "address": 1034,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "V",
+   "description": "Generator L2-N voltage",
+   "scale": 10
+  },
+  {
+   "name": "gen_l3n_v",
+   "doc_register": "p4/12",
+   "address": 1036,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "V",
+   "description": "Generator L3-N voltage",
+   "scale": 10
+  },
+  {
+   "name": "gen_l1_a",
+   "doc_register": "p4/20",
+   "address": 1044,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "A",
+   "description": "Generator L1 current",
+   "scale": 10
+  },
+  {
+   "name": "gen_l2_a",
+   "doc_register": "p4/22",
+   "address": 1046,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "A",
+   "description": "Generator L2 current",
+   "scale": 10
+  },
+  {
+   "name": "gen_l3_a",
+   "doc_register": "p4/24",
+   "address": 1048,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "A",
+   "description": "Generator L3 current",
+   "scale": 10
+  },
+  {
+   "name": "mains_freq_hz",
+   "doc_register": "p4/35",
+   "address": 1059,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "Hz",
+   "description": "Mains frequency",
+   "scale": 10
+  },
+  {
+   "name": "mains_l1n_v",
+   "doc_register": "p4/36",
+   "address": 1060,
+   "fc": 3,
+   "type": "uint32",
+   "unit": "V",
+   "description": "Mains L1-N voltage",
+   "scale": 10,
+   "normal": [
+    207,
+    253
+   ]
+  },
+  {
+   "name": "gen_total_w",
+   "doc_register": "p6/0",
+   "address": 1536,
+   "fc": 3,
+   "type": "int32",
+   "unit": "W",
+   "description": "Generator total watts"
+  },
+  {
+   "name": "named_alarm_count",
+   "doc_register": "p154/0",
+   "address": 39424,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "",
+   "description": "Number of named alarms"
+  },
+  {
+   "name": "alarm_reg_1",
+   "doc_register": "p154/1",
+   "address": 39425,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 1: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  },
+  {
+   "name": "alarm_reg_2",
+   "doc_register": "p154/2",
+   "address": 39426,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 2: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  },
+  {
+   "name": "alarm_reg_3",
+   "doc_register": "p154/3",
+   "address": 39427,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 3: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  },
+  {
+   "name": "alarm_reg_4",
+   "doc_register": "p154/4",
+   "address": 39428,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 4: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  },
+  {
+   "name": "alarm_reg_5",
+   "doc_register": "p154/5",
+   "address": 39429,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 5: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  },
+  {
+   "name": "alarm_reg_6",
+   "doc_register": "p154/6",
+   "address": 39430,
+   "fc": 3,
+   "type": "uint16",
+   "unit": "codes",
+   "description": "Named alarms register 6: four 4-bit condition codes (1 not active, 2 warning, 3 shutdown)"
+  }
+ ],
+ "model": {
+  "behaviour": "amf_genset",
+  "site_utc_offset_h": 4,
+  "load_base_kw": 110,
+  "load_day_swing_kw": 30,
+  "ambient_c": 30,
+  "fuel_start_pct": 82,
+  "rated_kw": 250,
+  "rated_rpm": 1500,
+  "nominal_hz": 50,
+  "nominal_v_ln": 230,
+  "mains_transient_s": 2,
+  "start_delay_s": 5,
+  "crank_s": 10,
+  "crank_to_fire_s": 3,
+  "crank_rest_s": 10,
+  "crank_attempts": 3,
+  "safety_on_s": 10,
+  "mains_return_s": 60,
+  "cooldown_s": 120,
+  "fuel_lph_idle": 6,
+  "fuel_lph_full": 62,
+  "tank_l": 1000,
+  "coolant_running_c": 84,
+  "coolant_shutdown_c": 98
+ },
+ "faults": {
+  "mains_failure": "The DEWA utility supply to the command centre is lost: the controller starts the engine and transfers the load.",
+  "fail_to_start": "The engine will not fire: three crank attempts, then a Fail to start shutdown alarm; the controller locks out.",
+  "low_fuel": "Fuel level drops to 9 %: low fuel warning, shutdown when the tank runs dry.",
+  "high_coolant_temp": "Cooling fault while running: coolant climbs to the 98 °C shutdown.",
+  "comms_loss": "The controller stops answering Modbus."
+ }
+}

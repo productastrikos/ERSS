@@ -1,0 +1,65 @@
+{
+  "catalogue_id": "VD-DCUPS-48-10K",
+  "kind": "DC_UPS",
+  "identity": {
+    "vendor_name": "Astrikos Virtual Lab",
+    "product_code": "DCUPS-48-10K",
+    "revision": "2.4.1",
+    "vendor_url": "https://astrikos.ai",
+    "product_name": "48 V DC UPS / rectifier system",
+    "model_name": "DCUPS-48-10K",
+    "user_application_name": "ERSS virtual device"
+  },
+  "description": "48 V DC UPS with a 10 kW rating and a VRLA battery string, the kind that carries the radio, network and dispatch equipment of an ambulance station. Register map follows the DC UPS template in Astrikos Studio's Device Protocols (Modbus TCP, function code 3, float32, big-endian bytes and words).",
+  "protocol": {
+    "modbus_tcp": {
+      "port": 502,
+      "unit_id": "any",
+      "function_codes": [3, 43],
+      "byte_order": "BIG",
+      "word_order": "BIG",
+      "max_connections": 5
+    }
+  },
+  "registers": [
+    { "name": "input_voltage_v",       "address": 0,  "type": "float32", "unit": "V",    "resolution": 0.1,  "min": 0,  "max": 280, "normal": [207, 253], "description": "Utility (AC) input voltage" },
+    { "name": "output_voltage_v",      "address": 2,  "type": "float32", "unit": "V",    "resolution": 0.01, "min": 0,  "max": 58,  "normal": [52, 55.5], "description": "DC bus voltage" },
+    { "name": "input_frequency_hz",    "address": 4,  "type": "float32", "unit": "Hz",   "resolution": 0.01, "min": 0,  "max": 65,  "normal": [49.5, 50.5], "description": "Utility input frequency" },
+    { "name": "battery_charge_pct",    "address": 6,  "type": "float32", "unit": "%",    "resolution": 0.1,  "min": 0,  "max": 100, "normal": [80, 100], "description": "Battery state of charge" },
+    { "name": "load_pct",              "address": 8,  "type": "float32", "unit": "%",    "resolution": 0.1,  "min": 0,  "max": 150, "normal": [0, 90], "description": "Load as a share of the 10 kW rating" },
+    { "name": "output_power_kw",       "address": 10, "type": "float32", "unit": "kW",   "resolution": 0.01, "min": 0,  "max": 15,  "normal": [0, 9], "description": "DC output power" },
+    { "name": "temperature_c",         "address": 12, "type": "float32", "unit": "°C",   "resolution": 0.1,  "min": -10, "max": 90, "normal": [15, 40], "description": "Cabinet temperature" },
+    { "name": "runtime_remaining_min", "address": 14, "type": "float32", "unit": "min",  "resolution": 0.1,  "min": 0,  "max": 600, "normal": [15, 600], "description": "Estimated battery runtime at the present load" },
+    { "name": "ups_status",            "address": 16, "type": "uint16",  "unit": "",     "description": "0 online, 1 on battery, 2 low battery on battery, 3 output off",
+      "enum": { "0": "online", "1": "on_battery", "2": "low_battery", "3": "output_off" } },
+    { "name": "alarm_code",            "address": 17, "type": "uint16",  "unit": "bits", "description": "Alarm bits, see alarm_bits",
+      "bits": { "0": "mains_failure", "1": "low_battery", "2": "over_temperature", "3": "overload", "4": "battery_degraded", "5": "input_voltage_abnormal", "6": "output_off" } },
+    { "name": "uptime_s",              "address": 18, "type": "uint32",  "unit": "s",    "description": "Seconds since the controller booted" }
+  ],
+  "model": {
+    "behaviour": "dc_ups",
+    "rated_kw": 10,
+    "nominal_input_v": 230,
+    "input_low_transfer_v": 187,
+    "input_retransfer_v": 196,
+    "nominal_freq_hz": 50,
+    "float_v": 54.0,
+    "boost_v": 54.6,
+    "runtime_full_load_min": 12,
+    "peukert": 1.15,
+    "ambient_c": 26,
+    "site_utc_offset_h": 4,
+    "load_base_pct": 42,
+    "load_day_swing_pct": 18,
+    "over_temperature_c": 45,
+    "low_battery_pct": 25
+  },
+  "faults": {
+    "mains_failure": "Utility supply lost: the UPS carries the load on battery until cleared or the battery is flat, then the output switches off.",
+    "brownout": "Utility voltage sags about 1 V a minute; below 187 V the UPS transfers to battery.",
+    "fan_failure": "Cabinet fan stops: temperature climbs over about 20 minutes towards the 45 °C alarm.",
+    "battery_degradation": "Battery capacity fades to 40 % over 20 minutes, so the runtime estimate falls.",
+    "overload": "Load climbs past the 10 kW rating over 3 minutes.",
+    "comms_loss": "The controller stops answering Modbus requests (the poller times out)."
+  }
+}

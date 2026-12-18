@@ -1,0 +1,4 @@
+# Written on the server by the gateway image and patch_config.py; holds the gateway access token.
+gateway/config/
+__pycache__/
+*.pyc

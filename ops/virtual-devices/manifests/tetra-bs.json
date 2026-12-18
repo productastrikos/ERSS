@@ -1,0 +1,153 @@
+{
+ "catalogue_id": "VD-TETRA-BS4",
+ "kind": "RADIO_BASE_STATION",
+ "identity": {
+  "vendor_name": "TETRA (generic)",
+  "model_name": "TETRA base station, 4 carriers",
+  "product_code": "TBS-4C",
+  "revision": "emulated",
+  "sys_object_id": "1.3.6.1.4.1.8072.9999.9999.4",
+  "sys_descr": "TETRA base station, 4 carriers, ERSS command centre site (ERSS virtual lab emulation; standard MIBs, TETRA values in lab branch)"
+ },
+ "description": "TETRA radio base station at the ERSS command centre: carriers and traffic channels for the ambulance crews, IP site link to the switch. TETRA vendors (Motorola, Hytera, Sepura, Airbus) publish no SNMP MIB, so this device answers the standard MIBs (SNMPv2-MIB, IF-MIB) and keeps TETRA values (channels, registrations, RSSI, site mode) in the NET-SNMP playpen branch, labelled lab.",
+ "sources": [
+  "RFC 3418 SNMPv2-MIB",
+  "RFC 2863 IF-MIB",
+  "NET-SNMP-MIB netSnmpPlaypen"
+ ],
+ "protocol": {
+  "snmp": {
+   "port": 161,
+   "community": "public",
+   "location": "ERSS command centre, radio room / roof mast",
+   "contact": "ERSS NOC",
+   "objects": [
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.1.0",
+     "type": "integer",
+     "value": "site_mode",
+     "key": "site_mode",
+     "name": "lab: site mode (1 wide area, 2 local site trunking, 0 off air)"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.2.0",
+     "type": "gauge32",
+     "value": "carriers_up",
+     "key": "carriers_up",
+     "name": "lab: carriers on air"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.3.0",
+     "type": "gauge32",
+     "value": "traffic_channels_total",
+     "key": "traffic_channels_total",
+     "name": "lab: traffic channels"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.4.0",
+     "type": "gauge32",
+     "value": "traffic_channels_busy",
+     "key": "traffic_channels_busy",
+     "name": "lab: traffic channels busy"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.5.0",
+     "type": "gauge32",
+     "value": "registered_radios",
+     "key": "registered_radios",
+     "name": "lab: radios registered"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.6.0",
+     "type": "integer",
+     "value": "uplink_rssi_dbm",
+     "key": "uplink_rssi_dbm",
+     "name": "lab: mean uplink RSSI, dBm"
+    },
+    {
+     "oid": "1.3.6.1.4.1.8072.9999.9999.4.7.0",
+     "type": "integer",
+     "value": "cabinet_temp_c",
+     "key": "cabinet_temp_c",
+     "name": "lab: cabinet temperature, °C"
+    }
+   ]
+  }
+ },
+ "power": {
+  "fed_from": {
+   "host": "10.50.1.43",
+   "port": 8080,
+   "name": "ERSS-CC-UPS-01 output, PDU R1-A"
+  },
+  "controller_supply": "feed",
+  "min_v": 180,
+  "boot_s": 120
+ },
+ "interfaces": [
+  {
+   "index": 1,
+   "descr": "site link",
+   "name": "link0",
+   "role": "site_link",
+   "type": 6,
+   "speed": 100000000,
+   "mac": "02:50:01:45:00:01",
+   "alias": "IP site link to switch"
+  },
+  {
+   "index": 2,
+   "descr": "carrier 1",
+   "name": "carrier1",
+   "role": "carrier",
+   "type": 1,
+   "speed": 36000,
+   "alias": "TETRA carrier 1",
+   "mtu": 0
+  },
+  {
+   "index": 3,
+   "descr": "carrier 2",
+   "name": "carrier2",
+   "role": "carrier",
+   "type": 1,
+   "speed": 36000,
+   "alias": "TETRA carrier 2",
+   "mtu": 0
+  },
+  {
+   "index": 4,
+   "descr": "carrier 3",
+   "name": "carrier3",
+   "role": "carrier",
+   "type": 1,
+   "speed": 36000,
+   "alias": "TETRA carrier 3",
+   "mtu": 0
+  },
+  {
+   "index": 5,
+   "descr": "carrier 4",
+   "name": "carrier4",
+   "role": "carrier",
+   "type": 1,
+   "speed": 36000,
+   "alias": "TETRA carrier 4",
+   "mtu": 0
+  }
+ ],
+ "model": {
+  "behaviour": "tetra_base_station",
+  "site_utc_offset_h": 4,
+  "ambient_c": 26,
+  "busy_base": 3,
+  "busy_day_swing": 5,
+  "radios_base": 140,
+  "radios_day_swing": 60
+ },
+ "faults": {
+  "site_link_down": "Site link to the switch lost: the station falls back to local site trunking (crews cannot reach dispatch).",
+  "carrier_failure": "Carrier 4 goes off air: fewer traffic channels.",
+  "comms_loss": "The SNMP agent stops answering."
+ }
+}

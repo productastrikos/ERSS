@@ -1,0 +1,236 @@
+{
+  "devices": [
+    {
+      "deviceName": "ERSS-CC-SBC-01",
+      "deviceType": "ERSS_CC_VOICE_GATEWAY",
+      "ip": "10.50.1.44",
+      "port": 161,
+      "pollPeriod": 10000,
+      "community": "public",
+      "attributes": [
+        {
+          "key": "sysDescr",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.1.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysObjectID",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.2.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysName",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.5.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysLocation",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.6.0",
+          "timeout": 6
+        }
+      ],
+      "telemetry": [
+        {
+          "key": "sys_uptime_ticks",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.3.0",
+          "timeout": 6
+        },
+        {
+          "key": "if_ge_1_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.1",
+          "timeout": 6
+        },
+        {
+          "key": "if_ge_2_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.2",
+          "timeout": 6
+        },
+        {
+          "key": "if_trunk_1_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.3",
+          "timeout": 6
+        },
+        {
+          "key": "if_trunk_2_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.4",
+          "timeout": 6
+        },
+        {
+          "key": "if_trunk_3_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.5",
+          "timeout": 6
+        },
+        {
+          "key": "if_trunk_4_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.6",
+          "timeout": 6
+        },
+        {
+          "key": "active_calls_in",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.5003.15.3.1.1.1.2.0",
+          "timeout": 6
+        },
+        {
+          "key": "ipgroup1_active_calls",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.5003.15.4.1.1.2.1.1.32.1",
+          "timeout": 6
+        },
+        {
+          "key": "call_demand",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.112.1.0",
+          "timeout": 6
+        },
+        {
+          "key": "calls_rejected_total",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.112.2.0",
+          "timeout": 6
+        },
+        {
+          "key": "trunks_up",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.112.3.0",
+          "timeout": 6
+        },
+        {
+          "key": "channels_free",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.112.4.0",
+          "timeout": 6
+        }
+      ],
+      "attributeUpdateRequests": [],
+      "serverSideRpcRequests": []
+    },
+    {
+      "deviceName": "ERSS-CC-TBS-01",
+      "deviceType": "ERSS_CC_RADIO_BASE_STATION",
+      "ip": "10.50.1.45",
+      "port": 161,
+      "pollPeriod": 10000,
+      "community": "public",
+      "attributes": [
+        {
+          "key": "sysDescr",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.1.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysObjectID",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.2.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysName",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.5.0",
+          "timeout": 6
+        },
+        {
+          "key": "sysLocation",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.6.0",
+          "timeout": 6
+        }
+      ],
+      "telemetry": [
+        {
+          "key": "sys_uptime_ticks",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.1.3.0",
+          "timeout": 6
+        },
+        {
+          "key": "if_link0_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.1",
+          "timeout": 6
+        },
+        {
+          "key": "if_carrier1_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.2",
+          "timeout": 6
+        },
+        {
+          "key": "if_carrier2_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.3",
+          "timeout": 6
+        },
+        {
+          "key": "if_carrier3_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.4",
+          "timeout": 6
+        },
+        {
+          "key": "if_carrier4_oper",
+          "method": "get",
+          "oid": "1.3.6.1.2.1.2.2.1.8.5",
+          "timeout": 6
+        },
+        {
+          "key": "site_mode",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.1.0",
+          "timeout": 6
+        },
+        {
+          "key": "carriers_up",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.2.0",
+          "timeout": 6
+        },
+        {
+          "key": "traffic_channels_total",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.3.0",
+          "timeout": 6
+        },
+        {
+          "key": "traffic_channels_busy",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.4.0",
+          "timeout": 6
+        },
+        {
+          "key": "registered_radios",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.5.0",
+          "timeout": 6
+        },
+        {
+          "key": "uplink_rssi_dbm",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.6.0",
+          "timeout": 6
+        },
+        {
+          "key": "cabinet_temp_c",
+          "method": "get",
+          "oid": "1.3.6.1.4.1.8072.9999.9999.4.7.0",
+          "timeout": 6
+        }
+      ],
+      "attributeUpdateRequests": [],
+      "serverSideRpcRequests": []
+    }
+  ]
+}

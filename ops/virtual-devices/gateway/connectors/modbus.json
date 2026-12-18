@@ -1,0 +1,672 @@
+{
+  "master": {
+    "slaves": [
+      {
+        "name": "ERSS-UPS-01",
+        "deviceName": "ERSS-UPS-01",
+        "deviceType": "ERSS_DC_UPS",
+        "host": "10.50.1.21",
+        "port": 502,
+        "type": "tcp",
+        "method": "socket",
+        "unitId": 1,
+        "timeout": 5,
+        "byteOrder": "BIG",
+        "wordOrder": "BIG",
+        "pollPeriod": 10000,
+        "sendDataOnlyOnChange": false,
+        "connectAttemptTimeMs": 5000,
+        "connectAttemptCount": 5,
+        "waitAfterFailedAttemptsMs": 30000,
+        "retries": true,
+        "retryOnEmpty": true,
+        "retryOnInvalid": true,
+        "attributes": [],
+        "timeseries": [
+          {
+            "tag": "input_voltage_v",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 0
+          },
+          {
+            "tag": "output_voltage_v",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 2
+          },
+          {
+            "tag": "input_frequency_hz",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 4
+          },
+          {
+            "tag": "battery_charge_pct",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 6
+          },
+          {
+            "tag": "load_pct",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 8
+          },
+          {
+            "tag": "output_power_kw",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 10
+          },
+          {
+            "tag": "temperature_c",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 12
+          },
+          {
+            "tag": "runtime_remaining_min",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 14
+          },
+          {
+            "tag": "ups_status",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 16
+          },
+          {
+            "tag": "alarm_code",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 17
+          },
+          {
+            "tag": "uptime_s",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 18
+          }
+        ],
+        "attributeUpdates": [],
+        "rpc": []
+      },
+      {
+        "name": "ERSS-CC-GEN-01",
+        "deviceName": "ERSS-CC-GEN-01",
+        "deviceType": "ERSS_CC_GENSET",
+        "host": "10.50.1.41",
+        "port": 502,
+        "type": "tcp",
+        "method": "socket",
+        "unitId": 1,
+        "timeout": 5,
+        "byteOrder": "BIG",
+        "wordOrder": "BIG",
+        "pollPeriod": 10000,
+        "sendDataOnlyOnChange": false,
+        "connectAttemptTimeMs": 5000,
+        "connectAttemptCount": 5,
+        "waitAfterFailedAttemptsMs": 30000,
+        "retries": true,
+        "retryOnEmpty": true,
+        "retryOnInvalid": true,
+        "attributes": [
+          {
+            "tag": "manufacturer_code",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 768
+          },
+          {
+            "tag": "model_number",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 769
+          },
+          {
+            "tag": "serial_number",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 770
+          }
+        ],
+        "timeseries": [
+          {
+            "tag": "control_mode",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 772
+          },
+          {
+            "tag": "status_flags",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 774
+          },
+          {
+            "tag": "oil_pressure_kpa",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1024
+          },
+          {
+            "tag": "coolant_temp_c",
+            "type": "16int",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1025
+          },
+          {
+            "tag": "fuel_level_pct",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1027
+          },
+          {
+            "tag": "charge_alt_v",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1028,
+            "divider": 10
+          },
+          {
+            "tag": "battery_v",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1029,
+            "divider": 10
+          },
+          {
+            "tag": "engine_rpm",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1030
+          },
+          {
+            "tag": "gen_freq_hz",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1031,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l1n_v",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1032,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l2n_v",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1034,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l3n_v",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1036,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l1_a",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1044,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l2_a",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1046,
+            "divider": 10
+          },
+          {
+            "tag": "gen_l3_a",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1048,
+            "divider": 10
+          },
+          {
+            "tag": "mains_freq_hz",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 1059,
+            "divider": 10
+          },
+          {
+            "tag": "mains_l1n_v",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1060,
+            "divider": 10
+          },
+          {
+            "tag": "gen_total_w",
+            "type": "32int",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 1536
+          },
+          {
+            "tag": "named_alarm_count",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39424
+          },
+          {
+            "tag": "alarm_reg_1",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39425
+          },
+          {
+            "tag": "alarm_reg_2",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39426
+          },
+          {
+            "tag": "alarm_reg_3",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39427
+          },
+          {
+            "tag": "alarm_reg_4",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39428
+          },
+          {
+            "tag": "alarm_reg_5",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39429
+          },
+          {
+            "tag": "alarm_reg_6",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 39430
+          }
+        ],
+        "attributeUpdates": [],
+        "rpc": []
+      },
+      {
+        "name": "ERSS-CC-MTR-01",
+        "deviceName": "ERSS-CC-MTR-01",
+        "deviceType": "ERSS_CC_POWER_METER",
+        "host": "10.50.1.42",
+        "port": 502,
+        "type": "tcp",
+        "method": "socket",
+        "unitId": 1,
+        "timeout": 5,
+        "byteOrder": "BIG",
+        "wordOrder": "BIG",
+        "pollPeriod": 10000,
+        "sendDataOnlyOnChange": false,
+        "connectAttemptTimeMs": 5000,
+        "connectAttemptCount": 5,
+        "waitAfterFailedAttemptsMs": 30000,
+        "retries": true,
+        "retryOnEmpty": true,
+        "retryOnInvalid": true,
+        "attributes": [
+          {
+            "tag": "meter_name",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 20,
+            "address": 29
+          },
+          {
+            "tag": "meter_model",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 20,
+            "address": 49
+          },
+          {
+            "tag": "manufacturer",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 20,
+            "address": 69
+          },
+          {
+            "tag": "product_id",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 89
+          },
+          {
+            "tag": "serial_number",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 129
+          }
+        ],
+        "timeseries": [
+          {
+            "tag": "energy_delivered_kwh",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 2699
+          },
+          {
+            "tag": "current_a",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 2999
+          },
+          {
+            "tag": "current_b",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3001
+          },
+          {
+            "tag": "current_c",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3003
+          },
+          {
+            "tag": "current_avg",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3009
+          },
+          {
+            "tag": "voltage_ll_avg",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3025
+          },
+          {
+            "tag": "voltage_an",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3027
+          },
+          {
+            "tag": "voltage_bn",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3029
+          },
+          {
+            "tag": "voltage_cn",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3031
+          },
+          {
+            "tag": "voltage_ln_avg",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3035
+          },
+          {
+            "tag": "active_power_kw",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3059
+          },
+          {
+            "tag": "apparent_power_kva",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3075
+          },
+          {
+            "tag": "power_factor",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3083
+          },
+          {
+            "tag": "frequency_hz",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3109
+          },
+          {
+            "tag": "power_factor_iec",
+            "type": "32float",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 3191
+          }
+        ],
+        "attributeUpdates": [],
+        "rpc": []
+      },
+      {
+        "name": "ERSS-CC-UPS-01",
+        "deviceName": "ERSS-CC-UPS-01",
+        "deviceType": "ERSS_CC_UPS",
+        "host": "10.50.1.43",
+        "port": 502,
+        "type": "tcp",
+        "method": "socket",
+        "unitId": 1,
+        "timeout": 5,
+        "byteOrder": "BIG",
+        "wordOrder": "BIG",
+        "pollPeriod": 10000,
+        "sendDataOnlyOnChange": false,
+        "connectAttemptTimeMs": 5000,
+        "connectAttemptCount": 5,
+        "waitAfterFailedAttemptsMs": 30000,
+        "retries": true,
+        "retryOnEmpty": true,
+        "retryOnInvalid": true,
+        "attributes": [
+          {
+            "tag": "fw_version",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 8,
+            "address": 516
+          },
+          {
+            "tag": "model_str",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 16,
+            "address": 532
+          },
+          {
+            "tag": "sku_str",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 16,
+            "address": 548
+          },
+          {
+            "tag": "serial_number",
+            "type": "string",
+            "functionCode": 3,
+            "objectsCount": 8,
+            "address": 564
+          },
+          {
+            "tag": "va_rating",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 588
+          },
+          {
+            "tag": "w_rating",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 589
+          }
+        ],
+        "timeseries": [
+          {
+            "tag": "ups_status_bf",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 0
+          },
+          {
+            "tag": "battery_runtime_s",
+            "type": "32uint",
+            "functionCode": 3,
+            "objectsCount": 2,
+            "address": 128
+          },
+          {
+            "tag": "battery_charge_pct",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 130,
+            "divider": 512
+          },
+          {
+            "tag": "battery_voltage_v",
+            "type": "16int",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 131,
+            "divider": 32
+          },
+          {
+            "tag": "battery_temperature_c",
+            "type": "16int",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 135,
+            "divider": 128
+          },
+          {
+            "tag": "output_real_power_pct",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 136,
+            "divider": 256
+          },
+          {
+            "tag": "output_load_pct",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 138,
+            "divider": 256
+          },
+          {
+            "tag": "output_current_a",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 140,
+            "divider": 32
+          },
+          {
+            "tag": "output_voltage_v",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 142,
+            "divider": 64
+          },
+          {
+            "tag": "output_frequency_hz",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 144,
+            "divider": 128
+          },
+          {
+            "tag": "input_status_bf",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 150
+          },
+          {
+            "tag": "input_voltage_v",
+            "type": "16uint",
+            "functionCode": 3,
+            "objectsCount": 1,
+            "address": 151,
+            "divider": 64
+          }
+        ],
+        "attributeUpdates": [],
+        "rpc": []
+      }
+    ]
+  }
+}
