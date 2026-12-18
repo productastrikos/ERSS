@@ -288,8 +288,10 @@ class AcUps(Behaviour):
         input_ok = p['input_low_v'] <= vin <= p['input_high_v']
         self.on_battery = not input_ok
         if input_ok:
-            if not self.output_on and self.soc > 10:
-                self.output_on = True                       # auto restart when input returns
+            # Auto restart when input returns, once the battery holds the "minimum battery capacity for
+            # return from shutdown" (APC's setting, 0 % by default: straight back on).
+            if not self.output_on and self.soc >= p.get('restart_min_pct', 0):
+                self.output_on = True
             self.soc = min(100.0, self.soc + (0.6 if self.soc < 90 else 0.12) * m)
         elif self.output_on:
             self.soc = max(0.0, self.soc - 100 * m / full)
