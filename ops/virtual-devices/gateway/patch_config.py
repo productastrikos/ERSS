@@ -35,4 +35,7 @@ cfg['connectors'] = [
     {'type': 'snmp', 'name': 'ERSS SNMP (112 gateway, TETRA)', 'configuration': 'snmp.json'},
 ]
 main.write_text(json.dumps(cfg, indent=2) + '\n', encoding='utf-8')
+# The image's start script copies its default config over this folder on a first launch, unless
+# this marker exists: without it our connectors are replaced by the defaults (no connectors).
+(cfg_dir / '.firstlaunch').touch()
 print(f'tb_gateway.json -> {tb["host"]}:{tb["port"]}, token set, connectors: modbus.json, snmp.json')
